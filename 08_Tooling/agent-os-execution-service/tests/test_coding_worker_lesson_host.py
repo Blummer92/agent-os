@@ -47,7 +47,7 @@ def host(tmp_path):
     before = set(glob.glob("/tmp/agent-os-lesson-*"))
 
     def make(body=NORMAL, *, rows=(42, 43), environment=None, version="2.1.358", current=lambda: None,
-             timeout=30.0, read=None):
+             timeout=30.0, read=None, lesson_task=None):
         work = tmp_path / "work"
         work.mkdir()
         request = worker_request()
@@ -72,9 +72,9 @@ def host(tmp_path):
         made.receipts, made.work = receipts, work
         table = [lesson_row(n) for n in rows]
         reader = bind_selected_lesson_row_reader(read or (lambda _query: {"results": table, "has_more": False}))
-        made.ports = made.trusted_scheduler_ports(reader, lesson_task=lambda: LessonTask(
+        made.ports = made.trusted_scheduler_ports(reader, lesson_task=lesson_task or (lambda: LessonTask(
             CodingKnowledgeRequest(task_reference="issue:#42: recover", capability_keywords=("recovery",)),
-            REPO, 42, HEAD, current))
+            REPO, 42, HEAD, current)))
         return made
     yield make
     assert set(glob.glob("/tmp/agent-os-lesson-*")) <= before, "no socket is left behind"
@@ -209,3 +209,39 @@ def test_the_two_socket_programs_use_a_python_the_sandbox_can_read():
     default = ClaudeLessonLaunch(session_id="", model="", socket_path="").python_path
     assert any(default.startswith(root + "/") for root in _SYSTEM) and Path(default).exists()
     assert os.access(default, os.X_OK)
+
+
+def test_trusted_lesson_task_is_consumed_once_and_current_before_launch(host):
+    """Kills accept-but-ignore lesson_task and a removed prelaunch currentness check."""
+    events = []
+
+    def task():
+        events.append("lesson_task")
+        return LessonTask(
+            CodingKnowledgeRequest(task_reference="issue:#42: recover", capability_keywords=("recovery",)),
+            REPO, 42, HEAD, lambda: events.append("require_current"),
+        )
+
+    made = host(lesson_task=task)
+    prompt, launch = made.ports["guided_launcher"](made.request, carriage())
+    assert isinstance(prompt, str) and callable(launch)
+    # Scheduler has not claimed or launched the worker yet.
+    assert events == ["lesson_task", "require_current"]
+    assert made.receipts == []
+    assert not (made.work / "edited").exists()
+
+
+def test_a_stale_lesson_task_refuses_before_worker_process_or_receipt(host):
+    """No admission-currentness check may be postponed until a worker MCP call."""
+    events = []
+
+    def current():
+        events.append("require_current")
+        raise RuntimeError("head no longer authorized")
+
+    made = host(current=current)
+    with pytest.raises(ValueError, match="^guided-Claude-lesson-task-not-current$"):
+        made.ports["guided_launcher"](made.request, carriage())
+    assert events == ["require_current"]
+    assert made.receipts == []
+    assert not (made.work / "edited").exists()
