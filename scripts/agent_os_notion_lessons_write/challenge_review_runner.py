@@ -33,7 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     policy = os.environ.get(POLICY_ENV, "off")
     directory = os.environ.get(JOURNAL_ENV, "")
     if policy not in ("ask-owner", "preauthorized") or not os.path.isabs(directory) or not os.path.isdir(directory):
-        return 1 if not _save_receipt(args.output, result) else 1
+        _save_receipt(args.output, result)
+        return 1
     try:
         # The service is installed only in the owner's protected runtime.
         # This import cannot be exposed to the worker's tools or namespace.
