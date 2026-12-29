@@ -1,0 +1,144 @@
+name: CKR4512 MStack Deletion A-B Experiments
+on:
+  push:
+    branches: [qa/ckr4512-mstack-deletion-ab-20261228]
+permissions:
+  contents: read
+concurrency:
+  group: ckr4512-mstack-ab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  deletion-ab:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    name: MStack deletion A-B ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        case: [shadow, validators, serializers, packet]
+    env:
+      SOURCE_SHA: 992e15468283994a5b93f0b137ab4a5adf5cfc53
+      MEMORY: 08_Tooling/agent-memory-context-manager
+      CASE: ${{ matrix.case }}
+    steps:
+      - name: Fetch QA harness and authoritative source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - name: Configure Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install real dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          git cat-file -e "$SOURCE_SHA^{commit}"
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Freeze A and B and apply experiment to B only
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/ckr4512-source"
+          candidate="$RUNNER_TEMP/ckr4512-candidate"
+          evidence="$RUNNER_TEMP/ckr4512-experiment-$CASE"
+          mkdir -p "$source_dir" "$candidate" "$evidence"
+          echo "SOURCE=$source_dir" >> "$GITHUB_ENV"
+          echo "CANDIDATE=$candidate" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          git archive "$SOURCE_SHA" | tar -x -C "$source_dir"
+          cp -a "$source_dir/." "$candidate/"
+          python qa/ckr4512_mstack_deletion_ab.py \
+            --case "$CASE" --source "$source_dir" --candidate "$candidate" --out "$evidence" \
+            > "$evidence/transform.log" 2>&1 || {
+            cat "$evidence/transform.log"
+            exit 1
+          }
+          cat "$evidence/transform.log"
+      - name: Prove exact-source baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t selected < "$EVIDENCE/selected-tests.txt"
+          (
+            cd "$SOURCE/$MEMORY"
+            PYTHONPATH="$SOURCE/$MEMORY/src:$SOURCE" python -m pytest -q "${selected[@]}"
+          ) > "$EVIDENCE/baseline-tests.log" 2>&1 || {
+            tail -n 100 "$EVIDENCE/baseline-tests.log"
+            exit 1
+          }
+          tail -n 4 "$EVIDENCE/baseline-tests.log"
+      - name: Evaluate candidate and golden contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t selected < "$EVIDENCE/selected-tests.txt"
+          (
+            cd "$CANDIDATE/$MEMORY"
+            PYTHONPATH="$CANDIDATE/$MEMORY/src:$CANDIDATE" python -m pytest -q "${selected[@]}"
+          ) > "$EVIDENCE/candidate-tests.log" 2>&1 || {
+            tail -n 100 "$EVIDENCE/candidate-tests.log"
+            echo 'FAIL: candidate changes protected existing behavior.'
+            exit 1
+          }
+          tail -n 4 "$EVIDENCE/candidate-tests.log"
+          if test "$CASE" = shadow; then
+            (
+              cd "$SOURCE/$MEMORY"
+              PYTHONPATH="$SOURCE/$MEMORY/src:$SOURCE" python -m pytest -q tests/test_lesson_applicability.py
+            ) > "$EVIDENCE/shadow-baseline.log" 2>&1 || {
+              tail -n 50 "$EVIDENCE/shadow-baseline.log"; exit 1;
+            }
+            set +e
+            (
+              cd "$CANDIDATE/$MEMORY"
+              PYTHONPATH="$CANDIDATE/$MEMORY/src:$CANDIDATE" python -m pytest -q tests/test_lesson_applicability.py
+            ) > "$EVIDENCE/shadow-removed.log" 2>&1
+            rc=$?
+            set -e
+            printf '%s\n' "$rc" > "$EVIDENCE/shadow-removed-exit.txt"
+            if test "$rc" -eq 0; then
+              echo 'FAIL: deleted module was unexpectedly imported from another source tree.'
+              exit 1
+            fi
+            grep -E 'No module named|ModuleNotFoundError|ImportError' "$EVIDENCE/shadow-removed.log" | head -n 4 || {
+              echo 'Unexpected shadow failure category; inspect evidence'; exit 1;
+            }
+            echo 'BLOCKED FOR RETIREMENT: known shadow tests break. Owner feature-scope approval and test migration required.' \
+              > "$EVIDENCE/verdict.txt"
+          else
+            (
+              cd "$SOURCE/$MEMORY"
+              PYTHONPATH="$SOURCE/$MEMORY/src:$SOURCE" \
+                python "$GITHUB_WORKSPACE/qa/ckr4512_mstack_boundary_probe.py" --case "$CASE"
+            ) > "$EVIDENCE/baseline-contract.json"
+            (
+              cd "$CANDIDATE/$MEMORY"
+              PYTHONPATH="$CANDIDATE/$MEMORY/src:$CANDIDATE" \
+                python "$GITHUB_WORKSPACE/qa/ckr4512_mstack_boundary_probe.py" --case "$CASE"
+            ) > "$EVIDENCE/candidate-contract.json"
+            diff -u "$EVIDENCE/baseline-contract.json" "$EVIDENCE/candidate-contract.json" \
+              > "$EVIDENCE/contract.diff" || {
+              echo 'FAIL: differential corpus changed output or exception contract.'
+              cat "$EVIDENCE/contract.diff"
+              exit 1
+            }
+            echo 'CONDITIONAL PASS: focused tests and golden differential equal; broader import/security review required.' \
+              > "$EVIDENCE/verdict.txt"
+          fi
+          cat "$EVIDENCE/verdict.txt"
+      - name: Preserve positive and negative results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-mstack-ab-${{ matrix.case }}-992e1546
+          path: ${{ runner.temp }}/ckr4512-experiment-${{ matrix.case }}/
+          if-no-files-found: warn
+          retention-days: 21
