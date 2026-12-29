@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -9,6 +10,7 @@ from agent_os_execution_service.ckr_guidance_delivery import guidance_identity_s
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
 from ckr_bench_qwen_receiver import (
     ARMS, MODEL, ProtectedQwenBlocked, _hash, _apply_one,
+    claim_with_owner_pinned_ckr6_fence, read_local_ollama_digest,
     run_private_three_arm_attempt,
 )
 
@@ -232,3 +234,64 @@ def test_source_edit_restricted_to_unique_compilable_replacement():
         "content": '{"old":"False","new":"def invalid"}'}}) is None
     assert _apply_one("x = False\n", {"message": {
         "content": '{"old":"False","new":"True","path":"/tmp/secret"}'}}) is None
+
+
+def test_owner_pinned_existing_fence_is_crash_safe_and_one_use(tmp_path, monkeypatch):
+    from agent_os_execution_service import ckr6_private_coder_delivery as old
+    rootfd = os.open(str(tmp_path), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        monkeypatch.setattr(old, "_open_dispatch_fence_dir",
+                            lambda env: os.dup(rootfd))
+        key = _hash("protected-experiment-claim")
+        assert claim_with_owner_pinned_ckr6_fence(key) is True
+        assert (tmp_path / (key + ".json")).is_file()
+        record = json.loads((tmp_path / (key + ".json")).read_text())
+        assert record["state"] == "dispatch-uncertain"
+        assert record["identity_sha256"] == key
+        assert claim_with_owner_pinned_ckr6_fence(key) is False
+    finally:
+        os.close(rootfd)
+
+
+def test_unconfigured_protected_fence_refuses(monkeypatch):
+    from agent_os_execution_service import ckr6_private_coder_delivery as old
+    from agent_os_execution_service.ckr6_private_coder_delivery import PrivateCoderDeliveryRefused
+    def unavailable(env):
+        raise PrivateCoderDeliveryRefused("dispatch-fence-unconfigured")
+    monkeypatch.setattr(old, "_open_dispatch_fence_dir", unavailable)
+    assert claim_with_owner_pinned_ckr6_fence(_hash("task")) is False
+
+
+def test_real_local_digest_contract_checks_exact_model(monkeypatch):
+    import ckr_bench_qwen_receiver as receiver
+    calls = []
+    class Response:
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self, n):
+            return json.dumps({"models": [
+                {"name": "qwen3.5:9b", "digest": DIGEST},
+                {"name": "other", "digest": "f" * 64},
+            ]}).encode()
+    monkeypatch.setattr(receiver, "urlopen", lambda url, timeout: (
+        calls.append(url) or Response()))
+    assert read_local_ollama_digest() == DIGEST
+    assert calls == ["http://127.0.0.1:11434/api/tags"]
+
+
+def test_no_model_tag_never_uses_unpinned_qwen(monkeypatch):
+    import ckr_bench_qwen_receiver as receiver
+    class Response:
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self, n):
+            return b'{"models":[{"name":"qwen3.5:9b","digest":"unverified"}]}'
+    monkeypatch.setattr(receiver, "urlopen", lambda url, timeout: Response())
+    with pytest.raises(ProtectedQwenBlocked, match="qwen-model-digest-unavailable"):
+        read_local_ollama_digest()
