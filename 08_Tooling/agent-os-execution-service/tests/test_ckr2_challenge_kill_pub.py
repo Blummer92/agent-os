@@ -227,7 +227,7 @@ def h(tmp_path, monkeypatch):
 
 def test_policy_default_is_off_and_blocks_before_touching_journal(h):
     sig = inspect.signature(challenge_revision.publish_approved_challenge)
-    assert sig.parameters["policy"].default == "off"
+    assert sig.parameters["policy"].default is None
     assert sig.parameters["client_factory"].default is None
     assert sig.parameters["independent_factory"].default is None
     assert sig.parameters["now"].default is None
@@ -931,9 +931,9 @@ def test_result_never_leaks_guidance_or_original(h):
 
 
 def test_publish_policy_default_is_exactly_off():
-    # "XXoffXX"/"OFF" defaults also block, so pin the signature default.
+    # Default policy is None (blocked as policy-off); pin the signature.
     sig = inspect.signature(challenge_revision.publish_approved_challenge)
-    assert sig.parameters["policy"].default == "off"
+    assert sig.parameters["policy"].default is None
     assert sig.parameters["client_factory"].default is None
     assert sig.parameters["independent_factory"].default is None
     assert sig.parameters["now"].default is None

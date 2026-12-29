@@ -406,7 +406,7 @@ def _reconcile_claimed(journal, slot: str, proposal: dict, prior: dict, *,
 
 def publish_approved_challenge(
     journal, slot: str, event: dict, *, context: dict,
-    policy: str = "off", client_factory=None, independent_factory=None,
+    policy: str | None = None, client_factory=None, independent_factory=None,
     now: datetime | None = None,
 ) -> dict[str, object]:
     """One explicit, externally authorized update; retry is read-only.
@@ -424,7 +424,7 @@ def publish_approved_challenge(
     if policy not in ("ask-owner", "preauthorized"):
         return _result("blocked", "challenge-update-policy-off")
     now = datetime.now(timezone.utc) if now is None else now
-    claimed = False
+    claimed = 0  # write attempts claimed so far (0 or 1)
     try:
         review = journal.read_lesson_challenge(slot)
         if review is None or review.get("review_status") != "approved":
@@ -476,7 +476,7 @@ def publish_approved_challenge(
         state = journal.claim_challenge_update_once(slot, **expected)
         if state != "claimed":
             return _result("uncertain", "challenge-update-claim-uncertain", attempts=1)
-        claimed = True
+        claimed = 1
 
         def recheck() -> None:
             updated = journal.read_lesson_challenge(slot)
@@ -539,7 +539,7 @@ def publish_approved_challenge(
                        verified=True)
     except WriteBlocked as exc:
         return _result("uncertain" if claimed else "blocked", str(exc),
-                       attempts=1 if claimed else 0)
+                       attempts=claimed)
     except Exception:
         return _result("uncertain" if claimed else "blocked",
-                       "challenge-update-unavailable", attempts=1 if claimed else 0)
+                       "challenge-update-unavailable", attempts=claimed)
