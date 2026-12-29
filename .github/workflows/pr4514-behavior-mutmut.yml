@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
-      EXPECTED_HEAD: e1b63185780a9e356d2719201ba8d59a8126a4fe
+      EXPECTED_HEAD: da5b6570406745976c58bf67bdc5992481eba6b5
     steps:
       - name: Checkout immutable implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,7 +69,7 @@ jobs:
         campaign: [pr4514-delivery, pr4514-review, pr4514-activation, pr4514-reuse]
         lane: [positive, negative]
     env:
-      EXPECTED_HEAD: e1b63185780a9e356d2719201ba8d59a8126a4fe
+      EXPECTED_HEAD: da5b6570406745976c58bf67bdc5992481eba6b5
       CAMPAIGN: ${{ matrix.campaign }}
       LANE: ${{ matrix.lane }}
       SERVICE: 08_Tooling/agent-os-execution-service
