@@ -5,7 +5,7 @@ model {
   outcome = component 'Protected engineering evidence (deployed producer absent)'
   host = component 'Installed Coder host post-task hook (protected outcome source not deployed)'
   staged = component 'Private durable journal (advisory stage)'
-  regression = component 'Independent QA regression evidence: digests of tests that fail on base and pass on head (never a rule)'
+  regression = component 'Independent regression evidence (blocked: no trusted collector; the QA lane sends none)'
   reviewerFile = component 'Owner-installed reviewer file: automatic (default), manual or none (not deployed)'
   reviewer = component 'Independent lesson reviewer: other model and credential than the worker (no real call made)'
   policy = component 'Owner-installed standing policy file (not deployed; removing it revokes)'
@@ -25,9 +25,9 @@ model {
   host -> outcome 'independent authenticated source required'
   host -> candidate 'exact session and source binding; no worker prose'
   candidate -> staged 'stable event key; lock + atomic commit; deny conflicting replay'
-  regression -> outcome 'inside the signed QA record, bound to the exact head'
+  regression -> outcome 'not connected; would sit inside the signed QA record'
   host -> reviewerFile 'read for each review; invalid means nothing is staged'
-  host -> reviewer 'only with a proven test; at most five counted calls'
+  host -> reviewer 'switched off in source until the evidence is independent'
   reviewer -> candidate 'one rule for one proven test, or no lesson'
   ports -> policy 'read for every answer'
   ports -> staged 'read-only; exact accepted review'
@@ -49,8 +49,8 @@ views {
   view activationBoundary {
     title 'Governed learning: verified source edges only'
     include *
-    style gated { color red }
-    style outcome, host, staged, intent, task, witness, activations, regression, reviewerFile, reviewer, policy, ports { color amber }
+    style gated, regression { color red }
+    style outcome, host, staged, intent, task, witness, activations, reviewerFile, reviewer, policy, ports { color amber }
     style observer, barrier { color green }
   }
 }
