@@ -10,10 +10,10 @@ def _text(value: object, name: str, *, max_chars: int = 512) -> None:
         raise ValueError(f"{name} is oversized")
 
 
-def _items(value: object, name: str) -> None:
+def _items(value: object, name: str, *, max_chars: int = 512) -> None:
     if type(value) is not tuple:
         raise TypeError(f"{name} must be a tuple")
     if len(value) > 20:
         raise ValueError(f"{name} is oversized")
     for item in value:
-        _text(item, name)
+        _text(item, name, max_chars=max_chars)
