@@ -1,0 +1,122 @@
+name: CKR4 real local-model historical proxy A-B (zero API spend)
+
+# Exploratory historical feasibility study, NOT trusted CKR2/CKR6 delivery.
+# Public-only lesson-supporting cases from repository catalog.py are used as
+# proxy advice; never load private Notion guidance or model API credentials.
+on:
+  pull_request:
+    paths:
+      - 'experiments/ckr4-agent-ab/run_local_model_proxy.py'
+      - 'experiments/ckr4-agent-ab/grade_local_model_proxy.py'
+      - '.github/workflows/ckr4-local-qwen-proxy-ab.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr4-exploratory-local-proxy-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  coding-model:
+    if: github.event.pull_request.head.ref == 'experiment/ckr4-live-qwen-proxy-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      head_sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - name: Checkout exact candidate (history for frozen source)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact immutable head
+        id: head
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+          echo "sha=$EXPECTED" >> "$GITHUB_OUTPUT"
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install digest-checked Ollama installer v0.40.26
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ollama-install.sh" \
+            https://github.com/ollama/ollama/releases/download/v0.40.26/install.sh
+          echo "7ff5d54b5291233de8b689500e1b4507b489abf5878f349211bbe2e0210f4ca7  $RUNNER_TEMP/ollama-install.sh" | sha256sum -c -
+          sudo sh "$RUNNER_TEMP/ollama-install.sh"
+          ollama --version
+      - name: Start local coding model
+        run: |
+          set -euo pipefail
+          nohup ollama serve > "$RUNNER_TEMP/ollama-server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull qwen2.5-coder:3b
+          ollama list
+      - name: Execute four real local-model source-repair arms
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/run_local_model_proxy.py \
+            "$RUNNER_TEMP/ckr4-proxy-patches"
+      - name: Upload actual patches and model token/time receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-actual-qwen-proxy-patches-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-proxy-patches/
+          if-no-files-found: error
+          retention-days: 14
+
+  independent-grade:
+    needs: coding-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout identical exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.coding-model.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify grader exact head
+        env:
+          EXPECTED: ${{ needs.coding-model.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install independent grader test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Download model-only source patches
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-actual-qwen-proxy-patches-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-proxy-patches
+      - name: Run withheld regressions on fresh repaired checkouts
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/grade_local_model_proxy.py \
+            "$RUNNER_TEMP/ckr4-proxy-patches" \
+            "$RUNNER_TEMP/ckr4-live-proxy-graded-results.json"
+      - name: Upload quantitative results (not canonical effectiveness)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-qwen-proxy-quant-results-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-live-proxy-graded-results.json
+          if-no-files-found: warn
+          retention-days: 14
