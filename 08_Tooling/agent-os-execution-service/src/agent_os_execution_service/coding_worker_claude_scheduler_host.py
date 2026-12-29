@@ -201,6 +201,13 @@ class ProtectedClaudeCodingWorkerHost:
                 task = read_task()
             except Exception:
                 raise ValueError("guided-Claude-lesson-task-unavailable") from None
+            # The continuation's approved task is a host capability, not
+            # worker input. Reject a changed grant BEFORE building a runnable
+            # launch; the session tools must recheck it during execution.
+            try:
+                task.require_current()
+            except Exception:
+                raise ValueError("guided-Claude-lesson-task-not-current") from None
             session = LessonSession(task=task, guidance=carriage.guidance, attempt=request.request_id,
                                     execute_read=execute_read)
             launch = ClaudeLessonLaunch(
