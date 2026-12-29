@@ -214,15 +214,10 @@ def test_verified_material_use_is_one_event_per_lesson_and_mission():
 def test_selected_or_skipped_lessons_create_zero_usage_events():
     ckr6 = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=500)
     assert verified_lesson_application_events({3971: [_comment(501, ckr6)]}) == ()
-    skipped = receipt(disposition="skipped", reason_code="not-applicable",
+    skipped = receipt(disposition="skipped", reason_code="not-relevant-to-task",
                       decision="Lesson was not applied.")
-    # The parser/verifier may reject a particular skipped reason; either way,
-    # a skipped receipt is never a material usage event.
-    try:
-        skipped_text = loop.serialize_receipt_comment(skipped)
-    except ValueError:
-        return
-    comments = {3971: [_comment(501, ckr6), _comment(502, skipped_text)]}
+    comments = {3971: [_comment(501, ckr6),
+                        _comment(502, loop.serialize_receipt_comment(skipped))]}
     assert verified_lesson_application_events(comments) == ()
 
 
