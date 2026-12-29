@@ -12,7 +12,7 @@ from workflow_scheduler.execution.posix_process_adapter import PosixProcessExecu
 from _scheduler_coding_worker_fixtures import worker_request, verified_result
 
 
-def _host(*, changed_paths=(), reader=None, writer=None):
+def _host(*, changed_paths=(), reader=None, writer=None, challenge_sink=None, challenge_mode="off"):
     request = worker_request()
     receipts = {}
     calls = []
@@ -26,7 +26,7 @@ def _host(*, changed_paths=(), reader=None, writer=None):
             changed_paths=tuple(changed_paths),
         )
 
-    def write_receipt(bound, result):
+    def write_receipt(bound, result, *evidence):
         calls.append("write")
         receipts[bound.request_id] = result
 
@@ -48,6 +48,8 @@ def _host(*, changed_paths=(), reader=None, writer=None):
         receipt_writer=writer or write_receipt,
         receipt_reader=reader or read_receipt,
         workspace_reader=read_workspace,
+        lesson_challenge_review_sink=challenge_sink,
+        lesson_challenge_mode=challenge_mode,
     )
     return host, receipts, calls
 
@@ -415,3 +417,91 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
         host.guided_launcher(old.request, carriage, failure=failure)
     with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
         host.guided_launcher(repair, carriage, failure=replace(failure, attempt_id="ci-other"))
+
+
+# CKR2 challenge QA: the ordinary Claude scheduling host was dropping the
+# assessment's review-only lesson proposals after the subprocess returned.
+# The new owner-installed sink is optional, private and cannot grant a write.
+def test_lesson_challenge_review_requires_an_explicit_owner_port():
+    with pytest.raises(ValueError, match="lesson-challenge-review-sink-required"):
+        _host(challenge_mode="request-review")
+    with pytest.raises(ValueError, match="lesson-challenge-review-mode-required"):
+        _host(challenge_sink=lambda *_: None)
+    with pytest.raises(ValueError, match="lesson-challenge-mode-unsupported"):
+        _host(challenge_mode="automatic-notion-write")
+
+
+@pytest.mark.parametrize("refuse", (False, True))
+def test_verified_challenge_is_delivered_only_to_private_owner_sink(monkeypatch, refuse):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as owner
+
+    received = []
+    host, receipts, calls = _host(
+        challenge_mode="request-review",
+        challenge_sink=lambda request, proposals: received.append((request, proposals)),
+    )
+    class Session:
+        session_id = "session-received"
+        challenge_proposals = ({
+            "lesson_id": "LL-43",
+            "source_revision": "2026-12-29T12:00:00.000Z",
+            "packet_id": "a" * 64, "source_head_sha": "b" * 40,
+            "concern": "Net lines cannot prove a shared guard is useless.",
+            "proposed_guidance": "Compare drift risk and validation contracts.",
+            "reason_code": "overly-restrictive",
+            "task_evidence_refs": ["task_reference"],
+            "lesson_evidence_refs": ["use_when[0]"],
+            "review_required": True, "notion_write_authorized": False,
+        },)
+
+        def verify_stream(self, stdout, *, model, version):
+            if refuse:
+                from agent_os_execution_service.coding_worker_lesson_session import LessonSessionRefused
+                raise LessonSessionRefused("required-agent-lesson-not-relevant")
+            return b'{"result":"{}","is_error":false}', {
+                "schema": "agent-os/lesson-session/v1", "outcome": "sufficient",
+            }
+
+    monkeypatch.setattr(owner, "lesson_endpoint", lambda *_: nullcontext())
+    monkeypatch.setattr(owner, "run_bounded_posix_process",
+                        lambda *_a, **_k: _process_result())
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: verified_result(host.request, files_changed=()))
+    monkeypatch.setattr(owner, "refused_admission_result",
+                        lambda **_k: verified_result(host.request, files_changed=()))
+    launch = SimpleNamespace(model="claude-test", socket_path="/tmp/not-used")
+    result = host._invoke_native(host.request, host.invocation.native_invocation, launch, Session())
+    assert result is not None
+    assert calls.count("write") == 1
+    assert len(received) == 1
+    assert received[0][0] is host.request
+    assert received[0][1][0]["lesson_id"] == "LL-43"
+    assert received[0][1][0]["notion_write_authorized"] is False
+
+
+def test_unavailable_private_lesson_review_sink_holds_the_claim(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as owner
+
+    def unavailable(*_):
+        raise ConnectionError("private queue unavailable")
+
+    host, receipts, calls = _host(challenge_mode="request-review", challenge_sink=unavailable)
+    class Session:
+        session_id = "s"
+        challenge_proposals = ({"lesson_id": "LL-43"},)
+        def verify_stream(self, *_a, **_k):
+            return b'{"result":"{}","is_error":false}', {"schema": "agent-os/lesson-session/v1"}
+    monkeypatch.setattr(owner, "lesson_endpoint", lambda *_: nullcontext())
+    monkeypatch.setattr(owner, "run_bounded_posix_process",
+                        lambda *_a, **_k: _process_result())
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: verified_result(host.request, files_changed=()))
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="lesson-review-handoff-unconfirmed"):
+        host._invoke_native(host.request, host.invocation.native_invocation,
+                            SimpleNamespace(model="claude-test", socket_path="/tmp/not-used"), Session())
+    # The original worker receipt was written before the optional review stage.
+    assert calls.count("write") == 1
