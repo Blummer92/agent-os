@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from ..lesson_learning_loop import capture_lesson_candidate
 from ..ckr6_task_start import TaskStartObservation
 from .autonomous_aggregate import AggregateReceipt
+from .journal import JournalUnavailable
 from .lesson_review import ReviewUnavailable, reviewed_candidate
 
 if TYPE_CHECKING:
@@ -368,5 +369,14 @@ class EngineeringLearningIntake:
             if type(reason) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", reason) is None:
                 reason = "review-unavailable"
             return f"learning-review-unavailable:{reason}"
+        except JournalUnavailable as exc:
+            # A journal conflict, a corrupt entry and an oversized payload are
+            # different operator problems; keep the journal's finite code
+            # instead of collapsing them into one indistinguishable status.
+            # Only a finite kebab-case code may cross this seam.
+            code = exc.args[0] if exc.args else None
+            if type(code) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", code) is None:
+                return "learning-handoff-unavailable"
+            return f"learning-handoff-unavailable:{code}"
         except Exception:
             return "learning-handoff-unavailable"
