@@ -42,7 +42,7 @@ assert a.observation is not None
 """,
     "test_combined_hints_over_ckr5_budget_fail_closed": CI_SETUP + """
 a = normalize_learning_outcome(outcome(
-    future_use_hints=tuple("topic_" + str(i) for i in range(19)),
+    future_use_hints=tuple("topic_" + str(i) for i in range(20)),
     affected_paths=("component.py",)))
 assert a.disposition is ProducerDisposition.MANUAL_REVIEW
 assert a.observation is None
