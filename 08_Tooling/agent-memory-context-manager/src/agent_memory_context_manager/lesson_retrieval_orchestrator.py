@@ -399,6 +399,9 @@ def _relevance_miss_counters(
     capabilities = {normalize(value) for value in request.capability_keywords}
     libraries = {normalize(value) for value in request.library_hints}
     paths = tuple(normalize(value) for value in request.target_path_hints)
+    # A missing hint category is not a miss. Only count failures to match
+    # explicitly supplied controlled hints; historical artifacts retain their
+    # original (incorrectly match-counted) values.
     ecosystem_rows = capability_rows = library_rows = path_rows = 0
     available_library_names = set()
     for lesson in lessons:
@@ -407,13 +410,13 @@ def _relevance_miss_counters(
         available_library_names.add(title)
         if library:
             available_library_names.add(library)
-        ecosystem_rows += int(normalize(lesson.ecosystem) in ecosystems)
+        ecosystem_rows += int(bool(ecosystems) and normalize(lesson.ecosystem) not in ecosystems)
         candidate_capabilities = {normalize(lesson.capability_kind)} | {
             normalize(value) for value in lesson.keywords
         }
-        capability_rows += int(bool(capabilities & candidate_capabilities))
-        library_rows += int(title in libraries or library in libraries)
-        path_rows += int(bool(library and any(library in path for path in paths)))
+        capability_rows += int(bool(capabilities) and not (capabilities & candidate_capabilities))
+        library_rows += int(bool(libraries) and title not in libraries and library not in libraries)
+        path_rows += int(bool(paths) and not (library and any(library in path for path in paths)))
     return {
         "miss_ecosystem_rows": ecosystem_rows,
         "miss_capability_rows": capability_rows,
