@@ -247,3 +247,67 @@ def test_blocked_records_keep_their_reason_in_the_catalogue_verdict(records):
     records().unlink()
     catalogue = bind_existing_lesson_catalogue(read_route(PagedNotion([managed()])).execute_read)
     assert catalogue.inspect() == ([], False, "lesson-activation-records-unavailable")
+
+
+# PR #4515 mutation follow-up. Keep the trusted owner file reader's security
+# properties independently observable; higher-level fail-closed tests alone
+# cannot tell a correct file read from a weakened binary/open boundary.
+def test_mutation_activation_records_use_binary_bounded_nofollow_read(records, monkeypatch):
+    import builtins
+    import os
+    from agent_os_execution_service import lesson_activation_barrier as barrier
+
+    row = managed()
+    path = records(witness(row))
+    real_open = builtins.open
+    real_os_open = os.open
+    opened = []
+    reads = []
+
+    class Reading:
+        def __init__(self, wrapped):
+            self.wrapped = wrapped
+
+        def __enter__(self):
+            self.wrapped.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.wrapped.__exit__(*args)
+
+        def read(self, size=-1):
+            reads.append(size)
+            return self.wrapped.read(size)
+
+    def spy_os_open(file, flags, *args, **kwargs):
+        if str(file) == str(path):
+            opened.append(flags)
+        return real_os_open(file, flags, *args, **kwargs)
+
+    def spy_open(file, mode="r", *args, **kwargs):
+        if isinstance(file, int):
+            assert mode == "rb", "Owner activation records must be read as bytes"
+            return Reading(real_open(file, mode, *args, **kwargs))
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", spy_os_open)
+    monkeypatch.setattr(barrier, "open", spy_open, raising=False)
+    assert barrier._records(str(path))[2][row["id"].replace("-", "").lower()]["page_id"] == row["id"]
+    assert any(flags & os.O_NOFOLLOW and flags & os.O_CLOEXEC for flags in opened)
+    assert reads == [barrier._MAX_BYTES + 1]
+
+
+def test_mutation_activation_records_accept_exact_byte_limit(records):
+    from agent_os_execution_service import lesson_activation_barrier as barrier
+
+    row = managed()
+    path = records(witness(row))
+    existing = path.read_bytes()
+    assert len(existing) < barrier._MAX_BYTES
+    path.write_bytes(existing + b" " * (barrier._MAX_BYTES - len(existing)))
+    assert surfaced(row) == [True]
+
+
+def test_mutation_invalid_lesson_row_reports_exact_refusal():
+    with pytest.raises(ValueError, match="^lesson-row-unusable$"):
+        lesson_content_sha256({})
