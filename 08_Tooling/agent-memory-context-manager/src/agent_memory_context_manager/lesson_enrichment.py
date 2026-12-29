@@ -8,6 +8,8 @@ from typing import Any
 
 from .coding_knowledge_selection import KnowledgeCurrentness
 from .lesson_preflight import LessonRecordEvidence
+from .learning_reference_union import bounded_reference_union
+from ._preflight_validation import _text as _shared_text, _items as _shared_items
 
 MAX_RELATED_EVIDENCE = 8
 MAX_CONSOLIDATION_LESSONS = 5
@@ -200,6 +202,12 @@ def evaluate_lesson_enrichment(
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("base-lesson-not-current",), lesson, None)
     if any(x.currentness is not KnowledgeCurrentness.CURRENT for x in compatible_lessons):
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("consolidation-candidate-not-current",), lesson, None)
+    # One source identity cannot be counted twice or silently choose a revision.
+    seen_ids = {lesson.lesson_id}
+    for candidate in compatible_lessons:
+        if candidate.lesson_id in seen_ids:
+            return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("consolidation-identity-conflict",), lesson, None)
+        seen_ids.add(candidate.lesson_id)
 
     material = tuple(x for x in related_evidence if x.effect is not EvidenceEffect.INCIDENTAL)
     if not material and not compatible_lessons:
@@ -214,6 +222,13 @@ def evaluate_lesson_enrichment(
     effects = {x.effect for x in material}
     if EvidenceEffect.SUPERSEDES in effects and len(effects - {EvidenceEffect.CONFIRMS, EvidenceEffect.SUPERSEDES}) > 0:
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("mixed-supersession-evidence",), lesson, None)
+    # Without source-owned ordering authority, competing rewrites cannot use
+    # tuple iteration order to decide which advice survives.
+    if any(
+        len({getattr(item, name) for item in material if getattr(item, name) is not None}) > 1
+        for name in ("revised_title", "revised_what_happened", "revised_next_time", "revised_guardrail")
+    ):
+        return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("conflicting-evidence-revisions",), lesson, None)
 
     if compatible_lessons:
         if material and effects - {EvidenceEffect.CONFIRMS}:
@@ -260,7 +275,8 @@ def _proposal(lesson, evidence, compatible, disposition, reasons):
         surface = lesson.surface_before_work
         supersedes = ()
     consolidated = tuple(sorted(x.lesson_id for x in compatible))
-    source_revision = supporting[-1] if supporting else lesson.source_revision
+    # Supporting GitHub references are not source-owned revision identifiers.
+    source_revision = lesson.source_revision
     return LessonRevisionProposal(
         disposition=disposition, lesson_id=lesson.lesson_id, source_revision=source_revision,
         title=title, ecosystem=lesson.ecosystem, capability_kind=lesson.capability_kind,
@@ -296,23 +312,12 @@ def _compatible(left: CurrentLessonEvidence, right: CurrentLessonEvidence) -> bo
 
 
 def _union(*groups: tuple[str, ...]) -> tuple[str, ...] | None:
-    values = tuple(sorted({item for group in groups for item in group}))
-    return values if len(values) <= MAX_REFS else None
+    return bounded_reference_union(*groups, max_items=MAX_REFS)
 
 
 def _text(value: object, name: str) -> None:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a string")
-    if not value.strip():
-        raise ValueError(f"{name} must be non-empty")
-    if len(value) > MAX_TEXT:
-        raise ValueError(f"{name} is oversized")
+    _shared_text(value, name, max_chars=MAX_TEXT)
 
 
 def _refs(value: object, name: str) -> None:
-    if type(value) is not tuple:
-        raise TypeError(f"{name} must be a tuple")
-    if len(value) > MAX_REFS:
-        raise ValueError(f"{name} is oversized")
-    for item in value:
-        _text(item, name)
+    _shared_items(value, name, max_chars=MAX_TEXT)

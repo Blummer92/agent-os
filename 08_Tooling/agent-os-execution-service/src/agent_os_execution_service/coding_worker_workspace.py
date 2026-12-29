@@ -97,6 +97,43 @@ class GitWorkspace:
                 os.close(fd)
 
 
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+_LESSON_ID = re.compile(r"LL-[0-9]+")
+
+
+def _lesson_evidence_settles(evidence: object) -> bool:
+    """Persisted lesson evidence must re-prove the lock held (F-01).
+
+    Absent evidence is the legacy / signed not-needed path and settles as
+    before; present evidence that is refused, malformed, or incomplete
+    never settles a completed result on recovery replay.
+    """
+    if evidence is None:
+        return True
+    if type(evidence) is not dict or evidence.get("schema") != "agent-os/lesson-session/v1":
+        return False
+    if evidence.get("outcome") != "sufficient":
+        return False
+    selected = evidence.get("selected_lesson_ids")
+    return (
+        type(evidence.get("session_id")) is str and bool(evidence["session_id"])
+        and type(evidence.get("model")) is str and bool(evidence["model"])
+        and type(evidence.get("packet_id")) is str and bool(evidence["packet_id"])
+        and type(selected) is list and bool(selected)
+        and all(type(item) is str and _LESSON_ID.fullmatch(item) for item in selected)
+        and len(set(selected)) == len(selected)
+        and type(evidence.get("guidance_identity_sha256")) is str
+        and bool(_DIGEST.fullmatch(evidence["guidance_identity_sha256"]))
+        and type(evidence.get("context_sha256")) is str
+        and bool(_DIGEST.fullmatch(evidence["context_sha256"]))
+        and type(evidence.get("assessment_request_id")) is str
+        and bool(evidence["assessment_request_id"])
+        and type(evidence.get("receiving_request_id")) is str
+        and bool(evidence["receiving_request_id"])
+        and evidence["assessment_request_id"] != evidence["receiving_request_id"]
+    )
+
+
 class WorkerOutputReceipts:
     """What the host observed right after the worker exited: its result and each file's identity.
 
@@ -111,7 +148,8 @@ class WorkerOutputReceipts:
         self._journal = journal
         self._workspace = workspace
 
-    def write(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> None:
+    def write(self, request: CodingWorkerRequest, result: CodingWorkerResult,
+              lesson_session: Mapping[str, object] | None = None) -> None:
         files: dict[str, list[str]] | None = None
         if result.status is CodingWorkerStatus.COMPLETED:
             from scripts.agent_os_github_git_objects.transport import git_blob_sha
@@ -127,11 +165,18 @@ class WorkerOutputReceipts:
                     break
                 files[path] = [mode, git_blob_sha(data)]
         self._journal.record_worker_output_once(
-            request.request_id, {"result": result.to_dict(), "files": files})
+            request.request_id, {"result": result.to_dict(), "files": files,
+                                 **({} if lesson_session is None else {"lesson_session": dict(lesson_session)})})
 
     def read(self, request: CodingWorkerRequest) -> CodingWorkerResult | None:
         saved = self._journal.read_worker_output(request.request_id)
-        return None if saved is None else CodingWorkerResult.from_dict(saved["result"])
+        if saved is None:
+            return None
+        result = CodingWorkerResult.from_dict(saved["result"])
+        if (result.status is CodingWorkerStatus.COMPLETED
+                and not _lesson_evidence_settles(saved.get("lesson_session"))):
+            return None
+        return result
 
     def files(self, request: CodingWorkerRequest) -> Mapping[str, tuple[str, str]]:
         """Recorded (mode, blob SHA) per path; empty when nothing is publishable."""

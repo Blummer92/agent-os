@@ -140,17 +140,17 @@ def test_4101_complete_no_match_reports_controlled_signal_misses_without_admissi
     assert diag["normalized_rows"] == 87
     assert diag["skipped_rows"] == 0
     assert diag["selection_basis"] == "no-relevant-signal"
-    assert diag["miss_ecosystem_rows"] == 87
-    assert diag["miss_capability_rows"] == 0
-    assert diag["miss_exact_library_rows"] == 0
-    assert diag["miss_target_path_rows"] == 0
+    assert diag["miss_ecosystem_rows"] == 0
+    assert diag["miss_capability_rows"] == 87
+    assert diag["miss_exact_library_rows"] == 87
+    assert diag["miss_target_path_rows"] == 87
     assert diag["miss_library_hints_not_named"] == 3
     projected = bridge.retrieval_diagnostics_projection(result)
     assert projected is not None
     target = tmp_path / "retrieval-diagnostics.json"
     assert bridge.write_retrieval_diagnostics_artifact(projected, target)
     artifact = json.loads(target.read_text(encoding="utf-8"))
-    assert artifact["miss_capability_rows"] == 0
+    assert artifact["miss_capability_rows"] == 87
     assert artifact["miss_library_hints_not_named"] == 3
     text = target.read_text(encoding="utf-8")
     assert "Notion API" not in text

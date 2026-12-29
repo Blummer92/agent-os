@@ -545,9 +545,9 @@ def test_observational_miss_counters_tally_distinct_signals_without_echo():
     )
     expected = {
         "miss_ecosystem_rows": 2,
-        "miss_capability_rows": 1,
+        "miss_capability_rows": 3,
         "miss_exact_library_rows": 2,
-        "miss_target_path_rows": 1,
+        "miss_target_path_rows": 3,
         "miss_library_hints_not_named": 1,
     }
     assert _relevance_miss_counters(query, pool) == expected
@@ -576,7 +576,7 @@ def test_complete_no_match_snapshot_is_a_completed_evaluation_no_relevant_signal
     assert _diag(result).get("observed_rows") == 12
     assert result.candidate_count == MAX_CANDIDATES
     assert result.retrieval_escalation is RetrievalEscalation.MANUAL_REVIEW
-    assert _diag(result)["miss_capability_rows"] == 0
+    assert _diag(result)["miss_capability_rows"] == 12
 
 
 def test_empty_and_no_match_differ_from_failure_only_in_the_basis_not_in_status():

@@ -17,6 +17,7 @@ from agent_os_execution_service.coding_worker_contract import (
     CodingWorkerRequest,
     CodingWorkerResult,
     CodingWorkerStatus,
+    coding_worker_result_id,
 )
 
 BASE_SHA = "a" * 40
@@ -731,3 +732,19 @@ def test_outside_fence_has_result_object_exact_table(outside, expected) -> None:
     actual = adapter._outside_fence_has_result_object(outside)
     assert actual is expected, (
         f"outside={outside!r}: expected {expected!r}, got {actual!r}")
+
+
+def test_a_refused_admission_is_one_blocked_attempt_that_changed_nothing() -> None:
+    request = _request()
+    result = adapter.refused_admission_result(
+        request=request, invocation_id=INVOCATION_ID, reason="assessment-insufficient")
+    assert (result.status, result.blocked_reason_or_none, result.summary) == (
+        CodingWorkerStatus.BLOCKED, "ckr6-lesson-assessment-insufficient",
+        "The worker's lesson assessment was not admitted, so it could not edit")
+    assert (result.request_id, result.task_id, result.repository, result.base_sha, result.workspace_identity) == (
+        request.request_id, request.task_id, request.repository, request.base_sha, request.workspace_identity)
+    assert result.files_changed == () and result.patch_identity_or_none is None and result.result_sha_or_none is None
+    # The provider process itself ended normally; only the admission was refused.
+    assert result.diagnostic_ids == (
+        adapter._diagnostic_id(INVOCATION_ID, adapter.ClaudeCodeTerminalStatus.SUCCEEDED),)
+    assert result.result_id == coding_worker_result_id(result)

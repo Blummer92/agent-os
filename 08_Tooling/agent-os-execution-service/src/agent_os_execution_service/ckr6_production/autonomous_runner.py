@@ -34,6 +34,7 @@ _RETRYABLE = frozenset({
     "ckr6-aggregate-gate-rerun-pending",
     "ckr6-aggregate-gate-run-not-runnable",
 })
+_SAFE_LOCAL = frozenset({"ckr6-direct-evaluation-unavailable", "ckr6-direct-evaluation-incomplete"})
 # The producer run completed unsuccessfully: request a NEW run, never reuse it.
 _REPRODUCE = frozenset({"ckr6-aggregate-producer-run-failed"})
 
@@ -206,8 +207,9 @@ def run_once(
         reason = str(exc)
         # Only the recognized local read/evaluation failure may release the
         # produce-stage intent. Unknown outcomes, including crashes, cannot.
-        safe_local = (claim.stage == "produce" and
-                      reason == "ckr6-direct-evaluation-unavailable")
+        # A refused or unread evaluation signed nothing: a new, bounded run may
+        # ask again once the evidence is repaired. It never admits by itself.
+        safe_local = (claim.stage == "produce" and reason in _SAFE_LOCAL)
         retry = (reason in _RETRYABLE and claim.stage == "publish") or safe_local
         return _fail(dispatcher, claim, now, reason, retry,
                      discard=retry and claim.stage == "publish" and reason in _REPRODUCE,

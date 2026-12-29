@@ -35,6 +35,20 @@ _REASONS = frozenset({
     "task-condition-matches", "task-scope-does-not-match",
     "insufficient-evidence",
 })
+# A receiving model may dispute guidance, but cannot grant a lesson update.
+_CHALLENGE_REASONS = frozenset({
+    "overly-restrictive", "outdated", "ineffective",
+    "conflicting-evidence", "better-alternative",
+})
+_CHALLENGE_FIELDS = frozenset({
+    "reason_code", "concern", "proposed_guidance", "alternative_lesson_id",
+})
+_ASSESSMENT_ITEM_FIELDS = frozenset({
+    "lesson_id", "source_revision", "decision",
+    "task_evidence_refs", "lesson_evidence_refs", "reason_code",
+})
+_MAX_CHALLENGE_TEXT = 512
+
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _LESSON_ID = re.compile(r"LL-[1-9][0-9]*\Z")
 _MAX_PREVIEW_TEXT = 2048
@@ -74,6 +88,11 @@ class AgentLessonPreview:
     canonical_github_refs: tuple[str, ...]
     currentness: str
 
+    @property
+    def allowed_lesson_refs(self) -> tuple[str, ...]:
+        """Derived from bound fields; never part of preview or packet identity."""
+        return _allowed_lesson_refs(self)
+
 
 @dataclass(frozen=True, slots=True)
 class AgentLessonCandidatePacket:
@@ -92,11 +111,44 @@ class AgentLessonCandidatePacket:
     source_authority: str = "advisory-only"
     execution_authorized: bool = False
     github_writes_authorized: bool = False
+    # Derived from the bound request; not part of packet identity.
+    allowed_task_refs: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
-        result["candidates"] = [asdict(item) for item in self.candidates]
+        result["candidates"] = [
+            {**asdict(item), "allowed_lesson_refs": item.allowed_lesson_refs}
+            for item in self.candidates
+        ]
         return result
+
+
+# The exact evidence identifiers a receiving agent may cite (#4492). One
+# generator feeds both the packet the agent reads and the verifier, so the
+# agent can copy identifiers instead of guessing them, and the published
+# list can never accept more than the verifier does. Identifiers only: no
+# task or hint text is ever published.
+_TASK_REF_FIELDS = (
+    "ecosystem_hints", "language_hints", "library_hints",
+    "capability_keywords", "target_path_hints",
+)
+_LESSON_SCALAR_REFS = ("title", "ecosystem", "capability_kind")
+_LESSON_LIST_REFS = ("use_when", "avoid_when", "applicability_cases")
+_INDEXED_REF = re.compile(r"([a-z_]+)\[([0-9]+)\]")
+
+
+def _indexed_refs(fields: tuple[str, ...], source: Any) -> tuple[str, ...]:
+    return tuple(
+        f"{name}[{index}]" for name in fields for index in range(len(getattr(source, name)))
+    )
+
+
+def _allowed_task_refs(request: CodingKnowledgeRequest) -> tuple[str, ...]:
+    return ("task_reference", *_indexed_refs(_TASK_REF_FIELDS, request))
+
+
+def _allowed_lesson_refs(preview: AgentLessonPreview) -> tuple[str, ...]:
+    return (*_LESSON_SCALAR_REFS, *_indexed_refs(_LESSON_LIST_REFS, preview))
 
 
 def _preview(record: LessonRecordEvidence) -> AgentLessonPreview:
@@ -268,25 +320,106 @@ def prepare_agent_lesson_packet(
         task_digest=task_digest, source_head_sha=source_head_sha,
         attempt_binding=attempt_binding, agent_id=agent_id,
         retrieval_complete=True, required_lesson_ids=required_lesson_ids,
+        allowed_task_refs=_allowed_task_refs(request),
     )
 
 
 def _evidence_allowed(ref: str, *, request: CodingKnowledgeRequest,
                       preview: AgentLessonPreview, task: bool) -> bool:
+    # Membership in the same enumeration the packet publishes. A zero-padded
+    # index names the same element and stays accepted, as it was before.
     if type(ref) is not str or len(ref) > 90:
         return False
-    if task:
-        if ref == "task_reference":
-            return True
-        match = re.fullmatch(
-            r"(ecosystem_hints|language_hints|library_hints|capability_keywords|target_path_hints)\[([0-9]+)\]",
-            ref,
-        )
-        return bool(match) and int(match[2]) < len(getattr(request, match[1]))
-    if ref in {"title", "ecosystem", "capability_kind"}:
-        return True
-    match = re.fullmatch(r"(use_when|avoid_when|applicability_cases)\[([0-9]+)\]", ref)
-    return bool(match) and int(match[2]) < len(getattr(preview, match[1]))
+    allowed = _allowed_task_refs(request) if task else _allowed_lesson_refs(preview)
+    match = _INDEXED_REF.fullmatch(ref)
+    return (f"{match[1]}[{int(match[2])}]" if match else ref) in allowed
+
+
+def _validate_agent_lesson_challenge(
+    challenge: object, *, identity: str,
+    candidate_map: Mapping[str, AgentLessonPreview],
+    task_refs: list[str], lesson_refs: list[str],
+) -> None:
+    """Validate an evidence-bound, *non-authorizing* model critique.
+
+    A challenge is not an applicability override or a Notion update. Its
+    original assessment still goes through the canonical CKR2 verifier.
+    """
+    if type(challenge) is not dict or set(challenge) != _CHALLENGE_FIELDS:
+        _refuse("invalid-agent-lesson-challenge")
+    if type(challenge["reason_code"]) is not str or challenge["reason_code"] not in _CHALLENGE_REASONS:
+        _refuse("invalid-agent-lesson-challenge-reason")
+    for key in ("concern", "proposed_guidance"):
+        value = challenge[key]
+        if key == "proposed_guidance" and value is None:
+            continue
+        if type(value) is not str or not value.strip() or len(value) > _MAX_CHALLENGE_TEXT:
+            _refuse("invalid-agent-lesson-challenge-text")
+    alternative = challenge["alternative_lesson_id"]
+    if alternative is not None and (
+        type(alternative) is not str
+        or alternative not in candidate_map
+        or alternative == identity
+    ):
+        _refuse("unverified-alternative-lesson")
+    if challenge["reason_code"] == "better-alternative" and alternative is None:
+        _refuse("unverified-alternative-lesson")
+    if not task_refs or not lesson_refs:
+        _refuse("unsupported-lesson-challenge-evidence")
+
+
+def agent_lesson_challenge_proposals(
+    packet: AgentLessonCandidatePacket, assessment: Mapping[str, Any],
+) -> tuple[dict[str, Any], ...]:
+    """Project *verified* per-item challenges into review-only proposals.
+
+    Call only after verify_agent_lesson_assessment succeeds for this packet.
+    This never creates a receipt, approval, Notion write or new authority.
+    """
+    # The receiving model can question a source, but its critique cannot
+    # supply provenance or authority. Copy those only from the same bound,
+    # source-reread packet that the assessment verifier accepted.
+    previews = {p.lesson_id: p for p in packet.candidates}
+
+    def alternative_source(item: Mapping[str, Any]) -> dict[str, Any] | None:
+        identity = item["challenge"]["alternative_lesson_id"]
+        if identity is None:
+            return None
+        preview = previews[identity]
+        return {
+            "lesson_id": preview.lesson_id,
+            "source_revision": preview.source_revision,
+            "canonical_github_refs": list(preview.canonical_github_refs),
+            "source_preview_digest": preview.preview_digest,
+            "currentness": preview.currentness,
+            "source_authority": packet.source_authority,
+        }
+
+    return tuple({
+        **item["challenge"],
+        "lesson_id": item["lesson_id"],
+        "source_revision": item["source_revision"],
+        "packet_id": packet.packet_id,
+        "source_head_sha": packet.source_head_sha,
+        "repository": packet.repository,
+        "issue_number": packet.issue_number,
+        "attempt_binding": packet.attempt_binding,
+        "agent_id": packet.agent_id,
+        "task_evidence_refs": list(item["task_evidence_refs"]),
+        "lesson_evidence_refs": list(item["lesson_evidence_refs"]),
+        "canonical_github_refs": list(previews[item["lesson_id"]].canonical_github_refs),
+        "source_preview_digest": previews[item["lesson_id"]].preview_digest,
+        "currentness": previews[item["lesson_id"]].currentness,
+        "source_authority": packet.source_authority,
+        "coverage_truncated": packet.coverage_truncated,
+        "required_by_host": item["lesson_id"] in packet.required_lesson_ids,
+        "alternative_source": alternative_source(item),
+        "execution_authorized": packet.execution_authorized,
+        "github_writes_authorized": packet.github_writes_authorized,
+        "review_required": True,
+        "notion_write_authorized": False,
+        "activation_authorized": False,
+    } for item in assessment["assessments"] if "challenge" in item)
 
 
 def verify_agent_lesson_assessment(
@@ -329,10 +462,10 @@ def verify_agent_lesson_assessment(
     approved: dict[str, tuple[int, tuple[str, ...]]] = {}
     uncertain: set[str] = set()
     for item in entries:
-        if type(item) is not dict or set(item) != {
-            "lesson_id", "source_revision", "decision",
-            "task_evidence_refs", "lesson_evidence_refs", "reason_code",
-        }:
+        if type(item) is not dict or set(item) not in (
+            _ASSESSMENT_ITEM_FIELDS,
+            _ASSESSMENT_ITEM_FIELDS | {"challenge"},
+        ):
             _refuse("invalid-agent-assessment-item")
         identity = item["lesson_id"]
         if type(identity) is not str or identity not in candidate_map or identity in observed:
@@ -356,6 +489,11 @@ def verify_agent_lesson_assessment(
             for ref in lesson_refs
         ):
             _refuse("untrusted-evidence-reference")
+        if "challenge" in item:
+            _validate_agent_lesson_challenge(
+                item["challenge"], identity=identity, candidate_map=candidate_map,
+                task_refs=task_refs, lesson_refs=lesson_refs,
+            )
         if decision == "uncertain":
             uncertain.add(identity)
         elif decision == "relevant":
@@ -491,4 +629,5 @@ __all__ = [
     "AgentLessonCandidatePacket", "AgentLessonPreparation",
     "prepare_agent_lesson_packet", "prepare_agent_lesson_candidates",
     "verify_agent_lesson_assessment", "verify_prepared_agent_lesson_assessment",
+    "agent_lesson_challenge_proposals",
 ]

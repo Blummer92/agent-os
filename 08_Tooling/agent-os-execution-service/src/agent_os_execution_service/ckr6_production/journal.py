@@ -38,6 +38,8 @@ from uuid import uuid4
 
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
+_MAX_RULE_REVIEWS = 5
+_RULE_REVIEW_SPACING = timedelta(hours=1)
 _LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
 _WORKER_REQUEST = re.compile(r"coding-worker-request:([0-9a-f]{64})")
 _CI_ATTEMPT = re.compile(r"ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]*")
@@ -207,6 +209,46 @@ class FileTaskRequestJournal:
         slot = self._learning_slot(key)
         return self._stage_once(slot, self._learning_entry(slot, payload), "learning-stage-conflict")
 
+    def claim_rule_review(self, key: str) -> str:
+        """Count one lesson-reviewer call before it is made.
+
+        ``claimed`` allows one call, ``wait`` means the last one was under an
+        hour ago, and ``exhausted`` means the limit for this event is used up.
+        """
+        digest = self._learning_slot(key)[len("learning-"):]
+        now = self._clock()
+        with self._locked():
+            # Read every slot before deciding: a gap (deleted early slot)
+            # must not hide a recent later claim from the spacing check, and
+            # an unknown version is corrupt, never a claim to build on.
+            claimed: list[datetime] = []
+            first_empty = None
+            for number in range(1, _MAX_RULE_REVIEWS + 1):
+                slot = f"rule-review-{digest}-{number}"
+                saved = self._read_json(slot, canonical=True)
+                if saved is None:
+                    if first_empty is None:
+                        first_empty = slot
+                    continue
+                try:
+                    if (set(saved) != {"version", "key", "claimed_at"}
+                            or type(saved["version"]) is not int
+                            or saved["version"] != _VERSION or saved["key"] != slot):
+                        raise ValueError
+                    when = datetime.fromisoformat(saved["claimed_at"])
+                    if when.tzinfo is None:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    raise JournalUnavailable("journal-entry-corrupt") from None
+                claimed.append(when)
+            if first_empty is None:
+                return "exhausted"
+            if claimed and now - max(claimed) < _RULE_REVIEW_SPACING:
+                return "wait"
+            self._write(first_empty,
+                        {"version": _VERSION, "key": first_empty, "claimed_at": now.isoformat()})
+            return "claimed"
+
     def _stage_once(self, slot: str, intended: dict, conflict: str) -> bool:
         with self._locked():
             saved = self._read_json(slot, canonical=True)
@@ -239,17 +281,24 @@ class FileTaskRequestJournal:
             raise JournalUnavailable("worker-output-oversized")
         return self._stage_once(slot, entry, "worker-output-conflict")
 
-    def read_worker_output(self, request_id: str) -> dict | None:
-        slot = self._worker_slot(request_id)
+    def _read_state_payload(self, slot: str, expected_state: str) -> dict | None:
+        """Read a canonical journal envelope; callers retain their own payload guards.
+
+        The common storage read does not grant worker publication, CI repair,
+        replay permission, or lesson acceptance. Those states remain separate.
+        """
         with self._locked():
             saved = self._read_json(slot, canonical=True)
         if saved is None:
             return None
         if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
-                or saved["key"] != slot or saved["state"] != "observed"
+                or saved["key"] != slot or saved["state"] != expected_state
                 or type(saved["payload"]) is not dict):
             raise JournalUnavailable("journal-entry-corrupt")
         return saved["payload"]
+
+    def read_worker_output(self, request_id: str) -> dict | None:
+        return self._read_state_payload(self._worker_slot(request_id), "observed")
 
     def record_worker_publication_once(self, request_id: str) -> None:
         """Remember that this request's output reached its branch. It grants nothing."""
@@ -291,18 +340,12 @@ class FileTaskRequestJournal:
         return self._stage_once(slot, entry, "ci-repair-record-conflict")
 
     def read_ci_repair(self, attempt_id: str) -> dict | None:
-        slot = self._ci_repair_slot(attempt_id)
-        with self._locked():
-            saved = self._read_json(slot, canonical=True)
-        if saved is None:
+        payload = self._read_state_payload(self._ci_repair_slot(attempt_id), "executed")
+        if payload is None:
             return None
-        if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
-                or saved["key"] != slot or saved["state"] != "executed"
-                or type(saved["payload"]) is not dict
-                or set(saved["payload"]) != _CI_REPAIR_KEYS
-                or saved["payload"]["attempt_id"] != attempt_id):
+        if set(payload) != _CI_REPAIR_KEYS or payload["attempt_id"] != attempt_id:
             raise JournalUnavailable("journal-entry-corrupt")
-        return saved["payload"]
+        return payload
 
     def staged_learning_page(self, after: str | None = None, *,
                              limit: int = 128) -> tuple[tuple[str, ...], bool]:
