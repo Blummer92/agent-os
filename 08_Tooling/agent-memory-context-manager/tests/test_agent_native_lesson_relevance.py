@@ -1442,6 +1442,20 @@ def test_agent_can_suggest_another_visible_lesson_but_cannot_override_selection(
     result = submit(p, (a, b), data)
     assert "LL-10" in result.selected_lesson_ids
     assert "LL-11" not in result.selected_lesson_ids
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        agent_lesson_challenge_proposals,
+    )
+    proposal, = agent_lesson_challenge_proposals(p, data)
+    alternate = next(x for x in p.candidates if x.lesson_id == "LL-11")
+    assert proposal["alternative_source"] == {
+        "lesson_id": alternate.lesson_id,
+        "source_revision": alternate.source_revision,
+        "canonical_github_refs": list(alternate.canonical_github_refs),
+        "source_preview_digest": alternate.preview_digest,
+        "currentness": alternate.currentness,
+        "source_authority": "advisory-only",
+    }
+    assert proposal["notion_write_authorized"] is False
 
 
 @pytest.mark.parametrize("change,reason", [
