@@ -1,0 +1,130 @@
+name: CKR4512 Cross Consumer Mutation QA
+on:
+  push:
+    branches: [qa/ckr4512-cross-consumer-20261228]
+permissions:
+  contents: read
+jobs:
+  cross-consumer:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        case: [packet-validation, preflight-lesson, preflight-decision, page-legacy, page-canonical, union-direct, union-failure, union-ci, union-enrichment]
+    env:
+      SOURCE_SHA: 992e15468283994a5b93f0b137ab4a5adf5cfc53
+      CASE: ${{ matrix.case }}
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned test environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_SHA"
+          python -m pip install 'pytest==9.2.0' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Isolate immutable source and select one consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/cross-$CASE"
+          evidence="$RUNNER_TEMP/cross-$CASE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          git archive "$SOURCE_SHA" | tar -x -C "$scratch"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          case=os.environ["CASE"]
+          cases={
+            "packet-validation": ("packet_validation.py", ["test_packet_validation.py"]),
+            "preflight-lesson": ("_preflight_validation.py", ["test_lesson_preflight.py"]),
+            "preflight-decision": ("_preflight_validation.py", ["test_decision_preflight.py"]),
+            "page-legacy": ("lesson_activation_bridge.py", ["test_lesson_activation_bridge.py"]),
+            "page-canonical": ("lesson_activation_bridge.py", ["test_lesson_retrieval_orchestrator.py","test_ckr11_shared_page_validation.py"]),
+            "union-direct": ("learning_reference_union.py", ["test_ckr5_shared_reference_union.py"]),
+            "union-failure": ("learning_reference_union.py", ["test_coding_failure_learning.py"]),
+            "union-ci": ("learning_reference_union.py", ["test_ci_review_learning.py"]),
+            "union-enrichment": ("learning_reference_union.py", ["test_lesson_enrichment.py"]),
+          }
+          module, tests=cases[case]
+          path=Path(os.environ["RUNNER_TEMP"])/("cross-"+case)
+          out=Path(os.environ["RUNNER_TEMP"])/("cross-"+case+"-evidence")
+          targets=["tests/"+p for p in tests]
+          project=path/os.environ["MEMORY"]
+          cfg=project/"pyproject.toml"
+          assert "[tool.mutmut]" not in cfg.read_text()
+          with cfg.open("a") as f:
+            f.write('\n[tool.mutmut]\nsource_paths = ["src/"]\n')
+            f.write('only_mutate = '+json.dumps(["src/agent_memory_context_manager/"+module])+'\n')
+            f.write('pytest_add_cli_args_test_selection = '+json.dumps(targets)+'\n')
+            f.write('mutants_dir = "mutants"\nuse_setproctitle = false\n')
+          (out/"selection.json").write_text(json.dumps({
+            "case":case,"head":os.environ["SOURCE_SHA"],"module":module,
+            "tests":targets,"mutmut":"3.10.0"},indent=2)+"\n")
+          PY
+      - name: Verify isolated import and focused baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH/$MEMORY"
+          export PYTHONPATH="$SCRATCH/$MEMORY/src:$SCRATCH"
+          python - <<'PY'
+          import importlib,json,os
+          from pathlib import Path
+          d=json.load(open(os.environ["EVIDENCE"]+"/selection.json"))
+          mod=importlib.import_module("agent_memory_context_manager."+d["module"][:-3])
+          assert Path(mod.__file__).resolve().is_relative_to(Path(os.environ["SCRATCH"]))
+          PY
+          mapfile -t selected < <(python -c 'import json,os;print("\n".join(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["tests"]))')
+          python -m pytest -q "${selected[@]}" > "$EVIDENCE/baseline.log" 2>&1 || {
+            tail -n 65 "$EVIDENCE/baseline.log"; exit 1;
+          }
+          tail -n 2 "$EVIDENCE/baseline.log"
+      - name: Mutate same helper against this consumer alone
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH/$MEMORY"
+          export PYTHONPATH="$SCRATCH/$MEMORY/src:$SCRATCH"
+          set +e
+          timeout --signal=INT --kill-after=20s 240s mutmut run --max-children 1 > "$EVIDENCE/mutation.log" 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$EVIDENCE/exit-code.txt"
+          tail -n 10 "$EVIDENCE/mutation.log"
+          if test -d mutants; then
+            mutmut export-cicd-stats > "$EVIDENCE/export.log" 2>&1 || true
+            test ! -f mutants/mutmut-cicd-stats.json || cp mutants/mutmut-cicd-stats.json "$EVIDENCE/stats.json"
+            mutmut results --all true > "$EVIDENCE/all-mutants.txt" 2>&1 || true
+            grep ': survived' "$EVIDENCE/all-mutants.txt" | sed 's/: survived.*//' | sed 's/^ *//' | head -n 20 > "$EVIDENCE/survivor-sample-ids.txt" || true
+            : > "$EVIDENCE/survivor-diffs.txt"
+            while IFS= read -r mutant; do
+              test -n "$mutant" || continue
+              mutmut show "$mutant" >> "$EVIDENCE/survivor-diffs.txt" 2>&1 || true
+            done < "$EVIDENCE/survivor-sample-ids.txt"
+          fi
+          if test "$rc" -ne 0; then exit 1; fi
+          test -s "$EVIDENCE/stats.json"
+          python -m json.tool "$EVIDENCE/stats.json"
+      - name: Upload evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-cross-${{ matrix.case }}-992e1546
+          path: ${{ runner.temp }}/cross-${{ matrix.case }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
