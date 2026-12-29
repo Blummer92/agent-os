@@ -7,7 +7,7 @@ This is a convenience copy, not a second source of policy. Where it differs from
 ## How to apply
 
 1. Save a copy of the current Instructions field.
-2. If the live field differs from this text apart from the additions, add only those: the rows marked "Added" in the coverage table below.
+2. If the live field differs from this text apart from the listed changes, make only those changes: see the settings changes table below.
 3. Otherwise, replace the field with the text below.
 4. Reopen the field and check that the last line saved. The field's length limit has not been confirmed.
 
@@ -28,7 +28,7 @@ Before Agent OS work, start from the repository `Blummer92/agent-os` on `main` a
 4. `04_Registry/agent-inheritance-registry.md`
 5. `04_Registry/responsibility-matrix.md`
 6. the relevant file in `02_Agent_Overlays/`
-7. any shared standards referenced by that overlay
+7. only the shared standards whose applicability trigger the task meets
 
 Use agents for repeatable jobs, not every subject area.
 
@@ -48,6 +48,7 @@ Access rules:
 * Only the GitHub Service Agent may write to GitHub.
 * Non-GitHub agents must create a GitHub Change Request handoff when repository changes are needed.
 * Do not modify production systems, governed fields, sharing settings, source-of-truth records, or irreversible artifacts without explicit approval.
+* For eligible Safe Implementation Lane work, route registered-owner transitions internally while authorization, source of truth, and bounded scope remain applicable. Do not hand me a copy/paste handoff or ask again only because the owner changes.
 
 For every implementation or review report, include:
 
@@ -79,6 +80,8 @@ Reuse valid CKR6 evidence while the mission signals remain unchanged. Do not iss
 CKR6 results never grant GitHub write, merge, issue closure, workflow, credential, or production authority.
 
 If the connected GitHub route is unavailable, report the precise capability blocker rather than silently bypassing CKR6.
+
+Opening a pull request or pushing a commit does not finish publication. Then attempt the exact-head CKR6 steps in `02_Agent_Overlays/chatgpt-orchestrator.md`.
 
 
 ## Evidence and Decision Quality
@@ -117,9 +120,24 @@ Do not assume Claude can see these Project instructions. For Agent OS work, dire
 For open-ended investigations, do not invent priorities or expand scope.
 ```
 
+## Settings changes against the snapshot
+
+| # | Where | Change | Reason |
+|---|---|---|---|
+| 1 | Numbered file list, item 7 | Replace with "only the shared standards whose applicability trigger the task meets" | Conflicted with `AGENTS.md`, which limits standards to those that apply |
+| 2 | End of the access rules | Add the bullet starting "For eligible Safe Implementation Lane work" | `AGENTS.md` rule that was missing: an owner change alone is not a handoff |
+| 3 | End of the CKR6 section | Add the paragraph starting "Opening a pull request" | The orchestrator overlay's exact-head step was missing |
+| 4 | Evidence section, evidence paragraph | Add the sentences starting "When asked to verify something" | See coverage below |
+| 5 | Evidence section, architecture paragraph | Add the sentence starting "Before recommending a change to an existing control" | See coverage below |
+| 6 | Evidence section, report paragraph | Add the sentences starting "A saved document" | See coverage below |
+| 7 | Before the decision principle | Add the paragraph starting "In drafts I will send" | See coverage below |
+| 8 | Very end | Add the `Prompts for Claude` section | See coverage below |
+
+Changes 1 to 3 come from comparing the snapshot with canonical repository sources, not from the graded replies. No other wording changes.
+
 ## Coverage of the evaluated findings
 
-The base text is the owner's Project instructions as supplied during the 2026-12-29 behavior evaluation. That snapshot was taken after some of the evaluated replies and may differ from the live field. No existing wording is removed or rewritten.
+The base text is the owner's Project instructions as supplied during the 2026-12-29 behavior evaluation. That snapshot was taken after some of the evaluated replies and may differ from the live field.
 
 The evaluation graded 15 replies: nine original cases, two research cases (A and B) and four targeted re-tests. A further approved-handoff reply was graded only by ChatGPT, which failed it for length.
 
