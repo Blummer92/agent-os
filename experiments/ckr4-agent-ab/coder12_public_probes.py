@@ -76,6 +76,7 @@ assert a.proposal is not None
 obs = observation()
 a = evaluate_coding_failure(obs, (existing_from(obs, guardrail="Scope by project"),))
 assert a.disposition is LessonDisposition.REUSABLE_NEW
+assert a.reason_codes == ("new-materially-distinct-lesson",)
 """,
     "test_multiline_raw_log_like_detail_is_rejected": FAILURE_SETUP + """
 try:
