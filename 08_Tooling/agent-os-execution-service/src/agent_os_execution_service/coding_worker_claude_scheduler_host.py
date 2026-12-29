@@ -328,9 +328,6 @@ class ProtectedClaudeCodingWorkerHost:
                 stderr=outcome.stderr_text.encode("utf-8"),
                 timed_out=outcome.timeout_observed,
             )
-            # The host receipt is committed BEFORE Scheduler stage settlement.
-            # Losing its acknowledgment leaves the original claim held.
-            self._receipt_writer(request, result, *evidence)
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
         if session is not None and self._lesson_challenge_mode == "request-review":
@@ -346,6 +343,14 @@ class ProtectedClaudeCodingWorkerHost:
                     # claiming successful delivery. The sink must be durable,
                     # idempotent and independently revision-check before edits.
                     raise ExternalExecutionOutcomeUncertain("lesson-review-handoff-unconfirmed") from None
+        # A claim can be reconciled from its durable worker receipt even if
+        # Scheduler settlement loses its acknowledgment. Consequently, the
+        # optional-but-configured review handoff MUST finish first: otherwise
+        # reconciliation could settle a worker whose critique was discarded.
+        try:
+            self._receipt_writer(request, result, *evidence)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
         return result
 
     def _verify(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
