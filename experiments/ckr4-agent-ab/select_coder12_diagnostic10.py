@@ -96,13 +96,25 @@ def custom_candidate(spec: tuple, head: str) -> dict:
         baseline, _ = pytest_report(TEST, with_source / "baseline.xml", timeout=95)
         if baseline != "green":
             raise ValueError("custom-baseline-not-green:" + label)
+        # The shared module harness runs pytest -x. An earlier, unrelated
+        # failure can mask this custom target. Qualify the *exact* target
+        # independently, then also require the complete module to go red.
+        target = f"{TEST}::{case}"
         try:
             source.write_text(mutated, encoding="utf-8")
-            status, failures = pytest_report(TEST, with_source / "mutated.xml", timeout=95)
+            status, failures = pytest_report(
+                target, with_source / "target-mutated.xml", timeout=95)
+            full_status, _ = pytest_report(
+                TEST, with_source / "full-mutated.xml", timeout=95)
         finally:
             source.write_text(text, encoding="utf-8")
         if status != "red" or not any(f[1].split("[")[0] == case for f in failures):
-            raise ValueError("custom-mutant-not-red-on-target:" + label)
+            raise ValueError("custom-mutant-not-red-on-target:" + label
+                             + "; status=" + status
+                             + "; failures=" + repr(failures))
+        if full_status != "red":
+            raise ValueError("custom-mutant-full-module-not-red:" + label
+                             + "; status=" + full_status)
     mutation = {
         "byte_offset": at, "original": before, "replacement": after,
         "kind": "custom-contract", "function": "normalize_learning_outcome",
