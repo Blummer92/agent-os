@@ -56,7 +56,7 @@ def test_conflicting_replay_is_not_a_new_write(tmp_path, monkeypatch):
 @pytest.mark.parametrize("change", [
     {"review_required": False}, {"notion_write_authorized": True},
     {"activation_authorized": True}, {"canonical_github_refs": None},
-    {"source_authority": None}, {"currentness": "stale"},
+    {"source_authority": None}, {"currentness": "made-up"},
     {"source_preview_digest": "wrong"}, {"execution_authorized": True},
     {"github_writes_authorized": True}, {"repository": "wrong/repo"},
 ])
@@ -173,3 +173,10 @@ def test_claim_stays_uncertain_after_acknowledgement_loss(tmp_path):
     with pytest.raises(JournalUnavailable, match="challenge-update-conflict"):
         j.claim_challenge_update_once(slot, **{**args, "comment_id": 124})
     assert j.read_challenge_update(slot)["state"] == "claimed"
+
+def test_outdated_critique_can_be_queued_for_review_without_write_permission(tmp_path):
+    j = journal(tmp_path)
+    stale = proposal(currentness="stale")
+    assert j.stage_lesson_challenges(REQUEST, (stale,)) == ("staged",)
+    (slot,), _ = j.lesson_challenge_page()
+    assert j.read_lesson_challenge(slot)["proposal"]["currentness"] == "stale"
