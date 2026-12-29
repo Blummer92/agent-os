@@ -160,6 +160,9 @@ def select(qualified: dict, head: str) -> dict:
         "source_sha": head, "status": "qualified-development-only",
         "tasks": tasks, "distinct_hidden_cases": 10,
         "protocols": ["direct", "json", "native"],
+        "dev_cases_reclassified_from_90_case_future_pool": list(EXISTING_INDICES),
+        "untouched_100_case_future_pool_size": 83,
+        "removed_from_confirmatory_pool": True,
         "real_lesson_delivery": False, "provider_api_spend_authorized": False,
         "prior_coder12_tasks_reused": False,
     }
