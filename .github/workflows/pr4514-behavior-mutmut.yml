@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
-      EXPECTED_HEAD: 4703a8e426d4ca0594ee07f645eb28cad8641e1b
+      EXPECTED_HEAD: ce8486bba87405062be4e2e65842454ef2f5ec1c
     steps:
       - name: Checkout immutable implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,10 +66,10 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        campaign: [pr4514-delivery, pr4514-review, pr4514-activation, pr4514-reuse]
+        campaign: [pr4514-delivery, pr4514-review, pr4514-activation, pr4514-reuse, pr4514-journal]
         lane: [positive, negative]
     env:
-      EXPECTED_HEAD: 4703a8e426d4ca0594ee07f645eb28cad8641e1b
+      EXPECTED_HEAD: ce8486bba87405062be4e2e65842454ef2f5ec1c
       CAMPAIGN: ${{ matrix.campaign }}
       LANE: ${{ matrix.lane }}
       SERVICE: 08_Tooling/agent-os-execution-service
@@ -124,7 +124,7 @@ jobs:
           spec.loader.exec_module(qa)
           assert set(qa.CAMPAIGNS) == {
               "pr4514-delivery", "pr4514-review",
-              "pr4514-activation", "pr4514-reuse"}
+              "pr4514-activation", "pr4514-reuse", "pr4514-journal"}
           for name, lanes in qa.CAMPAIGNS.items():
               assert set(lanes) == {"positive", "negative"}
               for lane, cfg in lanes.items():
@@ -140,7 +140,7 @@ jobs:
                       assert set(members) <= top | nested, (name, lane, module, set(members) - (top | nested))
                   for path in cfg["tests"]:
                       assert Path(path).is_file(), path
-          print("All 8 lane inventories match exact target source")
+          print("All 10 lane inventories match exact target source")
           PY
       - name: Prepare immutable-source scratch and test parity
         working-directory: target
