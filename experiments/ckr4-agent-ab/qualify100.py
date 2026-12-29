@@ -49,6 +49,7 @@ MAX_MODULE_BYTES = 18_000
 MAX_FILE_TASKS = 8
 MAX_QUALIFICATION_SECONDS = 2900
 MAX_MUTATIONS_PROBED = 1600
+_INVALID_DIAGNOSTICS = 0
 MIN_MODULES = 12
 MIN_MUTATION_TYPES = 4
 
@@ -127,8 +128,8 @@ def pytest_report(test_file: str, junit: Path, *, timeout: int) -> tuple:
         run = subprocess.run(
             [sys.executable, "-m", "pytest", test_file, "-q", "-x",
              "--tb=no", "--disable-warnings", "--junitxml", str(junit)],
-            cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, check=False, timeout=timeout)
+            cwd=ROOT, env=env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
         return "timeout", ()
     if not junit.is_file():
@@ -148,6 +149,11 @@ def pytest_report(test_file: str, junit: Path, *, timeout: int) -> tuple:
         return "green", ()
     if run.returncode == 1 and failures:
         return "red", tuple(failures)
+    global _INVALID_DIAGNOSTICS
+    if _INVALID_DIAGNOSTICS < 3:
+        _INVALID_DIAGNOSTICS += 1
+        print("COLLECTION_DIAGNOSTIC", test_file, "rc", run.returncode,
+              "stderr-tail", (run.stdout or "")[-1600:], flush=True)
     return "invalid", ()
 
 
