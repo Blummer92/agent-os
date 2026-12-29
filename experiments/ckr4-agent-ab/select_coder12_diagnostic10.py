@@ -84,7 +84,7 @@ def custom_candidate(spec: tuple, head: str) -> dict:
     label, anchor, before, after, case, issue = spec
     source = ROOT / SOURCE
     text = source.read_text(encoding="utf-8")
-    if text.count(anchor) != 1 or anchor.count(before) != 1:
+    if text.count(anchor) != 1 or anchor.count(before) < 1:
         raise ValueError("custom-anchor-not-unique:" + label)
     at = text.index(anchor) + anchor.index(before)
     if text[at:at + len(before)] != before:
