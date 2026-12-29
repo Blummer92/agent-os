@@ -469,3 +469,50 @@ def test_mutation_bad_optional_activation_reader_is_not_silently_ignored(bad):
         read_activation_witness=bad,
     )
     assert result.reason_code == "acceptance-ports-unbound"
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("lesson_id", 0),
+    ("page_id", ""),
+    ("revision", 0),
+    ("content_digest", 0),
+    ("content_digest", "not-hex"),
+    ("runtime_head", 0),
+    ("runtime_head", "bad-sha"),
+])
+def test_mutation_broken_publication_receipt_is_rejected_at_first_boundary(field, bad):
+    state = witness()
+    state["receipt"][field] = bad
+    assert verify(state).reason_code == "publisher-receipt-unverified"
+
+
+@pytest.mark.parametrize("bad", [None, [], "future-task", 17])
+def test_mutation_non_mapping_future_task_is_refused_directly(bad):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    assert accept._future_execution_matches(
+        bad, state["selection"], state["output"], accept._timestamp(PUBLISHED),
+    ) is False
+
+
+@pytest.mark.parametrize("bad", ["not-a-learning-event", "", 27])
+def test_mutation_invalid_event_refuses_before_any_provider_read(bad):
+    from agent_os_execution_service.ckr6_production.learning_acceptance import (
+        verify_published_lesson_reuse as run,
+    )
+
+    def no_read(*_):
+        raise AssertionError("invalid event must not call any reader")
+
+    result = run(
+        event_key=bad,
+        read_private_publication_receipt=no_read,
+        read_publication_observation=no_read,
+        read_reviewed_publication_entry=no_read,
+        read_canonical_lesson=no_read,
+        read_verified_future_ckr6=no_read,
+        read_future_scheduler_output=no_read,
+        read_future_execution=no_read,
+    )
+    assert result.reason_code == "acceptance-ports-unbound"
