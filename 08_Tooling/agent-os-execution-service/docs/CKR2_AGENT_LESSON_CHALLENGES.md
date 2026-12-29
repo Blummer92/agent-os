@@ -40,7 +40,7 @@ now accepts a **host-owned** `lesson_challenge_mode` and
 | Mode | Host behavior |
 | --- | --- |
 | `off` (default) | Assessment continues, but the host does not persist critiques. |
-| `request-review` | The owner must install a **durable, private, idempotent review sink**. After the worker's original receipt is saved, the trusted host sends bound challenge proposals to that sink; a failed sink leaves the original dispatch unconfirmed, not silently successful. |
+| `request-review` | The owner must install a **durable, private, idempotent review sink**. After the worker outcome is validated but **before** writing its recoverable receipt, the trusted host sends bound challenge proposals to that sink. A failed sink writes **no** worker receipt, preventing the existing Scheduler recovery path from treating the lost critique as settled. |
 
 The receiving agent cannot select a mode or obtain a sink, Notion token, or protected publishing privilege.
 A review request is a separate artifact from the text-free worker execution receipt:
@@ -50,7 +50,8 @@ CI summaries, public PR comments or provider evidence receipts.
 **The concrete durable sink installation is not included in this Draft PR.** A
 callback accepting a proposal is not proof that a GitHub issue, CKR7 review or Notion
 revision was actually created. The installed sink must prove durable, read-after-write
-storage; deduplicate retries on the `repository/issue/packet/lesson/revision` identity,
+storage; idempotence is mandatory because an accepted review may be queued
+before the subsequent worker-receipt write fails; deduplicate retries on the `repository/issue/packet/lesson/revision` identity,
 handle privacy, verify the exact current lesson revision before updating, and expose
 a human approval record where policy requires it.
 
