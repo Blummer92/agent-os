@@ -1,0 +1,351 @@
+// CKR2 agent-native lesson retrieval: current source path versus proposed design.
+// Design companion to the existing Agent OS LikeC4 overlay view v09.
+// Source inspection: main@671a5e4e8b717a65103b7b90b70efad12288371b;
+// Consolidated CKR2 source snapshot PR #4491@2a827b7c1d4983d46cc4c907db11eabf8838df14 (DRAFT),
+// including PR #4490's named-matcher evidence guard; combined CI pending.
+// Original overlay v09 is pinned to historical main@b95ac8c0; it is NOT
+// a live source of runtime evidence for this newer design.
+// SOURCE_DEFINED = inspected call/data relationship, NOT runtime invocation.
+// PROPOSED = target architecture, not demonstrated runtime integration; core packet/selector work is staged in a Draft PR. UNKNOWN/MISSING = do not infer an edge.
+// ZERO runtime-verified agent-native edges, no deployed ChatGPT/Muse/Instinct adapter.
+
+specification {
+  // Reuse the element and evidence-tag vocabulary of docs/architecture/overlay.
+  element code
+  element workflow
+  element job
+  element configuration
+  element option
+  element object
+  element method
+  element state
+  element scenario
+  element transaction
+  element checkpoint
+
+  tag source_defined { color green }
+  tag candidate { color indigo }
+  tag illustrative { color amber }
+  tag workflow_observed { color blue }
+  tag runtime_verified { color green }
+  tag proposed { color amber }
+  tag missing { color red }
+  tag unknown { color gray }
+}
+
+model {
+  existing_task = object "Owner task / authenticated issue envelope" {
+    #unknown
+    description "External task origin. A GitHub issue alone is NOT an execution grant."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/docs/GITHUB_ACTIONS_OPTION_B_MULTIAGENT.md "multi-agent contract"
+  }
+  existing_issue_preflight = method "activate_issue_start_lesson_preflight" {
+    #source_defined
+    description "Builds CodingKnowledgeRequest and invokes existing orchestrator. The substantial-hypothesis flag does not authorize writes."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/issue_start_lesson_preflight.py#L179 "issue-start caller"
+  }
+  existing_orchestrate = method "orchestrate_lesson_retrieval (CKR11)" {
+    #source_defined
+    description "Bounded known-reference / canonical data source read, normalization, relevant-five narrowing, CKR2 preflight consumption."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L458 "orchestrator"
+  }
+  existing_reader = method "Injected canonical Notion read executor" {
+    #source_defined
+    description "Existing approved read-only Notion adapter is composed in lesson_reader_composition; no second client or write."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py "read binding"
+  }
+  existing_normalize = method "normalize_lesson_row" {
+    #source_defined
+    description "Maps controlled provider fields to LessonRecordEvidence; malformed/ambiguous rows do not become candidates."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L294 "normalizer"
+  }
+  existing_lexical_bound = method "_bound_relevant_lessons_with_order" {
+    #source_defined
+    description "Current five-identity pre-cut uses _match_candidate lexical buckets. A semantic judge placed after this cut cannot recover excluded candidates."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L413 "lexical pre-cut"
+  }
+  existing_match = method "_match_candidate / applicability checks" {
+    #source_defined
+    description "Canonical positive matching, approved criteria, exclusions and veto semantics. PR #4490 named-hint fix is included in Draft PR #4491, and must be qualified together."
+    link https://github.com/Blummer92/agent-os/blob/2a827b7c1d4983d46cc4c907db11eabf8838df14/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1440 "matcher at PR head"
+  }
+  existing_consume = method "consume_lesson_preflight" {
+    #source_defined
+    description "Consumes eligible normalized records into existing CKR2 selector; source is advisory only."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py#L249 "preflight"
+  }
+  existing_selector = method "select_coding_knowledge (one CKR2 selector)" {
+    #source_defined
+    description "Current selection preserves identity checks, provenance, currentness, max 5 candidates and max 3 selected."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L448 "selector"
+  }
+  existing_handoff = object "LessonPreflightResult / handoff projection" {
+    #source_defined
+    description "Existing finite statuses: not-needed, sufficient, insufficient, manual-review, unavailable-safe-fallback. Advisory-only result."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py#L147 "result type"
+  }
+  existing_ckr6_admission = method "Existing CKR6 prewrite / verified admission" {
+    #source_defined
+    description "Separate authorization workflow; the lesson verdict cannot waive exact-head CKR6 requirements. No asserted runtime edge from new design."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md "CKR6 policy"
+  }
+  missing_runtime_binding = checkpoint "MISSING: authenticated four-agent receive-and-submit binding" {
+    #missing
+    description "Multi-agent Stage 2 not implemented: ChatGPT/Muse/Instinct provider receive receipts absent; Claude has separate protected worker code but no native lesson assessment delivery proof."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/docs/GITHUB_ACTIONS_OPTION_B_MULTIAGENT.md "Stage 2 gap"
+  }
+  missing_instinct_runtime = checkpoint "MISSING: Instinct real receiving-session adapter and receipt" {
+    #missing
+    description "Instinct supports the same CKR2 candidate and assessment schema in Draft PR #4491, but Stage 2A explicitly says instinct-adapter-unverified. No real Instinct host credential, session receipt or protected execution claim."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_actions_stage2a_binding.py "Instinct runtime blocker"
+  }
+  implemented_agent_contract = code "SOURCE-DEFINED: four-agent packet, verifier and session contract" {
+    #source_defined
+    description "Agent OS code parses the four allowed agent IDs, validates structured relevance and consumes a host-supplied receipt. This is a source contract, not a provider-authenticated runtime event."
+    link https://github.com/Blummer92/agent-os/blob/3e2a987ba9a16753d47ab4ba3ac9a06a4c7b6cea/08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py "Four-agent protocol tests"
+  }
+
+  integrated_named_hint = code "SOURCE-DEFINED: named-hint fix integrated from PR #4490" {
+    #source_defined
+    description "The named CKR6 mutation boundary phrase is a control hint, not positive applicability evidence. Exclusions and specificity still read it. Ported into Draft #4491 with the exact regression tests; combined CI pending. PR #4490 remains an audit trail until verified."
+    link https://github.com/Blummer92/agent-os/blob/2a827b7c1d4983d46cc4c907db11eabf8838df14/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py "Combined selector at pinned head"
+  }
+
+  future_prepare = method "IMPLEMENTED CONTRACT: prepare_agent_lesson_candidates" {
+    #proposed
+    description "New read-only candidate-only preparation before lexical positive filtering. Reuse existing canonical complete read and normalizer."
+  }
+  future_packet = object "IMPLEMENTED CONTRACT: AgentLessonCandidatePacket/v1" {
+    #proposed
+    description "At most 5 neutral source-owned lesson previews, stable IDs/revisions/digests, exact task/head/attempt and completeness binding. No credentials."
+  }
+  future_agent = object "TARGET: active receiving model (ChatGPT, Claude, Muse, Instinct)" {
+    #proposed
+    description "Each of ChatGPT, Claude, Muse and Instinct judges its own task in its existing session; no extra judge service. The provider/session invocation is not verified."
+  }
+  future_assessment = object "PROPOSED: AgentLessonAssessment/v1" {
+    #proposed
+    description "Exactly one relevant/not_relevant/uncertain per candidate with task/lesson evidence indices. The model never supplies authority."
+  }
+  future_submit = method "IMPLEMENTED CONTRACT: submit_agent_lesson_assessment" {
+    #proposed
+    description "Existing authenticated issue-start MCP boundary extended with a second operation; host owns agent/session metadata."
+  }
+  future_verify = method "IMPLEMENTED CONTRACT: verify bound assessment" {
+    #proposed
+    description "Check packet and task digests, IDs, revisions, source citations, known required IDs, eligibility, veto, currentness and expiry. Semantic truth is not mathematically proven."
+  }
+  future_match_source = method "IMPLEMENTED: CKR2 validated match-evidence seam" {
+    #proposed
+    description "One selector safety pipeline accepts legacy deterministic or verified model relevance; do not reapply positive lexical match to semantic pass."
+  }
+  future_hold = state "PROPOSED: insufficient/manual-review on uncertainty" {
+    #proposed
+    description "Absent result, malformed refs, missing required identity, 4 positive ties, stale or vetoed records fail closed; no forced selection."
+  }
+  future_qualified_host = checkpoint "UNKNOWN: real supported receive event + execution receipt" {
+    #unknown
+    description "Only independently authenticated receiving hosts can establish real ChatGPT/Claude/Muse/Instinct receive binding and CKR6 delivery evidence. No edge asserted."
+  }
+
+  github_original_comment = object "EXISTING: owner-authored CKR6 request comment" {
+    #source_defined
+    description "Already proven issue-comment transport, not proof of ChatGPT provider receive."
+    link https://github.com/Blummer92/agent-os/issues/3690#issuecomment-6407163189 "Observed original CKR6 request"
+  }
+  github_existing_bridge = workflow "EXISTING: agent-os-ckr6.yml Actions workflow" {
+    #source_defined
+    description "Single owner-gated default-branch CKR6 workflow. Candidate and assessment steps are separately opt-in, staged only on Draft PR #4491."
+    link https://github.com/Blummer92/agent-os/blob/6cc4ee888b2c82b8c1b95d2c3138517a24a56ade/.github/workflows/agent-os-ckr6.yml "Draft CKR6 workflow extension"
+  }
+  github_new_prepare = method "DRAFT: prepare private neutral candidate packet" {
+    #source_defined
+    description "Reuses CKR11's canonical Notion read, exact owner PR/head/request identity, and existing CKR2 candidate packet implementation."
+    link https://github.com/Blummer92/agent-os/pull/4491 "Stage in Draft PR #4491"
+  }
+  github_private_inbox = object "EXISTING optional: owner-approved PRIVATE GitHub inbox" {
+    #source_defined
+    description "Selected guidance delivery already implemented. The NEW candidate preview scope is separately default-off and requires privacy approval."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_github_handoff.py "Existing private delivery"
+  }
+  github_public_pointer = object "DRAFT: content-free CKR2 pointer comment" {
+    #source_defined
+    description "Public comment contains only head, packet and task digests, request correlation and count; never private lesson text or claimed receive evidence."
+  }
+  github_native_assess = method "DRAFT: verify owner-returned assessment" {
+    #source_defined
+    description "An opt-in second issue_comment job reacquires original owner comment, exact PR head, and fresh CKR11 source; uses the one CKR2 verifier. No new model."
+  }
+  github_advisory_result = object "DRAFT: non-authorizing assessment result comment" {
+    #source_defined
+    description "Only selected IDs/status, provenance, receiving_session_verified=false and ckr6_admission_proven=false."
+  }
+  github_missing_provider_receipt = checkpoint "MISSING: authenticated ChatGPT receive event" {
+    #missing
+    description "GitHub owner-authored assessment is not a cryptographically signed provider receipt; protected CKR6 authorization remains separate."
+  }
+
+  // CURRENT SOURCE-DEFINED CALL/DATA EDGES: not a runtime trace.
+  existing_issue_preflight -> existing_orchestrate "SOURCE-DEFINED: invokes bounded retrieval" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/issue_start_lesson_preflight.py#L241 "orchestrator call"
+  }
+  existing_orchestrate -> existing_reader "SOURCE-DEFINED: calls injected execute_read" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L537 "execute_read call"
+  }
+  existing_orchestrate -> existing_normalize "SOURCE-DEFINED: normalizes each returned row" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L587 "normalize call"
+  }
+  existing_orchestrate -> existing_lexical_bound "SOURCE-DEFINED: pre-cuts by current lexical bucket" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L663 "pre-cut call"
+  }
+  existing_orchestrate -> existing_consume "SOURCE-DEFINED: consumes the bounded lessons" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L665 "preflight call"
+  }
+  existing_lexical_bound -> existing_match "SOURCE-DEFINED: match buckets determine five-ID bound" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L422 "candidate matching"
+  }
+  existing_consume -> existing_selector "SOURCE-DEFINED: canonical CKR2 safety pipeline" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py#L289 "selection call"
+  }
+  existing_selector -> existing_match "SOURCE-DEFINED: per-candidate match and veto" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L521 "_match_candidate call"
+  }
+  existing_consume -> existing_handoff "SOURCE-DEFINED: returns existing result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py#L249 "preflight result"
+  }
+
+  github_original_comment -> github_existing_bridge "SOURCE-DEFINED: existing CKR6 issue_comment ingress" {
+    #source_defined
+  }
+  github_existing_bridge -> github_new_prepare "SOURCE-DEFINED IN DRAFT: optional private preparation step" {
+    #source_defined
+  }
+  github_new_prepare -> github_private_inbox "SOURCE-DEFINED IN DRAFT: create-only PRIVATE record, opt-in" {
+    #source_defined
+  }
+  github_new_prepare -> github_public_pointer "SOURCE-DEFINED IN DRAFT: metadata-only comment" {
+    #source_defined
+  }
+  github_private_inbox -> future_agent "PROPOSED: current ChatGPT host retrieves from existing private GitHub connector" {
+    #proposed
+  }
+  future_agent -> github_native_assess "PROPOSED: owner-submitted, NOT provider-attested assessment" {
+    #proposed
+  }
+  github_native_assess -> github_advisory_result "SOURCE-DEFINED IN DRAFT: verified data-only public response" {
+    #source_defined
+  }
+
+  integrated_named_hint -> existing_match "SOURCE-DEFINED: named matcher cannot supply positive applicability evidence" {
+    #source_defined
+  }
+
+  // DESIGN-ONLY EDGES: no new module or host execution exists yet.
+  existing_normalize -> future_prepare "PROPOSED: normalized evidence feeds a neutral shortlist" {
+    #proposed
+  }
+  future_prepare -> future_packet "PROPOSED: emit immutable max-five packet" {
+    #proposed
+  }
+  future_packet -> future_agent "PROPOSED: present packet to the receiving agent" {
+    #proposed
+  }
+  future_agent -> future_assessment "PROPOSED: judge in normal existing agent context" {
+    #proposed
+  }
+  future_assessment -> future_submit "PROPOSED: structured return, authenticated host" {
+    #proposed
+  }
+  future_submit -> future_verify "PROPOSED: verify same packet, task and source" {
+    #proposed
+  }
+  future_verify -> future_match_source "PROPOSED: validated advisory relevance only" {
+    #proposed
+  }
+  future_verify -> future_hold "PROPOSED: reject uncertainty, veto or missing identity" {
+    #proposed
+  }
+  future_match_source -> existing_selector "PROPOSED: reuse existing selector with validated relevance" {
+    #proposed
+  }
+  existing_handoff -> existing_ckr6_admission "PROPOSED integration: project into existing independent CKR6 route" {
+    #proposed
+  }
+}
+
+views {
+  view current_ckr2_source {
+    title "CURRENT: source-defined CKR2/CKR11 lesson path"
+    description "Only inspected source-defined calls. This is NOT runtime proof, not a live delivery trace, and not the stale historical overlay pin."
+    include existing_issue_preflight
+    include existing_orchestrate
+    include existing_reader
+    include existing_normalize
+    include existing_lexical_bound
+    include existing_match
+    include existing_consume
+    include existing_selector
+    include existing_handoff
+    include integrated_named_hint
+    autoLayout LeftRight
+  }
+  view target_agent_native_design {
+    title "TARGET DESIGN: existing native model judges relevance"
+    description "Core CKR2 packet/assessment/selector code is implemented in Draft PR #4491. Amber host delivery relationships remain PROPOSED/UNVERIFIED, not runtime proof. Includes Instinct."
+    include existing_normalize
+    include future_prepare
+    include future_packet
+    include future_agent
+    include future_assessment
+    include future_submit
+    include future_verify
+    include future_match_source
+    include future_hold
+    include existing_selector
+    include existing_handoff
+    include existing_ckr6_admission
+    include missing_runtime_binding
+    include future_qualified_host
+    include missing_instinct_runtime
+    include implemented_agent_contract
+    autoLayout LeftRight
+  }
+  view github_ckr2_native_exchange {
+    title "DRAFT: reuse CKR6 GitHub ingress for a private ChatGPT relevance exchange"
+    description "Same Actions workflow and canonical reader; no new service or model. Source-defined code on Draft PR is NOT live host invocation or a CKR6 authorization receipt."
+    include github_original_comment
+    include github_existing_bridge
+    include github_new_prepare
+    include github_private_inbox
+    include github_public_pointer
+    include future_agent
+    include github_native_assess
+    include github_advisory_result
+    include github_missing_provider_receipt
+    include existing_ckr6_admission
+    autoLayout LeftRight
+  }
+  view trust_and_delivery_gaps {
+    title "GAPS: unsafe assumptions the design must NOT make"
+    description "Disconnected checkpoints intentionally have no arrows: live receive receipts, ChatGPT/Muse/Instinct host binding and runtime activation are not evidenced."
+    include existing_task
+    include existing_ckr6_admission
+    include existing_handoff
+    include missing_runtime_binding
+    include future_qualified_host
+    include missing_instinct_runtime
+    include implemented_agent_contract
+    include integrated_named_hint
+    include future_hold
+    autoLayout LeftRight
+  }
+}

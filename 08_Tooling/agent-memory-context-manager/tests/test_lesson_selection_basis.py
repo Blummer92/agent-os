@@ -545,9 +545,9 @@ def test_observational_miss_counters_tally_distinct_signals_without_echo():
     )
     expected = {
         "miss_ecosystem_rows": 2,
-        "miss_capability_rows": 1,
+        "miss_capability_rows": 3,
         "miss_exact_library_rows": 2,
-        "miss_target_path_rows": 1,
+        "miss_target_path_rows": 3,
         "miss_library_hints_not_named": 1,
     }
     assert _relevance_miss_counters(query, pool) == expected
@@ -576,7 +576,7 @@ def test_complete_no_match_snapshot_is_a_completed_evaluation_no_relevant_signal
     assert _diag(result).get("observed_rows") == 12
     assert result.candidate_count == MAX_CANDIDATES
     assert result.retrieval_escalation is RetrievalEscalation.MANUAL_REVIEW
-    assert _diag(result)["miss_capability_rows"] == 0
+    assert _diag(result)["miss_capability_rows"] == 12
 
 
 def test_empty_and_no_match_differ_from_failure_only_in_the_basis_not_in_status():
@@ -627,3 +627,22 @@ def test_completed_evaluations_never_report_not_evaluated():
     ):
         result = orchestrate_lesson_retrieval(request, execute_read=_reader(rows))
         assert _diag(result).get("selection_basis") != "not-evaluated"
+
+def test_named_hint_removal_releases_generic_four_way_tie():
+    rows = _rows(4)
+    for index, row in enumerate(rows):
+        case = ("Apply when checking mutation boundary" if index == 0
+                else "Apply when checking gateway rollback")
+        row["properties"]["Supporting Cases"] = {
+            "type": "rich_text",
+            "rich_text": [{"type": "text", "text": {"content": case}}],
+        }
+    for hint, expected_status, expected_ids, expected_ties in (
+        ("review mutation boundary", "manual-review", (), 4),
+        ("CKR6 mutation boundary", "sufficient", ("LL-11", "LL-12", "LL-13"), 3),
+    ):
+        request = req(capability_keywords=(hint, "gateway rollback"))
+        result = orchestrate_lesson_retrieval(request, execute_read=_reader(rows))
+        assert result.lesson_retrieval_status.value == expected_status
+        assert result.selected_lesson_ids == expected_ids
+        assert result.retrieval_diagnostics["best_bucket_tied_identities"] == expected_ties

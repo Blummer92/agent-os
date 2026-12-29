@@ -31,6 +31,7 @@ from .lesson_activation_bridge import (
     SelectionBasis,
     _applicability_refused_identity,
     _continuation_cursor,
+    _extract_bounded_rows,
     _bound_relevant_lessons_with_order,
     _require_known_identity,
     _without_refused_applicability,
@@ -398,6 +399,9 @@ def _relevance_miss_counters(
     capabilities = {normalize(value) for value in request.capability_keywords}
     libraries = {normalize(value) for value in request.library_hints}
     paths = tuple(normalize(value) for value in request.target_path_hints)
+    # A missing hint category is not a miss. Only count failures to match
+    # explicitly supplied controlled hints; historical artifacts retain their
+    # original (incorrectly match-counted) values.
     ecosystem_rows = capability_rows = library_rows = path_rows = 0
     available_library_names = set()
     for lesson in lessons:
@@ -406,13 +410,13 @@ def _relevance_miss_counters(
         available_library_names.add(title)
         if library:
             available_library_names.add(library)
-        ecosystem_rows += int(normalize(lesson.ecosystem) in ecosystems)
+        ecosystem_rows += int(bool(ecosystems) and normalize(lesson.ecosystem) not in ecosystems)
         candidate_capabilities = {normalize(lesson.capability_kind)} | {
             normalize(value) for value in lesson.keywords
         }
-        capability_rows += int(bool(capabilities & candidate_capabilities))
-        library_rows += int(title in libraries or library in libraries)
-        path_rows += int(bool(library and any(library in path for path in paths)))
+        capability_rows += int(bool(capabilities) and not (capabilities & candidate_capabilities))
+        library_rows += int(bool(libraries) and title not in libraries and library not in libraries)
+        path_rows += int(bool(paths) and not (library and any(library in path for path in paths)))
     return {
         "miss_ecosystem_rows": ecosystem_rows,
         "miss_capability_rows": capability_rows,
@@ -460,6 +464,7 @@ def orchestrate_lesson_retrieval(
     *,
     execute_read: ReadExecutor | None,
     independent_assessment: bool = False,
+    _complete_candidate_sink: Callable[[CodingKnowledgeRequest, tuple[LessonRecordEvidence, ...]], None] | None = None,
 ) -> LessonPreflightResult:
     """Walk CKR2's bounded retrieval ledger with optional independent assessment."""
     if type(independent_assessment) is not bool:
@@ -558,16 +563,9 @@ def orchestrate_lesson_retrieval(
                 raise LessonActivationError("repeated pagination cursor")
             seen_cursors.add(cursor)
             raw = read_page(query, cursor, route=route, page_size=page_size)
-            if not isinstance(raw, Mapping):
-                raise LessonActivationError("read executor must return a mapping")
-            results = raw.get("results")
-            if not isinstance(results, list):
-                raise LessonActivationError("read executor result is missing 'results'")
-            if not all(isinstance(item, Mapping) for item in results):
-                raise LessonActivationError("read executor result contains non-mapping items")
-            if len(results) > min(page_size, row_limit - len(rows)):
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            rows.extend(results)
+            rows.extend(_extract_bounded_rows(
+                raw, max_rows=min(page_size, row_limit - len(rows)),
+            ))
             cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= row_limit)
             if cursor is None:
                 return rows
@@ -600,7 +598,10 @@ def orchestrate_lesson_retrieval(
 
     try:
         known_numbers = known_lesson_numbers(request.known_knowledge_refs)
-        if known_numbers and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE:
+        # A native packet needs the whole source: a mentioned lesson may not
+        # hide a required one, so that consumer goes straight to the snapshot.
+        if (known_numbers and _complete_candidate_sink is None
+                and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE):
             # Explicitly referenced lessons keep their exact identity lookup:
             # bounded by the number of referenced IDs, complete by identity.
             known_query = build_known_reference_query(request.known_knowledge_refs)
@@ -654,6 +655,10 @@ def orchestrate_lesson_retrieval(
 
     accumulate(snapshot_rows)
     usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
+    # A neutral agent packet must be built here, BEFORE CKR2's lexical
+    # five-identity cut. This internal callback does no I/O or authority work.
+    if _complete_candidate_sink is not None:
+        _complete_candidate_sink(current_request, usable)
     # Reuse the canonical CKR2 ranker's match buckets in semantic mode.
     matched_buckets: dict[str, int] = {}
     if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":

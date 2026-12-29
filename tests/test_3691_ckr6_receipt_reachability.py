@@ -195,7 +195,11 @@ def _evaluate(condition: str | None, results: dict[str, str], admitted: bool) ->
 
 def _schedule(workflow: dict, *, admitted: bool, outcomes: dict[str, str]) -> dict[str, str]:
     """Resolve each job to success / failure / skipped."""
-    jobs = workflow["jobs"]
+    # This simulator models /agent-os ckr6 receipt delivery only. The
+    # separate ckr2-assess owner command has its own entrypoint and cannot
+    # execute for the CKR6 event represented by the admitted flag here.
+    jobs = {name: job for name, job in workflow["jobs"].items()
+            if name != "native-assessment"}
     results: dict[str, str] = {}
     pending = dict(jobs)
     while pending:
@@ -270,6 +274,17 @@ def test_3691_acceptance_criteria_hold_over_the_job_graph(
         f"{receipts}. Job graph: {state}. Silence is indistinguishable from a lost "
         "result; a second receipt is the duplicate dedupe exists to prevent."
     )
+
+
+
+def test_ckr2_assessment_is_outside_ckr6_receipt_graph() -> None:
+    """A separate owner command must not enter the CKR6 receipt simulation."""
+    workflow = _workflow()
+    assert "native-assessment" in workflow["jobs"]
+    assert not _needs(workflow["jobs"]["native-assessment"])
+    for admitted in (False, True):
+        results = _schedule(workflow, admitted=admitted, outcomes={})
+        assert "native-assessment" not in results
 
 
 def test_every_reporter_invocation_is_reliably_shaped() -> None:
