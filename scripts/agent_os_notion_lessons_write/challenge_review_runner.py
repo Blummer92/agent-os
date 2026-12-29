@@ -9,11 +9,27 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 from pathlib import Path
 
 from .admission import MAX_EVENT_BYTES
-from .challenge_revision import decide_from_owner_review_comment, publish_approved_challenge
+from .challenge_revision import (decide_from_owner_review_comment,
+                                 private_review_preview, publish_approved_challenge)
+from .live import LessonsReadback, DATA_SOURCE_ENV
 from .runner import _save_receipt
+
+class _PrivateChallengeReader(LessonsReadback):
+    """Existing canonical read-only adapter; no PATCH, POST or NOTION_TOKEN."""
+
+    def find_lesson(self, number: int):
+        if type(number) is not int or number < 1:
+            raise ValueError("invalid lesson")
+        return self._read(
+            "query_data_source", data_source_id=self.source_id,
+            filter={"property": "Lesson ID", "unique_id": {"equals": number}},
+            page_size=2, max_pages=1, max_results=2,
+        )
+
 
 POLICY_ENV = "AGENT_OS_LESSON_CHALLENGE_POLICY"
 JOURNAL_ENV = "AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR"
@@ -21,7 +37,7 @@ JOURNAL_ENV = "AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR"
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--action", choices=("approve", "reject", "revoke", "publish"), required=True)
+    parser.add_argument("--action", choices=("inspect", "approve", "reject", "revoke", "publish"), required=True)
     parser.add_argument("--slot", required=True)
     parser.add_argument("--owner-comment-id", type=int)
     parser.add_argument("--owner-event", type=Path)
@@ -41,7 +57,24 @@ def main(argv: list[str] | None = None) -> int:
         from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
 
         journal = FileTaskRequestJournal(directory, task_id="private-lesson-challenge")
-        if args.action == "publish":
+        if args.action == "inspect":
+            # This action exposes the ORIGINAL + proposed private guidance.
+            # Restrict its output to an existing owner-only directory, never
+            # a public GitHub artifact, stdout or arbitrary shared path.
+            st = os.stat(directory)
+            if (args.owner_event is not None or args.owner_comment_id is not None
+                    or args.output.is_symlink()
+                    or args.output.parent.resolve() != Path(directory).resolve()
+                    or st.st_uid != os.geteuid()
+                    or stat.S_IMODE(st.st_mode) & 0o077):
+                raise ValueError("private preview location invalid")
+            preview = private_review_preview(
+                journal, args.slot,
+                source_reader=_PrivateChallengeReader(
+                    os.environ.get(DATA_SOURCE_ENV, "")),
+            )
+            result = {"status": "previewed", **preview}
+        elif args.action == "publish":
             if args.owner_event is None or args.owner_comment_id is not None:
                 raise ValueError("invalid arguments")
             with args.owner_event.open("rb") as stream:
@@ -75,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
                   "write_attempts": 0, "readback_verified": False}
     if not _save_receipt(args.output, result):
         return 1
-    return 0 if result.get("status") in ("decided", "verified-existing", "verified-write") else 1
+    return 0 if result.get("status") in ("previewed", "decided", "verified-existing", "verified-write") else 1
 
 
 if __name__ == "__main__":
