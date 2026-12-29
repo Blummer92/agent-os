@@ -95,6 +95,24 @@ REASONS = frozenset((
     "canonical-reader-contract-invalid", "non-routine-property-changed",
     "writer-did-not-confirm-persistence", "writer-request-binding-mismatch",
     "independent-verifier-unavailable",
+    # challenge revision / review runner (#4518; outcomes are finite
+    # reason codes safe for a public aggregate, never private text)
+    "challenge-dormant-state-required", "challenge-grant-scope-mismatch",
+    "challenge-lesson-identity-invalid", "challenge-lesson-missing",
+    "challenge-no-diff-to-publish", "challenge-owner-grant-changed",
+    "challenge-owner-grant-unverified", "challenge-owner-review-unverified",
+    "challenge-preview-not-current", "challenge-review-command-invalid",
+    "challenge-review-missing", "challenge-review-not-approved",
+    "challenge-review-revoked", "challenge-review-write-unconfirmed",
+    "challenge-source-provenance-mismatch", "challenge-source-revision-stale",
+    "challenge-source-unverified", "challenge-update-claim-uncertain", "challenge-update-policy-off",
+    "challenge-update-readback-unconfirmed", "challenge-update-replay-conflict",
+    "challenge-update-replay-readback-unconfirmed",
+    "challenge-update-unavailable", "challenge-update-writer-unconfirmed",
+    "challenge-independent-reader-not-distinct", "challenge-grant-invalid-transport", "challenge-grant-invalid-owner-comment", "challenge-grant-invalid-owner-command", "challenge-grant-binding-invalid", "challenge-grant-scope-invalid", "challenge-grant-owner-comment-changed", "challenge-grant-expired", "challenge-review-wrong-issue", "challenge-review-bad-issue-identity", "challenge-update-private-preview-location", "challenge-update-invalid-arguments", "challenge-update-oversized-owner-event", "challenge-update-invalid-owner-event",
+    "challenge-update-reconciled",
+    "independent-exact-readback-confirmed", "owner-review-verified",
+    "verified-existing",
 ))
 
 # Create-recovery detail (writer.py): bounded, never a success claim.

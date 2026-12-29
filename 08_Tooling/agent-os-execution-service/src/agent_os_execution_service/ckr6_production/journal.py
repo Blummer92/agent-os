@@ -209,6 +209,351 @@ class FileTaskRequestJournal:
         slot = self._learning_slot(key)
         return self._stage_once(slot, self._learning_entry(slot, payload), "learning-stage-conflict")
 
+    # ------------------------------------------------- private CKR2 challenges
+    @staticmethod
+    def _challenge_slot(proposal: Mapping[str, Any]) -> str:
+        """Stable identity deliberately excludes proposed text (replay conflict)."""
+        fields = ("repository", "issue_number", "packet_id", "lesson_id",
+                  "source_revision", "attempt_binding")
+        if type(proposal) is not dict or any(k not in proposal for k in fields):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        identity = {k: proposal[k] for k in fields}
+        if (not all(type(identity[k]) is str and identity[k] for k in fields if k != "issue_number")
+                or type(identity["issue_number"]) is not int or identity["issue_number"] < 1):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        return "lesson-challenge-" + hashlib.sha256(_json_bytes(identity)).hexdigest()
+
+    # Exact proposal vocabulary: the review fields plus the bound identity
+    # fields the verified CKR2 packet projection carries. Unknown keys are
+    # refused at staging instead of stored unvalidated (F6).
+    _CHALLENGE_KEYS = frozenset((
+        "repository", "issue_number", "packet_id", "lesson_id",
+        "source_revision", "attempt_binding", "source_authority",
+        "currentness", "source_preview_digest", "execution_authorized",
+        "github_writes_authorized", "canonical_github_refs", "concern",
+        "proposed_guidance", "review_required", "notion_write_authorized",
+        "activation_authorized", "reason_code", "alternative_lesson_id",
+        "source_head_sha", "agent_id", "task_evidence_refs",
+        "lesson_evidence_refs", "coverage_truncated", "required_by_host",
+        "alternative_source",
+    ))
+
+    @staticmethod
+    def _challenge_entry(slot: str, proposal: dict) -> dict:
+        if type(proposal) is dict and not set(proposal) <= FileTaskRequestJournal._CHALLENGE_KEYS:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        if (type(proposal) is not dict
+                or type(proposal.get("lesson_id")) is not str
+                or re.fullmatch(r"LL-[1-9][0-9]*", proposal["lesson_id"]) is None
+                or ("source_head_sha" in proposal and (
+                    type(proposal["source_head_sha"]) is not str
+                    or re.fullmatch("[0-9a-f]{40}", proposal["source_head_sha"]) is None))
+                or ("agent_id" in proposal and (
+                    type(proposal["agent_id"]) is not str
+                    or not 0 < len(proposal["agent_id"]) <= 128))
+                or ("reason_code" in proposal and (
+                    type(proposal["reason_code"]) is not str
+                    or re.fullmatch("[a-z][a-z0-9-]{0,63}", proposal["reason_code"]) is None))
+                or ("alternative_lesson_id" in proposal
+                    and proposal["alternative_lesson_id"] is not None and (
+                        type(proposal["alternative_lesson_id"]) is not str
+                        or re.fullmatch(r"LL-[1-9][0-9]*",
+                                        proposal["alternative_lesson_id"]) is None))
+                or any(key in proposal and type(proposal[key]) is not bool
+                       for key in ("coverage_truncated", "required_by_host"))
+                or any(key in proposal and (
+                    type(proposal[key]) is not list or len(proposal[key]) > 64
+                    or any(type(ref) is not str or not 0 < len(ref) <= 128
+                           for ref in proposal[key]))
+                    for key in ("task_evidence_refs", "lesson_evidence_refs"))
+                or ("alternative_source" in proposal
+                    and proposal["alternative_source"] is not None and (
+                        type(proposal["alternative_source"]) is not dict
+                        or set(proposal["alternative_source"]) != {
+                            "lesson_id", "source_revision",
+                            "canonical_github_refs", "source_preview_digest",
+                            "currentness", "source_authority"}
+                        or type(proposal["alternative_source"].get("lesson_id")) is not str
+                        or re.fullmatch(r"LL-[1-9][0-9]*",
+                                        proposal["alternative_source"]["lesson_id"]) is None
+                        or type(proposal["alternative_source"].get("source_preview_digest")) is not str
+                        or re.fullmatch("[0-9a-f]{64}",
+                                        proposal["alternative_source"]["source_preview_digest"]) is None))
+                or proposal.get("review_required") is not True
+                or proposal.get("notion_write_authorized") is not False
+                or proposal.get("activation_authorized") is not False
+                or proposal.get("source_authority") != "advisory-only"
+                or proposal.get("currentness") not in ("current", "stale", "unverifiable")
+                or type(proposal.get("source_preview_digest")) is not str
+                or re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is None
+                or type(proposal.get("canonical_github_refs")) is not list
+                or not proposal["canonical_github_refs"]
+                or len(proposal["canonical_github_refs"]) > 5
+                or any(type(ref) is not str or re.fullmatch(
+                    r"https://github\.com/Blummer92/agent-os/(issues|pull)/[1-9][0-9]*", ref
+                ) is None for ref in proposal["canonical_github_refs"])
+                or type(proposal.get("concern")) is not str
+                or not proposal["concern"].strip()
+                or len(proposal["concern"]) > 512
+                or (proposal.get("proposed_guidance") is not None and
+                    (type(proposal["proposed_guidance"]) is not str
+                     or not proposal["proposed_guidance"].strip()
+                     or len(proposal["proposed_guidance"]) > 512))
+                or proposal.get("execution_authorized") is not False
+                or proposal.get("github_writes_authorized") is not False):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        entry = {"version": _VERSION, "key": slot, "state": "pending",
+                 "proposal": proposal, "review_status": "pending"}
+        try:
+            raw = _json_bytes(entry)
+            if len(raw) > _MAX_ENTRY_BYTES:
+                raise JournalUnavailable("lesson-challenge-oversized")
+            return json.loads(raw)
+        except (TypeError, ValueError, RecursionError):
+            raise JournalUnavailable("lesson-challenge-invalid") from None
+
+    def _read_challenge_locked(self, slot: str) -> dict | None:
+        """Validate a private event under the journal's existing lock."""
+        if type(slot) is not str or re.fullmatch("lesson-challenge-[0-9a-f]{64}", slot) is None:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        saved = self._read_json(slot, canonical=True)
+        if saved is None:
+            return None
+        base = {"version", "key", "state", "proposal", "review_status"}
+        state = saved.get("review_status")
+        keys = base if state == "pending" else base | {"reviewer"}
+        try:
+            valid = (set(saved) == keys and saved["version"] == _VERSION
+                     and saved["key"] == slot and saved["state"] == "pending"
+                     and state in ("pending", "approved", "rejected", "revoked")
+                     and self._challenge_slot(saved["proposal"]) == slot
+                     and self._challenge_entry(slot, saved["proposal"])["proposal"] == saved["proposal"]
+                     and (state == "pending" or
+                          (type(saved["reviewer"]) is str and 0 < len(saved["reviewer"]) <= 128)))
+        except (KeyError, TypeError, ValueError, JournalUnavailable):
+            valid = False
+        if not valid:
+            raise JournalUnavailable("lesson-challenge-corrupt")
+        return saved
+
+    def stage_lesson_challenges(self, request: object, proposals: tuple[dict, ...]) -> tuple[str, ...]:
+        """LL-132: atomic private persistence, exact state verification, no retries.
+
+        The whole tuple is validated and conflict-checked under one lock
+        before any write, so a validation/conflict failure stages nothing.
+        A crash mid-write can still leave a prefix on disk; identical replay
+        completes it idempotently and conflicting replay still refuses.
+        """
+        if type(proposals) is not tuple or not proposals:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        intended = []
+        for proposal in proposals:
+            slot = self._challenge_slot(proposal)
+            entry = self._challenge_entry(slot, proposal)
+            if proposal.get("repository") != getattr(request, "repository", None):
+                raise JournalUnavailable("lesson-challenge-request-mismatch")
+            intended.append((slot, entry))
+        if len({slot for slot, _ in intended}) != len(intended):
+            raise JournalUnavailable("lesson-challenge-conflict")
+        statuses = []
+        with self._locked():
+            plan = []
+            for slot, entry in intended:
+                saved = self._read_challenge_locked(slot)
+                if saved is not None and saved["proposal"] != entry["proposal"]:
+                    raise JournalUnavailable("lesson-challenge-conflict")
+                plan.append((slot, entry, saved is None))
+            for slot, entry, created in plan:
+                if created:
+                    self._write(slot, entry)
+            self._sync_directory()
+            for slot, entry, created in plan:
+                verified = self._read_challenge_locked(slot)
+                if (verified is None or verified["proposal"] != entry["proposal"]
+                        or verified["key"] != slot
+                        or verified["review_status"] not in (
+                            "pending", "approved", "rejected", "revoked")):
+                    raise JournalUnavailable("lesson-challenge-readback-unconfirmed")
+                statuses.append("staged" if created else "verified-existing")
+        return tuple(statuses)
+
+    def read_lesson_challenge(self, slot: str) -> dict | None:
+        """Private owner recovery read, independently rechecked after staging."""
+        with self._locked():
+            saved = self._read_challenge_locked(slot)
+            if saved is not None:
+                self._sync_directory()
+            return saved
+
+    def decide_lesson_challenge(self, slot: str, *, expected_proposal_sha256: str,
+                                decision: str, reviewer: str) -> str:
+        """Review-only event transition; this method cannot authorize a Notion update."""
+        if (type(expected_proposal_sha256) is not str
+                or re.fullmatch("[0-9a-f]{64}", expected_proposal_sha256) is None
+                or type(decision) is not str or decision not in ("approved", "rejected", "revoked")
+                or type(reviewer) is not str or not 0 < len(reviewer) <= 128):
+            raise JournalUnavailable("lesson-challenge-decision-invalid")
+        with self._locked():
+            saved = self._read_challenge_locked(slot)
+            if saved is None:
+                raise JournalUnavailable("lesson-challenge-missing")
+            if hashlib.sha256(_json_bytes(saved["proposal"])).hexdigest() != expected_proposal_sha256:
+                raise JournalUnavailable("lesson-challenge-decision-conflict")
+            previous = saved["review_status"]
+            if previous == decision and saved.get("reviewer") == reviewer:
+                self._sync_directory()
+                return "verified-existing"
+            if previous != "pending" and not (previous == "approved" and decision == "revoked"):
+                raise JournalUnavailable("lesson-challenge-decision-conflict")
+            updated = {**saved, "review_status": decision, "reviewer": reviewer}
+            self._write(slot, updated)
+            if self._read_challenge_locked(slot) != updated:
+                raise JournalUnavailable("lesson-challenge-readback-unconfirmed")
+            return "decided"
+
+    def lesson_challenge_page(self, *, limit: int = 128,
+                              after: str | None = None) -> tuple[tuple[str, ...], bool]:
+        """Owner-only bounded discovery; every listed row still requires readback.
+
+        Pass the last slot of a page as ``after`` to enumerate beyond one
+        page; slots are returned in stable lexicographic order.
+        """
+        if (type(limit) is not int or not 1 <= limit <= 128
+                or (after is not None and (type(after) is not str or re.fullmatch(
+                    "lesson-challenge-[0-9a-f]{64}", after) is None))):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        with self._locked():
+            try:
+                with os.scandir(self._dir) as entries:
+                    names = heapq.nsmallest(limit + 1, (
+                        entry.name[:-5] for entry in entries
+                        if entry.name.endswith(".json")
+                        and re.fullmatch("lesson-challenge-[0-9a-f]{64}", entry.name[:-5])
+                        and (after is None or entry.name[:-5] > after)
+                    ))
+            except OSError:
+                raise JournalUnavailable("lesson-challenge-discovery-unavailable") from None
+            return tuple(names[:limit]), len(names) > limit
+
+    @staticmethod
+    def _challenge_update_slot(challenge_slot: str) -> str:
+        if type(challenge_slot) is not str or re.fullmatch(
+                "lesson-challenge-[0-9a-f]{64}", challenge_slot) is None:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        return "challenge-update-" + challenge_slot[len("lesson-challenge-"):]
+
+    def claim_challenge_update_once(self, challenge_slot: str, *, comment_id: int,
+                                    request_id: str, original_revision: str) -> str:
+        """Reserve exactly one external PATCH; a lost receipt cannot re-arm it."""
+        slot = self._challenge_update_slot(challenge_slot)
+        if (type(comment_id) is not int or comment_id < 1
+                or type(request_id) is not str or not re.fullmatch("[a-z0-9][a-z0-9-]{0,79}", request_id)
+                or type(original_revision) is not str or not original_revision):
+            raise JournalUnavailable("challenge-update-grant-invalid")
+        with self._locked():
+            review = self._read_challenge_locked(challenge_slot)
+            if review is None or review["review_status"] != "approved":
+                raise JournalUnavailable("challenge-update-review-not-approved")
+            intended = {"version": _VERSION, "key": slot, "state": "claimed",
+                        "challenge_slot": challenge_slot, "comment_id": comment_id,
+                        "request_id": request_id, "original_revision": original_revision}
+            saved = self._read_json(slot, canonical=True)
+            if saved is not None and saved.get("state") == "released":
+                # A proven zero-write refusal released this claim; a fresh
+                # grant may claim again. Ambiguous claims never reach here.
+                if set(saved) != set(intended) | {"release_reason"}:
+                    raise JournalUnavailable("challenge-update-conflict")
+            elif saved is not None:
+                if (any(saved.get(key) != value for key, value in intended.items() if key != "state")
+                        or saved.get("state") not in ("claimed", "recorded")
+                        or (saved["state"] == "claimed" and set(saved) != set(intended))
+                        or (saved["state"] == "recorded" and
+                            (set(saved) != set(intended) | {"receipt", "audit"} or
+                             type(saved["receipt"]) is not dict))):
+                    raise JournalUnavailable("challenge-update-conflict")
+                self._sync_directory()
+                return "recorded" if saved["state"] == "recorded" else "uncertain"
+            self._write(slot, intended)
+            if self._read_json(slot, canonical=True) != intended:
+                raise JournalUnavailable("challenge-update-readback-unconfirmed")
+            return "claimed"
+
+    def read_challenge_update(self, challenge_slot: str) -> dict | None:
+        slot = self._challenge_update_slot(challenge_slot)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is not None:
+                if (saved.get("key") != slot or saved.get("version") != _VERSION
+                        or saved.get("challenge_slot") != challenge_slot
+                        or saved.get("state") not in ("claimed", "recorded", "released")):
+                    raise JournalUnavailable("challenge-update-corrupt")
+                self._sync_directory()
+            return saved
+
+    def release_challenge_update_claim(self, challenge_slot: str, *,
+                                       comment_id: int, request_id: str,
+                                       original_revision: str, reason: str) -> str:
+        """Release a claim only after a proven zero-write refusal (F4).
+
+        The caller must hold a writer receipt with ``write_attempts == 0``
+        in a blocked/conflict state. An ambiguous claim (a PATCH may have
+        committed) is never released here; it stays claimed for read-only
+        reconciliation. Release preserves the claim identity and finite
+        reason so a later fresh grant can re-claim exactly once more.
+        """
+        slot = self._challenge_update_slot(challenge_slot)
+        if (type(reason) is not str
+                or re.fullmatch("[a-z][a-z0-9-]{0,79}", reason) is None):
+            raise JournalUnavailable("challenge-update-grant-invalid")
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is None:
+                raise JournalUnavailable("challenge-update-claim-missing")
+            if (saved.get("comment_id") != comment_id
+                    or saved.get("request_id") != request_id
+                    or saved.get("original_revision") != original_revision
+                    or saved.get("challenge_slot") != challenge_slot):
+                raise JournalUnavailable("challenge-update-conflict")
+            if saved.get("state") == "released":
+                if saved.get("release_reason") != reason:
+                    raise JournalUnavailable("challenge-update-conflict")
+                self._sync_directory()
+                return "verified-existing"
+            if saved.get("state") != "claimed":
+                raise JournalUnavailable("challenge-update-conflict")
+            updated = {**saved, "state": "released", "release_reason": reason}
+            self._write(slot, updated)
+            if self._read_json(slot, canonical=True) != updated:
+                raise JournalUnavailable("challenge-update-readback-unconfirmed")
+            return "released"
+
+    def record_challenge_update(self, challenge_slot: str, *, receipt: dict,
+                                audit: dict) -> str:
+        """Record verified result and private before/after only; never repeat PATCH."""
+        slot = self._challenge_update_slot(challenge_slot)
+        if (type(receipt) is not dict or receipt.get("status") not in ("persisted", "unchanged")
+                or type(audit) is not dict):
+            raise JournalUnavailable("challenge-update-receipt-invalid")
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is None or saved.get("state") not in ("claimed", "recorded"):
+                raise JournalUnavailable("challenge-update-claim-missing")
+            updated = {**saved, "state": "recorded", "receipt": receipt, "audit": audit}
+            try:
+                if len(_json_bytes(updated)) > _MAX_ENTRY_BYTES:
+                    raise JournalUnavailable("challenge-update-receipt-oversized")
+            except (ValueError, TypeError):
+                raise JournalUnavailable("challenge-update-receipt-invalid") from None
+            if saved["state"] == "recorded":
+                if saved != updated:
+                    raise JournalUnavailable("challenge-update-conflict")
+                self._sync_directory()
+                return "verified-existing"
+            self._write(slot, updated)
+            if self._read_json(slot, canonical=True) != updated:
+                raise JournalUnavailable("challenge-update-readback-unconfirmed")
+            return "recorded"
+
     def claim_rule_review(self, key: str) -> str:
         """Count one lesson-reviewer call before it is made.
 
