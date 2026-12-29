@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   offline:
-    name: Verify frozen pre-fix task baselines (zero model calls)
+    name: Verify frozen pre-fix tasks and repaired references (zero model calls)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -47,9 +47,12 @@ jobs:
             -e 08_Tooling/agent-memory-context-manager
       - name: Check guardrail negative tests
         run: python -m unittest discover -s experiments/ckr4-agent-ab -p 'test_*.py' -v
-      - name: Independently reproduce historical red hidden tests
+      - name: Independently reproduce historical red and green test outcomes
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
         run: |
           python experiments/ckr4-agent-ab/preflight.py --offline \
+            --expected-sha "$EXPECTED" \
             --report "$RUNNER_TEMP/ckr4-agent-ab-offline.json"
       - name: Save text-free offline report
         if: always()
@@ -57,5 +60,5 @@ jobs:
         with:
           name: ckr4-real-agent-ab-offline-${{ github.run_id }}
           path: ${{ runner.temp }}/ckr4-agent-ab-offline.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14

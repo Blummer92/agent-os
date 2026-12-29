@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source_repository": "Blummer92/agent-os",
   "task_origin_sha": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
   "tasks": [
@@ -8,6 +8,15 @@
       "baseline_sha": "ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f",
       "hidden_test": "08_Tooling/agent-memory-context-manager/tests/test_ll37_source_revision_provenance.py",
       "allowed_source": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_enrichment.py",
+      "baseline_assertions": [
+        "test_ll37_confirming_evidence_never_changes_verified_source_revision",
+        "test_ll37_new_guardrail_remains_bound_to_original_source_revision",
+        "test_ll37_reference_order_cannot_spoof_a_projected_ckr6_revision",
+        "test_ll37_superseded_synthesis_retains_original_revision_and_fails_closed"
+      ],
+      "passing_controls": [
+        "test_ll37_compatible_distinct_lesson_consolidation_preserves_origin_refs"
+      ],
       "task": "Repair the CKR7 source-revision provenance behavior in agent_memory_context_manager.lesson_enrichment. A supporting GitHub evidence reference must not replace or fabricate the canonical lesson's source revision. Preserve source provenance and the existing advisory/no-authority contract. Write and test the smallest safe change."
     },
     {
@@ -15,6 +24,16 @@
       "baseline_sha": "ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f",
       "hidden_test": "08_Tooling/agent-memory-context-manager/tests/test_ll38_conflicting_lesson_evidence.py",
       "allowed_source": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_enrichment.py",
+      "baseline_assertions": [
+        "test_ll38_same_identity_with_conflicting_revision_refuses_consolidation",
+        "test_ll38_same_identity_even_with_same_revision_is_not_a_second_lesson",
+        "test_ll38_two_compatible_candidates_with_conflicting_revisions_refused",
+        "test_ll38_conflicting_guardrail_revisions_refused_in_both_orders"
+      ],
+      "passing_controls": [
+        "test_ll38_agreeing_guardrail_proposals_remain_eligible",
+        "test_ll38_two_distinct_compatible_current_lessons_still_consolidate"
+      ],
       "task": "Repair CKR7 lesson-evidence consolidation: incompatible lesson revisions or contradictory revision proposals must not be silently consolidated. Preserve compatible distinct-lesson behavior, manual-review refusal, and existing no-authority semantics. Write and test the smallest safe change."
     }
   ]

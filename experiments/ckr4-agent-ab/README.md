@@ -1,57 +1,87 @@
-# CKR4 real coding-agent A/B pilot — Gate A only
+# CKR4 coding-agent A/B pilot
 
 Part of #4520; coordinate with #4218, #1146, #4375 and #4054.
 
 ## Present capability
 
-This PR **only qualifies real historical red coding tasks**, in isolated
-checkout worktrees, using withheld tests from a frozen source revision. The
-workflow is PR-triggered but **uses no model credentials, makes no API calls,
-and produces no lesson-on/off result**. It cannot support a claim that an
-external coding model received or used lesson guidance.
+The offline workflow qualifies historical tasks in fresh detached worktrees.
+It uses zero model credentials and makes zero model calls. Its report contains
+the tested harness commit, manifest and fixture digests, and individual test
+outcomes.
 
 Development cases are historical LL-37 and LL-38 bugs already repaired in
-PR #4512. They test the harness, not generalization or holdout accuracy.
-Source baseline and hidden-test origin are frozen in `tasks.json`. A hidden
-test modification, missing history or broken import fails qualification;
-`pytest` must demonstrate actual pre-fix assertion failure (not a setup error).
+PR #4512. The source baseline, public historical test revision and expected
+case outcomes are frozen in `tasks.json`. Qualification requires the named
+assertions to fail before the fix, the named controls to pass both times, and
+every case to pass on the repaired reference. The checked-in tests are
+developmental fixtures. An eventual live experiment needs independently selected
+unseen tasks for effectiveness claims.
 
 ## Execution
 
 ```
 python -m unittest discover -s experiments/ckr4-agent-ab -p 'test_*.py' -v
-python experiments/ckr4-agent-ab/preflight.py --offline --report /tmp/ckr4-agent-ab-offline.json
+python experiments/ckr4-agent-ab/preflight.py --offline \
+  --expected-sha "$(git rev-parse HEAD)" --report /tmp/ckr4-agent-ab-offline.json
 ```
 
 GitHub Actions [manual offline dispatch](/.github/workflows/ckr4-real-coding-ab-qualification.yml)
 requires `expected_sha` and uses `contents: read`. A PR can run the
 no-cost offline qualification without exposing secrets.
 
-## Unmet gates before a *paid* experiment
+## Hosted execution boundary
 
-1. Review and qualify one trusted GitHub-hosted, version-pinned Codex
-   execution job with isolated clean task checkouts and no GitHub write token,
-   plus an explicit owner API-spend acknowledgment and provider account cap.
-   Pin model ID and reasoning effort, identical on/off run configuration and
-   time/token/attempt ceilings; record independently observed token usage.
-2. Integrate the **existing** CKR2/CKR6 selector and authenticated Notion
-   reader. Select or abstain on the task before either model edits code; re-read
-   the selected revision and verify guidance digest and source applicability.
-   Do not introduce a second selector or insert an expected LL ID into a
-   supposedly autonomous selection request.
-3. Prove actual guidance delivery via provider request IDs, request-body
-   digests and independent receipt readback; do not store raw private lesson
-   text or prompt/trace artifacts in public GitHub Actions artifacts.
-4. Run the same model and fixed coding task under two isolated arms with only
-   lesson delivery varied. Blindly apply withheld tests *after* patch
-   production; record failures, patches, hidden test outcomes, wall time,
-   retries and provider token costs. Reuse the existing `lesson_impact.py`
-   accounting comparator with independently qualified evidence.
-5. Preserve a hard negative for false lesson selection and a no-match
-   control. Record a one-pair result as **feasibility only**, not causal proof;
-   reserve truly unseen tasks for a later holdout.
+An owner-dispatched GitHub-hosted job can orchestrate a future run. Passing an
+OpenAI key into Codex alongside a PR checkout would put the credential-bearing
+harness, task code and generated commands on the same runner. GitHub job
+permissions and Codex workspace-write mode alone leave that proposed boundary
+unverified.
 
-Do not enable live model calls or merge this experimental workflow simply
-because the offline red-test qualification passes. No system provisioning,
-Notion write, protected worker, merge authority or user Mac/Ubuntu is needed
-for this *offline* gate.
+Use a trusted harness from a reviewed immutable commit and a separate,
+credential-free worker for each arm. The credential-bearing harness owns model
+transport, request budgets, verified guidance and receipt capture. Workers
+receive a history-free copy of the same frozen task source and use the same
+tool policy. Keep independent grading on a fresh credential-free runner.
+Transfer only the scoped patch and validated run identity to grading. Keep the
+tests and fixed reference out of the coding workspaces and keep provider traces
+and private lesson text out of public artifacts. Before enabling execution,
+independently verify filesystem and network isolation and how tool inputs and
+outputs are kept from transferring private guidance to a worker.
+
+The candidate CLI is [Codex 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0).
+Its [checked-in model catalog](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json#L182)
+lists `gpt-6.2-sol` and its noninteractive `exec --json` interface emits
+structured events. Pin the release binary and verify its platform digest. Use
+identical model, reasoning effort, tool, time, turn and token settings in both
+arms. Account access, receipt readback and budget enforcement remain live
+qualification gates. A CLI timeout is a wall-clock ceiling. A paid dispatch
+also requires an owner-approved spend amount and independent provider
+enforcement.
+
+## Existing owners and experiment outcomes
+
+- CKR2 owns relevance selection. Use the [lesson retrieval orchestrator](/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py)
+  and the existing [CKR6 preflight](/08_Tooling/agent-memory-context-manager/CKR6_LESSON_PREFLIGHT.md).
+  The treatment request comes from the task without a designated LL-37 or
+  LL-38 ID. Record selection, completed abstention and incomplete retrieval as
+  distinct outcomes.
+- Reuse [verified private guidance resolution](/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_coder_delivery.py)
+  for the exact source revision, digest and approved request binding. Extend the
+  reviewed [ModelGateway provider boundary](/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/provider.py)
+  only after selecting a supported credential-separated transport for Codex.
+  The current transports are Agent OS v1 and Anthropic Messages. Provider
+  request and receipt evidence must bind the treatment guidance before the
+  first coding action.
+- The existing [CKR6 pair preparation](/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_ab_experiment.py)
+  binds a designated guidance revision for offline comparison. When autonomous
+  selection yields verified guidance and both arms are independently graded,
+  use [lesson impact](/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_impact.py)
+  to compare the matched results. Record abstentions and failures in the total
+  attempted population. Keep selection accuracy separate from the matched
+  outcome of verified delivery.
+- Use fresh sessions and counterbalanced arm order. Record first-attempt repair,
+  independent test outcomes, retries, elapsed time, input and output tokens,
+  retrieval overhead, observed billing, and safety failures. Report provider
+  delivery and independent application evidence separately. One historical
+  pair qualifies feasibility. Generalization requires independently selected,
+  previously unseen work.
