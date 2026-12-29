@@ -14,7 +14,9 @@ def proposal(**changes):
     value = dict(
         repository=REPO, issue_number=4518, packet_id="packet-1",
         lesson_id="LL-132", source_revision="2026-12-28T01:02:03Z",
-        attempt_binding="attempt-1", source_authority="advisory",
+        attempt_binding="attempt-1", source_authority="advisory-only",
+        currentness="current", source_preview_digest="a" * 64,
+        execution_authorized=False, github_writes_authorized=False,
         canonical_github_refs=["https://github.com/Blummer92/agent-os/issues/4518"],
         concern="Review prior behavior", proposed_guidance="Confirm exact page",
         review_required=True, notion_write_authorized=False, activation_authorized=False,
@@ -54,7 +56,9 @@ def test_conflicting_replay_is_not_a_new_write(tmp_path, monkeypatch):
 @pytest.mark.parametrize("change", [
     {"review_required": False}, {"notion_write_authorized": True},
     {"activation_authorized": True}, {"canonical_github_refs": None},
-    {"source_authority": None}, {"repository": "wrong/repo"},
+    {"source_authority": None}, {"currentness": "stale"},
+    {"source_preview_digest": "wrong"}, {"execution_authorized": True},
+    {"github_writes_authorized": True}, {"repository": "wrong/repo"},
 ])
 def test_invalid_challenge_never_writes(tmp_path, change):
     j = journal(tmp_path)
