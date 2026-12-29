@@ -6,7 +6,8 @@ tests, never an untouched CKR6 effectiveness holdout. No provider calls.
 """
 from __future__ import annotations
 
-import argparse
+from diagnostic_cli import required_options
+
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -181,11 +182,7 @@ def select(qualified: dict, head: str) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--qualification", type=Path, required=True)
-    p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--expected-sha", required=True)
-    a = p.parse_args()
+    a = required_options(paths=("qualification", "output"), texts=("expected-sha",))
     head = subprocess.check_output(["git", "rev-parse", "HEAD"],
                                    cwd=ROOT, text=True).strip()
     if head != a.expected_sha:
