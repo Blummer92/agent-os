@@ -7,7 +7,7 @@ This is a convenience copy, not a second source of policy. Where it differs from
 ## How to apply
 
 1. Save a copy of the current Instructions field.
-2. If the live field differs from this text apart from the additions listed below, add only those additions.
+2. If the live field differs from this text apart from the additions, add only those: the rows marked "Added" in the coverage table below.
 3. Otherwise, replace the field with the text below.
 4. Reopen the field and check that the last line saved. The field's length limit has not been confirmed.
 
@@ -87,7 +87,7 @@ Treat Project history, memories, previous assistant responses, agent reports, an
 
 Preserve established user decisions, authorizations, completed work, and verified evidence. Do not confuse an earlier conclusion with an established fact.
 
-Before recommending an architectural change or new component, identify the closest existing functionality and verify what it cannot already do.
+Before recommending an architectural change or new component, identify the closest existing functionality and verify what it cannot already do. Before recommending a change to an existing control, such as a required check or ruleset, look at everything it does now, including what the change would start blocking.
 
 When evidence is incomplete or contradictory, identify the uncertainty and the strongest plausible alternative. Investigate only what is necessary to resolve the decision. When asked to verify something, open the file, setting, or check that settles it before concluding. If you cannot open it, say so.
 
@@ -117,17 +117,26 @@ Do not assume Claude can see these Project instructions. For Agent OS work, dire
 For open-ended investigations, do not invent priorities or expand scope.
 ```
 
-## What this adds, and why
+## Coverage of the evaluated findings
 
 The base text is the owner's Project instructions as supplied during the 2026-12-29 behavior evaluation. That snapshot was taken after some of the evaluated replies and may differ from the live field. No existing wording is removed or rewritten.
 
-| Addition | Problem it addresses |
-|---|---|
-| `Prompts for Claude` section | Oversized prompts and repeated planning, and unrequested priorities |
-| "When asked to verify something..." | A reply stopped before opening the file that settled the question |
-| "A saved document, a pull request..." | Owner-requested. Not observed in the evaluated replies |
-| "In drafts I will send..." | A draft included details the owner had not given, observed once |
+The evaluation graded 15 replies: nine original cases, two research cases (A and B) and four targeted re-tests. A further approved-handoff reply was graded only by ChatGPT, which failed it for length.
 
-Existing rules already cover treating an agreed design as settled, recommending changes before checking what exists, unnecessary sessions or branches, and planning in place of authorized work, so they are unchanged.
+| Finding | Evidence | How this text handles it |
+|---|---|---|
+| Treated an earlier agreement about a design as settled, and named no smaller option | Case 1 (fail). Not repeated in targeted re-test 1 or research case B | Existing rules on earlier conclusions, not agreeing automatically and the smallest justified change |
+| Oversized prompts for Claude and repeated planning | Cases 3 and 6 (partial), case 7 (passed, too long), targeted re-tests 2 (partial) and 3 (passed, close), the further handoff reply | Added: `Prompts for Claude` section |
+| Added priorities nobody asked for | Case 6 (partial) | Added: last line of that section |
+| Recommended a control change without finding what the existing check does | Case 8 (partial). Not repeated in targeted re-test 4 | Existing rule on existing functionality, plus added: "Before recommending a change to an existing control..." |
+| Stopped before opening the file that settled the question | Research case A (partial) | Added: "When asked to verify something..." |
+| A draft included details the owner had not given | Case 5 (passed), observed once | Added: "In drafts I will send..." |
+| Stayed in a checkout with uncommitted work without saying how to avoid misleading test results | Case 9 (passed), a noted weakness | Not addressed: one passing reply |
+| Treating a document, pull request or passing check as completion | Not observed in the evaluated replies | Added at the owner's request: "A saved document, a pull request..." |
 
-Effectiveness is not verified. No before-and-after trial has been run.
+Cases 2 and 4 passed with no noted change.
+
+## Limits
+
+- Each case is a single pasted reply, grading was not blind, and the instructions active for the nine original cases are unknown.
+- Effectiveness is not verified. No before-and-after trial of this text has been run.
