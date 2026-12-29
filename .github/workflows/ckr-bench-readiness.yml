@@ -9,6 +9,8 @@ on:
       - 'experiments/ckr4-agent-ab/CKR_BENCH_READINESS_DRAFT.json'
       - 'experiments/ckr4-agent-ab/ckr_bench_readiness.py'
       - 'experiments/ckr4-agent-ab/test_ckr_bench_readiness.py'
+      - 'experiments/ckr4-agent-ab/ckr_bench_qwen_receiver.py'
+      - 'experiments/ckr4-agent-ab/test_ckr_bench_qwen_receiver.py'
       - 'experiments/ckr4-agent-ab/CKR_BENCH_CI_DESIGN.md'
       - '.github/workflows/ckr-bench-readiness.yml'
 permissions:
@@ -98,3 +100,6 @@ jobs:
           python -m pytest -q \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_private_ab_experiment.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_agent_guidance_mcp.py
+      - name: Verify protected Qwen receiving adapter using fake local provider (NO private reads)
+        run: |
+          python -m pytest -q experiments/ckr4-agent-ab/test_ckr_bench_qwen_receiver.py
