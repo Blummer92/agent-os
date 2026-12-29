@@ -106,3 +106,27 @@ These are design options, **not currently live settings**. No option should allo
 ## Qualification
 
 Targeted tests cover successful critique, alternative proposal, unknown/duplicate field rejection, untrusted refs, stale revision, same-session host delivery, and non-bypass of a required lesson. Full hosted CI and receiving-host qualification remain separate and must be reported against the exact commit head. A local/model text proposal is not proof of a live authenticated receiving session.
+
+
+## Private durable review queue — LL-132 integration (issue #4518, implementation slice)
+
+The trusted host can install `FileTaskRequestJournal.stage_lesson_challenges` as
+its `lesson_challenge_review_sink` callback when `lesson_challenge_mode="request-review"`
+is explicitly selected by the owner. The existing journal stores events in its
+owner-private directory using the same cross-process lock and fsync/atomic-replace
+mechanism as other protected host records. No worker credentials or Notion
+permissions are added. This source code is **not deployed** and defaults remain off.
+
+The private owner can enumerate `lesson_challenge_page` and reopen each
+`read_lesson_challenge` record. An identical retry rereads the complete
+immutable challenge and returns `verified-existing` without writing. A conflicting
+payload for the same repository, issue, packet, lesson, revision and attempt
+fails closed. The host does not accept a queue callback return alone as proof
+of publication. These stored proposals are pending review only, not approvals
+or CKR7 applied-lesson receipts.
+
+**Still required for #4518:** source-owned owner approval/rejection with
+revision-bound, revocable scope; authenticated canonical Notion source reread;
+handoff to the existing #3305 protected update writer and independent exact-page
+post-write verification; test-record canary and exact-head QA. Do not enable
+automatic edits or report live end-to-end qualification based on this queue.
