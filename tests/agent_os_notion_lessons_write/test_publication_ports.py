@@ -187,3 +187,61 @@ def test_the_owner_installs_them_with_one_line(owner, tmp_path, monkeypatch):
     assert publisher_service._installed_ports() == {"policy_is_current": None}
     monkeypatch.setenv("AGENT_OS_LEARNING_PUBLISH_ENABLED", "true")
     assert set(publisher_service._installed_ports()) == publisher_service._PORTS
+
+
+# F-11 repair regressions (PR #4514 QA): the grant binds a well-formed head,
+# reads the policy once, rejects duplicate JSON keys, and fails finitely.
+@pytest.mark.parametrize("head", ["not-a-sha", "", "F" * 40, None, 17])
+def test_a_grant_never_covers_a_malformed_head(owner, head):
+    assert grant(owner) is True
+    assert grant(owner, head=head) is False
+
+
+def test_duplicate_policy_keys_are_refused(owner):
+    path = owner()
+    path.write_text('{"reviewers": [], ' + path.read_text()[1:])
+    assert ports.policy_is_current("policy-r1", SOURCE) is False
+    assert grant(owner) is False
+
+
+def test_a_grant_reads_the_policy_once_as_one_snapshot(owner, monkeypatch):
+    path = owner()
+    real_policy, calls = ports._policy, []
+
+    def swapping_policy():
+        calls.append(1)
+        value = real_policy()
+        if len(calls) == 1:
+            # Revoke the reviewer after the grant's only policy read, under
+            # the same revision: the grant must not mix two policy states.
+            revoked = json.loads(path.read_text())
+            revoked["reviewers"] = ["manual"]
+            path.write_text(json.dumps(revoked))
+        return value
+
+    monkeypatch.setattr(ports, "_policy", swapping_policy)
+    assert grant(owner) is True
+    assert len(calls) == 1
+    monkeypatch.setattr(ports, "_policy", real_policy)
+    assert grant(owner) is False  # the revocation binds the next grant
+
+
+@pytest.mark.parametrize("fields", [
+    {"expires_at": "not-a-date"}, {"expires_at": 17}, {"policy_revision": 17},
+    {"policy_revision": ""}, {"source_id": "not-a-notion-id"},
+])
+def test_policy_errors_are_finite(owner, fields):
+    from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
+
+    owner(**fields)
+    with pytest.raises(WriteBlocked, match="^standing-policy-(invalid|expired)$"):
+        ports._policy()
+    assert ports.policy_is_current("policy-r1", SOURCE) is False
+
+
+def test_a_missing_policy_file_is_a_finite_error(owner, monkeypatch):
+    from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
+
+    monkeypatch.delenv(ports.POLICY_ENV)
+    with pytest.raises(WriteBlocked, match="^standing-policy-invalid$"):
+        ports._policy()

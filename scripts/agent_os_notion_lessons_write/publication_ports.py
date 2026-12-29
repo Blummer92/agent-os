@@ -20,26 +20,39 @@ SCHEMA = "agent-os/lesson-standing-policy/v1"
 _KEYS = {"schema", "policy_revision", "source_id", "expires_at", "reviewers"}
 _MAX_BYTES = 16 * 1024
 _REVIEWER = re.compile(r"manual|automatic:[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+_HEAD = re.compile(r"[0-9a-f]{40}")
 # Independent QA runs this repository's Python suite and nothing else.
 _ECOSYSTEM = "python"
 
 
 def _policy():
-    """The owner's current standing policy. Raises for anything else."""
+    """The owner's current standing policy. Raises one finite code for anything else."""
     from agent_os_execution_service.ckr6_actions_protected_host import require_owner_service_file
+    from agent_os_execution_service.owner_file_inputs import unique_json_object
 
-    path = Path(os.environ[POLICY_ENV])
-    if not path.is_absolute():
-        raise WriteBlocked("standing-policy-invalid")
-    require_owner_service_file(path)
-    data = path.read_bytes()
-    value = json.loads(data) if len(data) <= _MAX_BYTES else None
-    if (type(value) is not dict or set(value) != _KEYS or value["schema"] != SCHEMA
-            or notion_id(value["source_id"]) != value["source_id"]
-            or type(value["reviewers"]) is not list or not value["reviewers"]
-            or not all(type(name) is str and _REVIEWER.fullmatch(name) for name in value["reviewers"])):
-        raise WriteBlocked("standing-policy-invalid")
-    expires = datetime.fromisoformat(value["expires_at"])
+    try:
+        path = Path(os.environ[POLICY_ENV])
+        if not path.is_absolute():
+            raise WriteBlocked("standing-policy-invalid")
+        require_owner_service_file(path)
+        data = path.read_bytes()
+        # Duplicate fields are malformed, never last-wins.
+        value = json.loads(data, object_pairs_hook=unique_json_object) if len(data) <= _MAX_BYTES else None
+        if (type(value) is not dict or set(value) != _KEYS or value["schema"] != SCHEMA
+                or type(value["policy_revision"]) is not str or not value["policy_revision"]
+                or notion_id(value["source_id"]) != value["source_id"]
+                or type(value["reviewers"]) is not list or not value["reviewers"]
+                or not all(type(name) is str and _REVIEWER.fullmatch(name) for name in value["reviewers"])
+                or type(value["expires_at"]) is not str):
+            raise WriteBlocked("standing-policy-invalid")
+        expires = datetime.fromisoformat(value["expires_at"])
+    except WriteBlocked as exc:
+        # One finite vocabulary at this boundary, whatever refused inside.
+        if str(exc) in {"standing-policy-invalid", "standing-policy-expired"}:
+            raise
+        raise WriteBlocked("standing-policy-invalid") from None
+    except Exception:
+        raise WriteBlocked("standing-policy-invalid") from None
     if expires.tzinfo is None or expires <= datetime.now(timezone.utc):
         raise WriteBlocked("standing-policy-expired")
     return value
@@ -48,9 +61,12 @@ def _policy():
 def _staged(event_key):
     from . import protected_publisher
 
-    return protected_publisher.JournalReader(
-        os.environ["AGENT_OS_LEARNING_JOURNAL_SOCKET"],
-        journal_uid=int(os.environ["AGENT_OS_LEARNING_JOURNAL_UID"])).read_staged_learning(event_key)
+    try:
+        return protected_publisher.JournalReader(
+            os.environ["AGENT_OS_LEARNING_JOURNAL_SOCKET"],
+            journal_uid=int(os.environ["AGENT_OS_LEARNING_JOURNAL_UID"])).read_staged_learning(event_key)
+    except Exception:
+        raise WriteBlocked("staged-learning-unavailable") from None
 
 
 def _reviewed(stage, policy):
@@ -115,15 +131,26 @@ def novel_policy_is_current(policy_revision, source_id, _digest):
     return policy_is_current(policy_revision, source_id)
 
 
-def novel_grant_is_current(event_key, stage, _head, source_id, digest, policy_revision):
-    """The policy authorizes one create of exactly the staged, independently reviewed content."""
+def novel_grant_is_current(event_key, stage, head, source_id, digest, policy_revision):
+    """The policy authorizes one create of exactly the staged, independently reviewed content.
+
+    ``head`` is the protected main head the caller binds to its configured
+    main (``learning_connection._checked_grant``); this port has no expected
+    main of its own, so it refuses a malformed head rather than granting
+    under one, and reads the policy exactly once so a grant never mixes two
+    policy states.
+    """
     from .auto_publish import reviewed_entry_digest
 
     try:
-        entry, _statement, metadata = _reviewed(stage, _policy())
+        if type(head) is not str or _HEAD.fullmatch(head) is None:
+            return False
+        policy = _policy()
+        if (policy["policy_revision"], policy["source_id"]) != (policy_revision, source_id):
+            return False
+        entry, _statement, metadata = _reviewed(stage, policy)
         content = {**entry, "properties": {**entry["properties"], **metadata}}
-        return (policy_is_current(policy_revision, source_id) and digest == reviewed_entry_digest(content)
-                and _staged(event_key) == stage)
+        return digest == reviewed_entry_digest(content) and _staged(event_key) == stage
     except Exception:
         return False
 
