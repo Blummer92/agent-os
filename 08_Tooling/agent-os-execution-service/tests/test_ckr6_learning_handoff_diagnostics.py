@@ -88,6 +88,9 @@ def test_distinct_journal_failures_are_distinguishable():
 
 @pytest.mark.parametrize("bad", [
     JournalUnavailable("Bad Code /etc/passwd"),
+    JournalUnavailable("Bad-code"),
+    JournalUnavailable("bad_code"),
+    JournalUnavailable("1bad-code"),
     JournalUnavailable("x" * 65),
     JournalUnavailable(123),
     JournalUnavailable(),
@@ -102,6 +105,17 @@ def test_generic_failure_still_reports_generic_status():
     assert intake_raising(OSError("disk on fire")).after_task(metadata()) == (
         "learning-handoff-unavailable"
     )
+    # Even a kebab-case generic message is not a journal code; only
+    # JournalUnavailable may carry a finite code across the seam.
+    assert intake_raising(OSError("disk-on-fire")).after_task(metadata()) == (
+        "learning-handoff-unavailable"
+    )
+
+
+def test_longest_finite_journal_code_is_preserved():
+    code = "a" + "b" * 63  # 64 chars: the finite-code ceiling
+    status = intake_raising(JournalUnavailable(code)).after_task(metadata())
+    assert status == f"learning-handoff-unavailable:{code}"
 
 
 def _real_intake(tmp_path):
