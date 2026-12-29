@@ -9,6 +9,7 @@ from typing import Any
 from .coding_knowledge_selection import KnowledgeCurrentness
 from .lesson_preflight import LessonRecordEvidence
 from .learning_reference_union import bounded_reference_union
+from ._preflight_validation import _text as _shared_text, _items as _shared_items
 
 MAX_RELATED_EVIDENCE = 8
 MAX_CONSOLIDATION_LESSONS = 5
@@ -301,18 +302,8 @@ def _union(*groups: tuple[str, ...]) -> tuple[str, ...] | None:
 
 
 def _text(value: object, name: str) -> None:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a string")
-    if not value.strip():
-        raise ValueError(f"{name} must be non-empty")
-    if len(value) > MAX_TEXT:
-        raise ValueError(f"{name} is oversized")
+    _shared_text(value, name, max_chars=MAX_TEXT)
 
 
 def _refs(value: object, name: str) -> None:
-    if type(value) is not tuple:
-        raise TypeError(f"{name} must be a tuple")
-    if len(value) > MAX_REFS:
-        raise ValueError(f"{name} is oversized")
-    for item in value:
-        _text(item, name)
+    _shared_items(value, name, max_chars=MAX_TEXT)
