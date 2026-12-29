@@ -41,6 +41,7 @@ _REFUSE = frozenset({
     "qwen-response-invalid", "qwen-model-mismatch",
     "qwen-model-digest-mismatch", "qwen-edit-invalid",
     "qwen-edit-uncompilable", "qwen-model-digest-unavailable",
+    "owner-qwen-trial-not-enabled", "owner-manifest-pin-invalid",
 })
 
 
@@ -264,12 +265,11 @@ def _apply_one(source: str, answer: dict) -> str | None:
         return None
 
 
-def run_private_three_arm_attempt(
+def _run_private_three_arm_attempt(
     *, spec: dict, source: str, host_instructions: str, task_prompt: str,
     placebo: str,
     claim_once: Callable[[str], bool] | None,
-    # Test-only seams. A deployed host MUST keep the default authenticated
-    # reader and loopback transport and install its own durable claim_once.
+    # Internal test seam. Only run_private_three_arm_attempt is a live entrypoint.
     _read=None, _send=None, _local_digest=None,
 ) -> dict:
     """Run one matched task PRIVATELY; never treat local claims as independent QA.
@@ -353,3 +353,32 @@ def run_private_three_arm_attempt(
         "text_free_receipts_REQUIRE_INDEPENDENT_AUDIT": receipts,
         "independent_effectiveness_grades": 0,
     }
+
+
+def run_private_three_arm_attempt(
+    *, spec: dict, source: str, host_instructions: str, task_prompt: str,
+    placebo: str,
+) -> dict:
+    """Sealed owner-host entrypoint: NO injectable reader, sender, or fence.
+
+    The owner independently pins the exact preregistered JSON object digest
+    in the private service unit and enables execution. PR-supplied YAML,
+    task text, manifest content or CKR result cannot enable the host.
+    The source checkout containing this module must itself be reviewed and
+    installed by the owner, not run from a public PR checkout with secrets.
+    """
+    if os.environ.get("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED") != "enabled":
+        _stop("owner-qwen-trial-not-enabled")
+    pinned = os.environ.get("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256")
+    encoded = (json.dumps(spec, sort_keys=True, separators=(",", ":"))
+               if type(spec) is dict else "")
+    if not _valid_sha(pinned, _SHA256) or _hash(encoded) != pinned:
+        _stop("owner-manifest-pin-invalid")
+    return _run_private_three_arm_attempt(
+        spec=spec, source=source, host_instructions=host_instructions,
+        task_prompt=task_prompt, placebo=placebo,
+        claim_once=claim_with_owner_pinned_ckr6_fence,
+        _read=retrieve_agent_os_verified_guidance_tool,
+        _send=send_to_local_ollama,
+        _local_digest=read_local_ollama_digest,
+    )
