@@ -1,0 +1,134 @@
+name: CKR4512 LL38 Fail-Closed Regression QA
+on:
+  push:
+    branches: [qa/ckr4512-ll38-conflict-20261228]
+permissions:
+  contents: read
+jobs:
+  regression-ab:
+    name: LL-38 baseline red / candidate green
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      BASE_SHA: d282dc12258a812224640618ab629b0bd84afdc8
+      MEMORY: 08_Tooling/agent-memory-context-manager
+      EXECUTION: 08_Tooling/agent-os-execution-service
+      REGRESSION: tests/test_ll38_conflicting_lesson_evidence.py
+    steps:
+      - name: Check out isolated candidate source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install relevant local package graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          git cat-file -e "$BASE_SHA^{commit}"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$EXECUTION"
+      - name: Freeze baseline and archive source diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/ll38-baseline"
+          evidence="$RUNNER_TEMP/ll38-evidence"
+          mkdir -p "$source" "$evidence"
+          echo "BASE=$source" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          git archive "$BASE_SHA" | tar -x -C "$source"
+          cp "$MEMORY/$REGRESSION" "$source/$MEMORY/$REGRESSION"
+          git rev-parse HEAD > "$evidence/candidate-sha.txt"
+          printf '%s\n' "$BASE_SHA" > "$evidence/baseline-sha.txt"
+          git diff --check "$BASE_SHA" HEAD
+          git diff "$BASE_SHA" HEAD -- "$MEMORY/src" > "$evidence/production.diff"
+          git diff --numstat "$BASE_SHA" HEAD -- "$MEMORY/src" > "$evidence/production-numstat.txt"
+      - name: Prove baseline violates LL-38 with expected regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          (
+            cd "$BASE/$MEMORY"
+            PYTHONPATH="$BASE/$MEMORY/src:$BASE" \
+              python -m pytest "$REGRESSION" -q --tb=short \
+                --junitxml="$EVIDENCE/baseline-junit.xml"
+          ) > "$EVIDENCE/baseline-regression.log" 2>&1
+          rc=$?
+          set -e
+          echo "$rc" > "$EVIDENCE/baseline-exit.txt"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          artifact = Path(os.environ["EVIDENCE"])
+          root = ET.parse(artifact / "baseline-junit.xml").getroot()
+          failed = sorted(case.get("name") for case in root.iter("testcase") if case.find("failure") is not None)
+          expected = sorted([
+              "test_ll38_same_identity_with_conflicting_revision_refuses_consolidation",
+              "test_ll38_same_identity_even_with_same_revision_is_not_a_second_lesson",
+              "test_ll38_two_compatible_candidates_with_conflicting_revisions_refused",
+              "test_ll38_conflicting_guardrail_revisions_refused_in_both_orders",
+          ])
+          print("observed baseline failing tests:", failed)
+          if failed != expected:
+              raise SystemExit("Baseline RED verification mismatch")
+          all_cases = list(root.iter("testcase"))
+          if len(all_cases) != 6:
+              raise SystemExit("Baseline test count mismatch")
+          (artifact / "baseline-red-verdict.txt").write_text("4 expected failures; 2 positive controls pass\n")
+          PY
+          test "$rc" -eq 1
+          tail -n 18 "$EVIDENCE/baseline-regression.log"
+      - name: Prove candidate passes same regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd "$GITHUB_WORKSPACE/$MEMORY"
+            PYTHONPATH="src:$GITHUB_WORKSPACE" \
+              python -m pytest "$REGRESSION" -q --tb=short \
+                --junitxml="$EVIDENCE/candidate-junit.xml"
+          ) > "$EVIDENCE/candidate-regression.log" 2>&1 || {
+            tail -n 70 "$EVIDENCE/candidate-regression.log"; exit 1;
+          }
+          tail -n 6 "$EVIDENCE/candidate-regression.log"
+      - name: Run full memory-manager tests with patched CKR7
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd "$GITHUB_WORKSPACE/$MEMORY"
+            PYTHONPATH="src:$GITHUB_WORKSPACE" \
+              python -m pytest tests -q --tb=short
+          ) > "$EVIDENCE/candidate-full.log" 2>&1 || {
+            tail -n 90 "$EVIDENCE/candidate-full.log"; exit 1;
+          }
+          tail -n 6 "$EVIDENCE/candidate-full.log"
+      - name: Cross-check CKR6 learning consumer tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd "$GITHUB_WORKSPACE/$EXECUTION"
+            PYTHONPATH="$GITHUB_WORKSPACE/$MEMORY/src:$GITHUB_WORKSPACE" \
+              python -m pytest tests/test_lesson_learning_loop.py -q --tb=short
+          ) > "$EVIDENCE/consumer.log" 2>&1 || {
+            tail -n 90 "$EVIDENCE/consumer.log"; exit 1;
+          }
+          tail -n 6 "$EVIDENCE/consumer.log"
+      - name: Preserve source and regression evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-ll38-red-green-qa
+          path: ${{ runner.temp }}/ll38-evidence/
+          if-no-files-found: warn
+          retention-days: 21
