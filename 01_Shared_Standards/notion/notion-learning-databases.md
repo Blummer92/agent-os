@@ -48,9 +48,10 @@ time. Confirm the live schema before writing if it may have changed.
   matching record already exists; do not create one just to link it.
 
 ## Version
-0.1.4
+0.1.5
 
 ## Changelog
+- 0.1.5 defines receipt-backed, mission-deduplicated lesson-use event projection and preserves the separate owner-controlled Notion counter reconciliation boundary (#4514).
 - 0.1.4 documents the live `Usage Count` and `Recurrence Count` number properties (#3418) and that they are not automatically written.
 - 0.1.3 pins the live-verified `Lesson ID` (unique ID) and `Status` (select)
   property types and their query filter types (#3032).
