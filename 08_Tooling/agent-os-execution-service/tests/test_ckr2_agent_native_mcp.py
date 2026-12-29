@@ -140,3 +140,35 @@ def test_host_without_a_task_cannot_prepare():
     with pytest.raises(Exception):
         client.prepare()
     assert client.issues == []
+
+
+def test_authenticated_agent_can_question_a_lesson_without_notion_write():
+    client = Client(required=("LL-43",), capability_keywords=("recovery",),
+                    specialized_knowledge_required=True)
+    packet = client.prepare()
+    items = [{
+        "lesson_id": item["lesson_id"], "source_revision": item["source_revision"],
+        "decision": "relevant", "task_evidence_refs": ["task_reference"],
+        "lesson_evidence_refs": ["use_when[0]"], "reason_code": "task-condition-matches",
+    } for item in packet["candidates"]]
+    target = next(item for item in items if item["lesson_id"] == "LL-43")
+    target["challenge"] = {
+        "reason_code": "overly-restrictive",
+        "concern": "Net line reduction is not the only valid benefit.",
+        "proposed_guidance": "Compare shared invariants with maintenance risks.",
+        "alternative_lesson_id": None,
+    }
+    result = client.call("submit_agent_lesson_assessment_tool", assessment={
+        "schema": "agent-os/lesson-assessment/v1",
+        "packet_id": packet["packet_id"], "task_digest": packet["task_digest"],
+        "assessments": items,
+    })
+    assert result["lesson_retrieval_status"] == "sufficient"
+    assert result["notion_write_performed"] is False
+    assert len(result["lesson_challenges"]) == 1
+    proposal = result["lesson_challenges"][0]
+    assert proposal["lesson_id"] == "LL-43"
+    assert proposal["source_revision"] == target["source_revision"]
+    assert proposal["review_required"] is True
+    assert proposal["notion_write_authorized"] is False
+    assert proposal["activation_authorized"] is False
