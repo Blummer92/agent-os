@@ -7,14 +7,14 @@ is necessary but is not evidence of a useful lesson or a ready agent host.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
+from hashlib import sha256
 from pathlib import Path
+from subprocess import CompletedProcess, TimeoutExpired, run
+from tempfile import TemporaryDirectory
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
@@ -77,8 +77,8 @@ def load_manifest(filename: Path = TASKS) -> dict:
     return data
 
 
-def run_checked(args: list[str], *, cwd: Path, env: dict | None = None, timeout: int = 60) -> subprocess.CompletedProcess:
-    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+def run_checked(args: list[str], *, cwd: Path, env: dict | None = None, timeout: int = 60) -> CompletedProcess:
+    return run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
 
 
 def _run_pytest(fixture: str, report: Path) -> int:
@@ -109,7 +109,7 @@ def _run_pytest(fixture: str, report: Path) -> int:
 
 
 def _observe_fixture(row: dict, revision: str, fixture_bytes: bytes, root: Path) -> dict:
-    with tempfile.TemporaryDirectory(prefix="ckr4-regression-") as temp:
+    with TemporaryDirectory(prefix="ckr4-regression-") as temp:
         dest = Path(temp) / "repo"
         report = Path(temp) / "cases.json"
         add = run_checked(["git", "worktree", "add", "--detach", str(dest), revision],
@@ -145,7 +145,7 @@ def _observe_fixture(row: dict, revision: str, fixture_bytes: bytes, root: Path)
                                    "sys.exit(observe(sys.argv[2], __import__('pathlib').Path(sys.argv[3])))",
                                    str(Path(__file__).resolve()), str(target), str(report)],
                                   cwd=dest, env=env, timeout=180)
-            except subprocess.TimeoutExpired:
+            except TimeoutExpired:
                 return {"pytest_exit_code": None, "cases": {}, "timed_out": True}
             cases = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
             return {"pytest_exit_code": out.returncode, "cases": cases, "timed_out": False}
@@ -167,8 +167,8 @@ def qualify_task(row: dict, origin: str, root: Path = ROOT) -> dict:
     unchanged = run_checked(["git", "diff", "--quiet", origin, "HEAD", "--", fixture], cwd=root)
     if unchanged.returncode:
         raise ValueError("hidden-test-origin-mismatch")
-    source = subprocess.run(["git", "show", f"{origin}:{fixture}"], cwd=root,
-                            capture_output=True, timeout=60, check=False)
+    source = run(["git", "show", f"{origin}:{fixture}"], cwd=root,
+                 capture_output=True, timeout=60, check=False)
     if source.returncode or not source.stdout:
         raise ValueError("hidden-test-missing")
     baseline = _observe_fixture(row, row["baseline_sha"], source.stdout, root)
@@ -177,7 +177,7 @@ def qualify_task(row: dict, origin: str, root: Path = ROOT) -> dict:
         "task_id": row["id"],
         "baseline_sha": row["baseline_sha"],
         "hidden_test_origin_sha": origin,
-        "fixture_sha256": hashlib.sha256(source.stdout).hexdigest(),
+        "fixture_sha256": sha256(source.stdout).hexdigest(),
         "qualifies_red": matches_frozen_cases(row, baseline, repaired=False),
         "qualifies_reference_green": matches_frozen_cases(row, repaired, repaired=True),
         "baseline": baseline,
@@ -200,7 +200,7 @@ def main() -> int:
     plan = load_manifest()
     observations = [qualify_task(r, plan["task_origin_sha"]) for r in plan["tasks"]]
     report = {"schema_version": 2, "phase": "preflight-only", "tested_sha": tested_sha,
-              "task_manifest_sha256": hashlib.sha256(TASKS.read_bytes()).hexdigest(), "model_calls": 0,
+              "task_manifest_sha256": sha256(TASKS.read_bytes()).hexdigest(), "model_calls": 0,
               "provider_receipts": 0, "lesson_delivery_verified": False,
               "matched_pairs": 0, "tasks": observations}
     args.report.parent.mkdir(parents=True, exist_ok=True)
