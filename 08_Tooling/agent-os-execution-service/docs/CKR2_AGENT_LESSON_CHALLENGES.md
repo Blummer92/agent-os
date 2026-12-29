@@ -147,3 +147,80 @@ requires a separately reviewed, immutable update catalog entry naming the
 specific `LL-n`, exact Notion revision, approved properties, and an explicit
 owner command. The trusted publisher then uses its existing two readbacks.
 No direct runtime update call or auto-approval is enabled by this change.
+
+## Phase 2: protected review / update bridge (#4518, draft code; NOT deployed)
+
+The new protected-host entrypoint is
+`scripts.agent_os_notion_lessons_write.challenge_review_runner`.
+It reuses the existing `FileTaskRequestJournal`,
+`scripts.agent_os_notion_lessons_write.writer.execute`,
+`LiveLessonsClient` and `verify_persisted_write`. This is NOT a
+second Notion PATCH implementation. It is disabled unless the owner configures
+`AGENT_OS_LESSON_CHALLENGE_POLICY=ask-owner` or `preauthorized` and a
+private 0700 `AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR` on the trusted
+publisher host. No new worker credential, permission or model service is added.
+
+A protected owner reviews an exact private event (the journal's
+`lesson_challenge_page` and `read_lesson_challenge` APIs) and its
+original/proposed guidance. To approve or reject, the owner posts **on an
+ordinary issue** the exact command (placeholders must be replaced using a
+privately read event):
+
+```text
+/agent-os lesson-review lesson-challenge-<64-hex-slot> <64-hex-proposal-sha256> approved
+/agent-os lesson-review lesson-challenge-<64-hex-slot> <64-hex-proposal-sha256> rejected
+```
+
+The protected adapter reads this exact comment via canonical GitHub REST,
+checks the immutable owner identity and unedited comment, and stores the
+decision with readback. It is not a write grant. The owner may revoke with
+a new `lesson-review ... revoked` comment, processed by the private host,
+or delete/edit the original approval comment. A revoked review cannot be
+reapproved in the same immutable slot.
+
+The source-owned reviewer must separately register a **reviewed catalog
+update** for the *same* `LL-n`. This first bridge admits only an exact
+`What To Do Next Time` replacement equal to the challenge's proposed
+guidance; no title, Source Link, activation or counter change can ride along.
+Once that entry is reviewed and present in the protected publisher's source,
+the owner grants precisely one revision with:
+
+```text
+/agent-os lesson-challenge-write lesson-challenge-<64-hex-slot> <64-hex-proposal-sha256> <reviewed-request-id> <LL-n> <exact-source-revision>
+```
+
+**This is deliberately NOT** `/agent-os notion-write`. The existing GitHub
+Actions `notion-write` job must NOT trigger on it, or two privileged hosts
+could attempt the same PATCH. Only the private-host bridge consumes the new
+command. It rereads the exact GitHub owner review and write comments before
+a write and at the mutation boundary. Both expire after 24 hours, cannot
+be silently renewed, and are revocable while still pending. Its owner grant
+is bound to the exact challenge digest, catalog request ID, lesson ID and
+original revision. `preauthorized` requires a *dormant* lesson
+(Status `New`, Surface Before Work false) both before and after updating;
+`ask-owner` permits a separately approved update to an active lesson while
+the canonical writer still proves activation fields were unchanged.
+
+The protected publisher uses the existing journal lock and atomic fsync to
+reserve one PATCH. It calls `writer.execute` at most once, using the
+existing `LiveLessonsClient` and the new optional last-moment
+`recheck_update_approval` hook. After the writer's immediate GET, it
+calls the independent read-only `verify_persisted_write` GET on the exact
+page, target, destination, approved values and revision. An ambiguous
+provider response, failed readback or lost final journal acknowledgment
+leaves the claim `uncertain` and **must never retrigger PATCH**.
+A recorded replay makes another independent GET and returns
+`verified-existing` only if the approved state remains exact.
+
+The original and approved guidance, source refs, original revision,
+destination and approval-comment ID remain in a private owner-only journal
+audit; public results contain only finite codes and counts. A challenge
+is not a verified-use receipt, never increments Usage Count, and cannot
+authorize CKR6 activation.
+
+**No live deployment/canary has occurred.** The GitHub PR is stacked on
+Draft #4514. A real canary must use an owner-designated test record and
+test-safe publisher credentials, demonstrate one mutation and its two GET
+readbacks, verify no second lesson changed, and attach independently audited
+exact-head evidence to #4518. Do not move this implementation out of Draft
+before those checks and the existing merge protections admit it.
