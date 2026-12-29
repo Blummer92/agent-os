@@ -672,7 +672,9 @@ def orchestrate_lesson_activation(
     return consume_lesson_preflight(request, bounded, _ranked_order=rank_order)
 
 
-def _extract_bounded_rows(raw: Any) -> list[Mapping[str, Any]]:
+def _extract_bounded_rows(
+    raw: Any, *, max_rows: int = MAX_RETRIEVAL_ROWS
+) -> list[Mapping[str, Any]]:
     if not isinstance(raw, Mapping):
         raise LessonActivationError("read executor must return a mapping")
     results = raw.get("results")
@@ -682,7 +684,7 @@ def _extract_bounded_rows(raw: Any) -> list[Mapping[str, Any]]:
     # malformed, never silently filtered.
     if not all(isinstance(item, Mapping) for item in results):
         raise LessonActivationError("read executor result contains non-mapping items")
-    if len(results) > MAX_RETRIEVAL_ROWS:
+    if len(results) > max_rows:
         raise LessonActivationError(_ROW_BOUND_MESSAGE)
     return list(results)
 

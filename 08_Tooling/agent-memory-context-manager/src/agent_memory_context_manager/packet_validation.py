@@ -29,9 +29,10 @@ def validate_handoff_packet(packet: Mapping[str, Any]) -> list[str]:
 
     errors: list[str] = []
 
-    for field in REQUIRED_PACKET_FIELDS:
-        if field not in packet:
-            errors.append(f"missing required field: {field}")
+    errors.extend(
+        f"missing required field: {field}"
+        for field in REQUIRED_PACKET_FIELDS if field not in packet
+    )
 
     for field in STRING_PACKET_FIELDS:
         if field in packet and not isinstance(packet[field], str):
@@ -83,9 +84,10 @@ def _validate_compute_limits(
     compute_limits: Mapping[str, Any],
     errors: list[str],
 ) -> None:
-    for field in DEFAULT_COMPUTE_LIMITS:
-        if field not in compute_limits:
-            errors.append(f"compute_limits.{field} is missing")
+    errors.extend(
+        f"compute_limits.{field} is missing"
+        for field in DEFAULT_COMPUTE_LIMITS if field not in compute_limits
+    )
 
     max_files_to_inspect = compute_limits.get("max_files_to_inspect")
     if isinstance(max_files_to_inspect, bool) or not isinstance(max_files_to_inspect, int):

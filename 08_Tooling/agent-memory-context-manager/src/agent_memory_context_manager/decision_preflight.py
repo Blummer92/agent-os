@@ -7,6 +7,8 @@ Notion reads or writes and delegates relevance/sufficiency to CKR2's canonical
 
 from __future__ import annotations
 
+from ._preflight_validation import _items, _text
+
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -378,21 +380,3 @@ def _decision_sensitive(signals: set[str]) -> bool:
 
 def _norm(value: str) -> str:
     return " ".join(value.strip().lower().replace("_", "-").split())
-
-
-def _text(value: object, name: str) -> None:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a string")
-    if not value.strip():
-        raise ValueError(f"{name} must be non-empty")
-    if len(value) > 512:
-        raise ValueError(f"{name} is oversized")
-
-
-def _items(value: object, name: str) -> None:
-    if type(value) is not tuple:
-        raise TypeError(f"{name} must be a tuple")
-    if len(value) > 20:
-        raise ValueError(f"{name} is oversized")
-    for item in value:
-        _text(item, name)
