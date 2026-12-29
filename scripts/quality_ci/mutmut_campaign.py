@@ -1047,13 +1047,14 @@ CAMPAIGNS["ckr2-agent-native"] = {
 # PR #4519 lesson-challenge F1-F7 corrections. Narrow corrected-behavior
 # functions only (not whole journal/writer files); lanes are disjoint.
 _CHALLENGE_TESTS = [
+    # Kill modules first: replay runs -x, so mutants fail fast.
+    SERVICE + "/tests/test_ckr2_challenge_kill_neg.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pos.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pub.py",
     SERVICE + "/tests/test_ckr2_challenge_journal.py",
     SERVICE + "/tests/test_ckr2_challenge_revision.py",
     SERVICE + "/tests/test_ckr2_challenge_wiring.py",
     SERVICE + "/tests/test_ckr2_challenge_mutation_regressions.py",
-    SERVICE + "/tests/test_ckr2_challenge_kill_neg.py",
-    SERVICE + "/tests/test_ckr2_challenge_kill_pos.py",
-    SERVICE + "/tests/test_ckr2_challenge_kill_pub.py",
     "tests/agent_os_notion_lessons_write/test_sanitize_receipt.py",
 ]
 CAMPAIGNS["ckr6-pr4519"] = {
@@ -1840,6 +1841,7 @@ def replay(directory: Path, scratch: Path) -> None:
             raise ValueError("Kill inventory count mismatch")
         scoped_findings += killed
     for scope, mutant in scoped_findings:
+        print(f"replay {scope} {mutant}", flush=True)
         # The scope field is additive only for diagnostic lanes; a lane
         # without diagnostic targets keeps its historical row shape.
         # A confirmed kill is audited separately and must never be
