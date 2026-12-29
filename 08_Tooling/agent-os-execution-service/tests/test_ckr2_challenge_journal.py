@@ -1,5 +1,6 @@
 """LL-132: private challenge journal replay and exact-readback contract."""
 import json
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import pytest
@@ -98,3 +99,38 @@ def test_private_permissions(tmp_path):
     j.stage_lesson_challenges(REQUEST, (proposal(),))
     path, = (tmp_path / "private").glob("lesson-challenge-*.json")
     assert path.stat().st_mode & 0o077 == 0
+
+def test_owner_review_decision_exact_digest_and_replay(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    writes = []
+    original = j._write
+    def counted(*args):
+        writes.append(args)
+        return original(*args)
+    monkeypatch.setattr(j, "_write", counted)
+    assert j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                                     decision="approved", reviewer="owner") == "decided"
+    assert j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                                     decision="approved", reviewer="owner") == "verified-existing"
+    assert j.stage_lesson_challenges(REQUEST, (p,)) == ("verified-existing",)
+    assert j.read_lesson_challenge(slot)["review_status"] == "approved"
+    assert len(writes) == 1
+
+def test_review_conflict_and_wrong_digest_never_write(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    writes = []
+    monkeypatch.setattr(j, "_write", lambda *args: writes.append(args))
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-decision-conflict"):
+        j.decide_lesson_challenge(slot, expected_proposal_sha256="0" * 64,
+                                  decision="approved", reviewer="owner")
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-decision-conflict"):
+        j.stage_lesson_challenges(REQUEST, (proposal(concern="Changed"),))
+    assert writes == []
