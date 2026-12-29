@@ -8,6 +8,7 @@ credential, authenticate any ChatGPT/Claude/Muse/Instinct host by name, or autho
 from __future__ import annotations
 
 from dataclasses import dataclass
+from copy import deepcopy
 from threading import RLock
 from time import monotonic
 from typing import Callable, Mapping, Any
@@ -69,7 +70,7 @@ class AgentNativeLessonSession:
     @property
     def challenge_proposals(self) -> tuple[dict[str, Any], ...]:
         """Reviewable feedback from the verified one-use assessment, never approval."""
-        return self._challenge_proposals
+        return tuple(deepcopy(item) for item in self._challenge_proposals)
 
     def _verified_host(self) -> VerifiedReceivingHost:
         bound = self._host()
