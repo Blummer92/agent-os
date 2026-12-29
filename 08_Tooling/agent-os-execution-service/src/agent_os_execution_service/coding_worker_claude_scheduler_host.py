@@ -9,6 +9,7 @@ a new task, provide a recovery retry, or accept worker assertions as QA.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import partial
@@ -74,6 +75,8 @@ class ProtectedClaudeCodingWorkerHost:
         timeout_seconds: float = 120.0,
         max_turns: int = 8,
         environment: dict[str, str] | None = None,
+        lesson_challenge_review_sink: Callable[[CodingWorkerRequest, tuple[dict[str, object], ...]], None] | None = None,
+        lesson_challenge_mode: str = "off",
     ) -> None:
         if type(request) is not CodingWorkerRequest:
             raise TypeError("exact CodingWorkerRequest required")
@@ -86,6 +89,17 @@ class ProtectedClaudeCodingWorkerHost:
             or any(type(key) is not str or type(value) is not str for key, value in environment.items())
         ):
             raise TypeError("environment must be a protected-host string mapping")
+        # An explicit owner-installed *durable private review* port is required
+        # to retain agent critiques. This is not a Notion write credential;
+        # model content can never select the mode or install the port.
+        if lesson_challenge_mode not in ("off", "request-review") or type(lesson_challenge_mode) is not str:
+            raise ValueError("lesson-challenge-mode-unsupported")
+        if lesson_challenge_mode == "request-review" and not callable(lesson_challenge_review_sink):
+            raise ValueError("lesson-challenge-review-sink-required")
+        if lesson_challenge_mode == "off" and lesson_challenge_review_sink is not None:
+            raise ValueError("lesson-challenge-review-mode-required")
+        self._lesson_challenge_mode = lesson_challenge_mode
+        self._lesson_challenge_review_sink = lesson_challenge_review_sink
         self.request = request
         self._receipt_writer = receipt_writer
         self._receipt_reader = receipt_reader
@@ -319,6 +333,19 @@ class ProtectedClaudeCodingWorkerHost:
             self._receipt_writer(request, result, *evidence)
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
+        if session is not None and self._lesson_challenge_mode == "request-review":
+            # Exact CKR2/receiving-session verification has already occurred.
+            # Keep model text out of the canonical text-free worker receipt.
+            # Only the owner-provided private queue can retain the critique.
+            critiques = session.challenge_proposals
+            if critiques:
+                try:
+                    self._lesson_challenge_review_sink(request, tuple(deepcopy(item) for item in critiques))
+                except Exception:
+                    # Do not quietly drop an owner's requested review while
+                    # claiming successful delivery. The sink must be durable,
+                    # idempotent and independently revision-check before edits.
+                    raise ExternalExecutionOutcomeUncertain("lesson-review-handoff-unconfirmed") from None
         return result
 
     def _verify(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
