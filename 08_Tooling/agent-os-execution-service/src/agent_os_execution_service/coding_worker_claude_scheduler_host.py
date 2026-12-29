@@ -226,16 +226,19 @@ class ProtectedClaudeCodingWorkerHost:
         return native.prompt, lambda: self._invoke_native(request, native, launch, session)
 
     def trusted_scheduler_ports(self, lesson_reader: object, *,
-                                lesson_task: Callable[[], LessonTask] | None = None) -> dict[str, object]:
+                                lesson_task: Callable[[], LessonTask]) -> dict[str, object]:
         """Install already-canonical host reads into either existing Scheduler route.
 
         This returns callbacks, not a worker dispatch or any new authority.
         No provider execution occurs until the Scheduler reserves a single-use
         claim and independently verifies the generated prompt.
 
-        ``lesson_task`` makes every guided launch a locked lesson session. A
-        signed ``not-needed`` still starts through ``provider_invoke``.
+        ``lesson_task`` is required: every guided launch is a locked lesson
+        session, never a silently unlocked one. A signed ``not-needed``
+        still starts through ``provider_invoke``.
         """
+        if not callable(lesson_task):
+            raise TypeError("lesson-task-required")
         from .lesson_reader_composition import SelectedLessonRowReader
         if type(lesson_reader) is not SelectedLessonRowReader:
             raise TypeError("canonical-selected-lesson-reader-required")
@@ -244,7 +247,7 @@ class ProtectedClaudeCodingWorkerHost:
             "verify_result": self._verify,
             "read_result": self._receipt_reader,
             "guidance_reader": lesson_reader,
-            "guided_launcher": self.guided_launcher if lesson_task is None else partial(
+            "guided_launcher": partial(
                 self.guided_launcher, lesson=(lesson_task, lesson_reader.execute_read)),
         }
 
@@ -310,6 +313,13 @@ class ProtectedClaudeCodingWorkerHost:
         stdout, evidence, refused = outcome.stdout_text.encode("utf-8"), (), None
         if session is not None and outcome.return_code != 0:
             stdout = b""  # events, not a result; the exit status alone classifies this failure
+            # Retain text-free lesson evidence so audit can distinguish
+            # locked-then-crashed from never-assessed (F-09). Challenges from
+            # this unverified stream are counted, never sunk as verified.
+            evidence = ({"schema": EVIDENCE_SCHEMA, "outcome": "execution-failure",
+                         "session_id": session.session_id,
+                         "exit_code": outcome.return_code,
+                         "unverified_challenge_count": len(session.challenge_proposals)},)
         elif session is not None:
             try:
                 stdout, delivered = session.verify_stream(
@@ -337,7 +347,17 @@ class ProtectedClaudeCodingWorkerHost:
             )
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
-        if session is not None and self._lesson_challenge_mode == "request-review":
+        if (session is not None and outcome.return_code == 0 and refused is None
+                and self._lesson_challenge_mode == "off" and session.challenge_proposals
+                and evidence):
+            # F-08: a verified challenge with no sink configured must not
+            # vanish silently; record the drop in the receipt evidence.
+            # The durable sink itself is #4518 scope, not claimed here.
+            evidence = ({**evidence[0],
+                         "lesson_challenges_dropped": len(session.challenge_proposals),
+                         "lesson_challenges_drop_reason": "challenge-sink-not-configured"},)
+        if (session is not None and outcome.return_code == 0
+                and self._lesson_challenge_mode == "request-review"):
             # Exact CKR2/receiving-session verification has already occurred.
             # Keep model text out of the canonical text-free worker receipt.
             # Only the owner-provided private queue can retain the critique.

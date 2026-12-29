@@ -341,14 +341,14 @@ def test_host_exposes_only_existing_verified_scheduler_ports():
     from agent_os_execution_service.lesson_reader_composition import SelectedLessonRowReader
     host, _, _ = _host()
     with pytest.raises(TypeError, match="canonical-selected-lesson-reader-required"):
-        host.trusted_scheduler_ports(lambda _: [])
+        host.trusted_scheduler_ports(lambda _: [], lesson_task=lambda: None)
     reader = SelectedLessonRowReader(lambda query: {"results": [], "has_more": False, "next_cursor": None})
-    ports = host.trusted_scheduler_ports(reader)
+    ports = host.trusted_scheduler_ports(reader, lesson_task=lambda: None)
     assert set(ports) == {
         "provider_invoke", "verify_result", "read_result", "guidance_reader", "guided_launcher",
     }
     assert ports["guidance_reader"] is reader
-    assert ports["guided_launcher"] == host.guided_launcher
+    assert ports["guided_launcher"].func == host.guided_launcher  # always lesson-bound (F-01)
 
 
 def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_prompt():

@@ -249,7 +249,7 @@ class LessonSession:
                 raise LessonSessionRefused(reason)
 
         need(events and all(type(event) is dict for event in events), "session-output-unreadable")
-        need(all(event.get("session_id", self.session_id) == self.session_id for event in events),
+        need(all(event.get("session_id") == self.session_id for event in events),
              "session-identity-mismatch")
         starts = [event for event in events if event.get("subtype") == "init"]
         results = [event for event in events if event.get("type") == "result"]
