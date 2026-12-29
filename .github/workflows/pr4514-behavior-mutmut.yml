@@ -1,0 +1,176 @@
+# QA-only advisory campaign for Draft PR #4514. Never targets main or publishes lessons.
+# The workflow and lane definition live on an isolated QA branch. Every test
+# checkout, source mutation, source archive, and evidence claim is tied to the
+# original PR HEAD below, not to the QA-branch commit or pull_request merge ref.
+name: PR4514 behavior and reuse mutation QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/pr4514-behavior-mutmut.yml'
+      - 'scripts/quality_ci/pr4514_mutation.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr4514-behavior-qa-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  behavioral-mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/pr4514-behavior-mutmut-20261228' }}
+    name: ${{ matrix.campaign }} / ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        campaign: [pr4514-delivery, pr4514-review, pr4514-activation, pr4514-reuse]
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: 3e860a18c110a7f2ab591b5cebfe79a2635cda32
+      CAMPAIGN: ${{ matrix.campaign }}
+      LANE: ${{ matrix.lane }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out the frozen PR4514 implementation without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          path: target
+          persist-credentials: false
+      - name: Check out the QA-only campaign definition without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: qa-definitions
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Verify immutable target and install canonical test dependencies
+        working-directory: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Verify QA lane inventory and the selection against original source
+        working-directory: target
+        shell: bash
+        env:
+          QA_DEFINITIONS: ${{ github.workspace }}/qa-definitions/scripts/quality_ci/pr4514_mutation.py
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD"
+          python - "$QA_DEFINITIONS" <<'PY'
+          import ast
+          import importlib.util
+          from pathlib import Path
+          from scripts.quality_ci import mutmut_campaign as engine
+          import sys
+          spec = importlib.util.spec_from_file_location("pr4514_qa", sys.argv[1])
+          qa = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(qa)
+          assert set(qa.CAMPAIGNS) == {
+              "pr4514-delivery", "pr4514-review",
+              "pr4514-activation", "pr4514-reuse"}
+          for name, lanes in qa.CAMPAIGNS.items():
+              assert set(lanes) == {"positive", "negative"}
+              for lane, cfg in lanes.items():
+                  target_names = engine.campaign_targets(cfg)
+                  assert cfg["tests"] and target_names
+                  for module, members in target_names.items():
+                      source = Path(engine.SERVICE) / "src" / engine.module_source(module).removeprefix("src/")
+                      tree = ast.parse(source.read_text(encoding="utf-8"))
+                      top = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                      nested = {f"{n.name}.{m.name}" for n in tree.body
+                                if isinstance(n, ast.ClassDef) for m in n.body
+                                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                      assert set(members) <= top | nested, (name, lane, module, set(members) - (top | nested))
+                  for path in cfg["tests"]:
+                      assert Path(path).is_file(), path
+          print("All 8 lane inventories match exact target source")
+          PY
+      - name: Prepare immutable-source scratch and test parity
+        working-directory: target
+        shell: bash
+        env:
+          QA_DEFINITIONS: ${{ github.workspace }}/qa-definitions/scripts/quality_ci/pr4514_mutation.py
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/pr4514-$CAMPAIGN-$LANE"
+          evidence="$RUNNER_TEMP/pr4514-$CAMPAIGN-$LANE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          export PYTHONPATH="$PWD"
+          python "$QA_DEFINITIONS" prepare --campaign "$CAMPAIGN" --lane "$LANE" \
+            --scratch "$scratch" --evidence "$evidence"
+          mapfile -t selected < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${selected[@]}" \
+            > "$evidence/canonical.log" 2>&1 || {
+              tail -n 60 "$evidence/canonical.log"; exit 1;
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" "${selected[@]}" \
+              > "$evidence/isolated.log" 2>&1
+          ) || { tail -n 60 "$evidence/isolated.log"; exit 1; }
+          python "$QA_DEFINITIONS" verify-baselines --evidence "$evidence"
+      - name: Run scoped behavior mutations in disposable runner copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=30s 45m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo "Incomplete mutation run: do not count as a pass."
+              tail -n 70 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Classify all mutated behavior and replay survivors
+        shell: bash
+        env:
+          QA_DEFINITIONS: ${{ github.workspace }}/qa-definitions/scripts/quality_ci/pr4514_mutation.py
+          TARGET_ROOT: ${{ github.workspace }}/target
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          test -d "$SCRATCH/mutants"
+          cd "$SCRATCH"
+          export PYTHONPATH="$TARGET_ROOT"
+          python "$QA_DEFINITIONS" report --evidence "$EVIDENCE"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$QA_DEFINITIONS" replay --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Preserve original mutation and survivor evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4514-${{ matrix.campaign }}-${{ matrix.lane }}-${{ env.EXPECTED_HEAD }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4514-${{ matrix.campaign }}-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
