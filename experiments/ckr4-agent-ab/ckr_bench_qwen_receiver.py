@@ -20,7 +20,7 @@ from agent_os_execution_service.ckr6_agent_guidance_mcp import (
     retrieve_agent_os_verified_guidance_tool,
 )
 from agent_os_execution_service.ckr_guidance_delivery import (
-    ResolvedGuidance, compose_context, compose_nonmaterial_context,
+    DeliveryRefused, ResolvedGuidance, compose_context, compose_nonmaterial_context,
     guidance_identity_sha256,
 )
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
@@ -39,7 +39,7 @@ _REFUSE = frozenset({
     "private-host-fence-required", "private-host-fence-rejected",
     "qwen-response-invalid", "qwen-model-mismatch",
     "qwen-model-digest-mismatch", "qwen-edit-invalid",
-    "qwen-edit-uncompilable",
+    "qwen-edit-uncompilable", "qwen-model-digest-unavailable",
 })
 
 
@@ -85,6 +85,12 @@ def _identity(spec: dict, source: str):
         _stop("trial-not-preregistered")
     if not _valid_sha(spec.get("placebo_sha256"), _SHA256):
         _stop("placebo-not-registered")
+    if (not _valid_sha(spec.get("host_instructions_sha256"), _SHA256)
+            or not _valid_sha(spec.get("task_prompt_sha256"), _SHA256)
+            or type(spec.get("arm_order")) is not list
+            or len(spec["arm_order"]) != 3
+            or set(spec["arm_order"]) != set(ARMS)):
+        _stop("trial-not-preregistered")
     if (spec.get("interface") != "direct"
             or spec.get("seed") != 20261229
             or spec.get("temperature") != 0
@@ -175,6 +181,27 @@ def _payload(context: str, spec: dict) -> dict:
     }
 
 
+def read_local_ollama_digest() -> str:
+    """Require one current full local Ollama digest, not a caller assertion."""
+    try:
+        with urlopen("http://127.0.0.1:11434/api/tags", timeout=10) as conn:
+            if conn.status != 200:
+                _stop("qwen-model-digest-unavailable")
+            raw = conn.read(512 * 1024 + 1)
+        if len(raw) > 512 * 1024:
+            _stop("qwen-model-digest-unavailable")
+        rows = json.loads(raw).get("models")
+        matches = [row.get("digest") for row in rows
+                   if type(row) is dict and row.get("name") == MODEL]
+        if len(matches) != 1 or not _valid_sha(matches[0], _SHA256):
+            _stop("qwen-model-digest-unavailable")
+        return matches[0]
+    except ProtectedQwenBlocked:
+        raise
+    except Exception:
+        _stop("qwen-model-digest-unavailable")
+
+
 def send_to_local_ollama(payload: dict) -> dict:
     """Only the loopback Ollama endpoint; never send private lessons remotely."""
     data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
@@ -215,11 +242,11 @@ def _apply_one(source: str, answer: dict) -> str | None:
 
 def run_private_three_arm_attempt(
     *, spec: dict, source: str, host_instructions: str, task_prompt: str,
-    placebo: str, observed_model_digest: str,
+    placebo: str,
     claim_once: Callable[[str], bool] | None,
     # Test-only seams. A deployed host MUST keep the default authenticated
     # reader and loopback transport and install its own durable claim_once.
-    _read=None, _send=None,
+    _read=None, _send=None, _local_digest=None,
 ) -> dict:
     """Run one matched task PRIVATELY; never treat local claims as independent QA.
 
@@ -228,7 +255,11 @@ def run_private_three_arm_attempt(
     be considered for publication *after* independent provenance review.
     """
     _identity(spec, source)
-    if not _valid_sha(observed_model_digest, _SHA256) or observed_model_digest != spec["model_digest"]:
+    if (_hash(host_instructions) != spec.get("host_instructions_sha256")
+            or _hash(task_prompt) != spec.get("task_prompt_sha256")):
+        _stop("trial-not-preregistered")
+    actual_digest = (_local_digest or read_local_ollama_digest)()
+    if not _valid_sha(actual_digest, _SHA256) or actual_digest != spec["model_digest"]:
         _stop("qwen-model-digest-mismatch")
     if type(placebo) is not str or _hash(placebo) != spec["placebo_sha256"]:
         _stop("placebo-not-registered")
@@ -238,7 +269,7 @@ def run_private_three_arm_attempt(
         spec, loader=_read or retrieve_agent_os_verified_guidance_tool)
     try:
         prompt_by_arm = _prompts(host_instructions, task_prompt, g, placebo)
-    except (TypeError, ValueError):
+    except (DeliveryRefused, TypeError, ValueError, AttributeError):
         _stop("trial-not-preregistered")
     # One durable fence for all three arms. Exactly one experimental
     # claim per task/head/request; a retry cannot spend or overwrite.
@@ -252,7 +283,7 @@ def run_private_three_arm_attempt(
         _stop("private-host-fence-rejected")
     submit = _send or send_to_local_ollama
     receipts, private_candidates = [], {}
-    for arm in ARMS:
+    for arm in spec["arm_order"]:
         payload = _payload(prompt_by_arm[arm], spec)
         request_sha = _hash(json.dumps(payload, sort_keys=True,
                                        separators=(",", ":")))
