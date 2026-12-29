@@ -132,7 +132,7 @@ def run_public_probe(task: dict, checkout: Path, timeout: int = 60) -> tuple[str
     if p.returncode == 0:
         return "green", "Public contract probe PASS."
     if p.returncode == 1 and (
-        "AssertionError" in p.stderr or "ValueError" in p.stderr
+        any(kind in p.stderr for kind in ("AssertionError", "ValueError", "TypeError", "AttributeError"))
     ):
         return "red", ("Public contract probe FAIL. Last diagnostic: "
                        + p.stderr[-1200:])
