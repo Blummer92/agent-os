@@ -11,7 +11,7 @@ from agent_os_execution_service.issue_start_lesson_preflight import guidance_dig
 from ckr_bench_qwen_receiver import (
     ARMS, MODEL, ProtectedQwenBlocked, _hash, _apply_one,
     claim_with_owner_pinned_ckr6_fence, read_local_ollama_digest,
-    run_private_three_arm_attempt,
+    _run_private_three_arm_attempt, run_private_three_arm_attempt,
 )
 
 HEAD = "a" * 40
@@ -79,7 +79,7 @@ def run(*, configuration=None, reader=None, sender=None, claim=None, source=SOUR
         "message": {"content": json.dumps({"old": "False", "new": "True"})},
         "prompt_eval_count": 123, "eval_count": 45,
     })
-    return run_private_three_arm_attempt(
+    return _run_private_three_arm_attempt(
         spec=configuration, source=source, host_instructions=HOST,
         task_prompt=task, placebo=placebo, claim_once=claim if claim is not None else
         (lambda key: True),
@@ -165,7 +165,7 @@ def test_tampered_guidance_digest_rejected_without_exposing_private_text():
 def test_no_durable_host_claim_refuses_before_any_model_call():
     calls = []
     with pytest.raises(ProtectedQwenBlocked, match="private-host-fence-required"):
-        run_private_three_arm_attempt(
+        _run_private_three_arm_attempt(
             spec=spec(), source=SOURCE, host_instructions=HOST,
             task_prompt=TASK, placebo=PLACEBO,
             claim_once=None, _read=lambda *args: verified(),
@@ -295,3 +295,65 @@ def test_no_model_tag_never_uses_unpinned_qwen(monkeypatch):
     monkeypatch.setattr(receiver, "urlopen", lambda url, timeout: Response())
     with pytest.raises(ProtectedQwenBlocked, match="qwen-model-digest-unavailable"):
         read_local_ollama_digest()
+
+
+def test_live_entrypoint_is_default_off_before_ckr_reader_or_model(monkeypatch):
+    monkeypatch.delenv("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED", raising=False)
+    monkeypatch.delenv("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256", raising=False)
+    with pytest.raises(ProtectedQwenBlocked, match="owner-qwen-trial-not-enabled"):
+        run_private_three_arm_attempt(
+            spec=spec(), source=SOURCE, host_instructions=HOST,
+            task_prompt=TASK, placebo=PLACEBO)
+
+
+def test_owner_manifest_pin_must_match_pre_registered_exact_object(monkeypatch):
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256", "f" * 64)
+    with pytest.raises(ProtectedQwenBlocked, match="owner-manifest-pin-invalid"):
+        run_private_three_arm_attempt(
+            spec=spec(), source=SOURCE, host_instructions=HOST,
+            task_prompt=TASK, placebo=PLACEBO)
+
+
+def test_sealed_live_entrypoint_cannot_inject_public_reader_or_fence():
+    import inspect
+    parameters = inspect.signature(run_private_three_arm_attempt).parameters
+    assert set(parameters) == {
+        "spec", "source", "host_instructions", "task_prompt", "placebo"}
+    assert "_read" not in parameters
+    assert "_send" not in parameters
+    assert "claim_once" not in parameters
+
+
+def test_exact_owner_manifest_pin_uses_only_canonical_private_dependencies(monkeypatch):
+    import ckr_bench_qwen_receiver as receiver
+    configuration = spec()
+    canonical = json.dumps(configuration, sort_keys=True, separators=(",", ":"),
+                           allow_nan=False)
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256", _hash(canonical))
+    captured = []
+    def internal(**kwargs):
+        captured.append(kwargs)
+        return {"stub_only": True}
+    monkeypatch.setattr(receiver, "_run_private_three_arm_attempt", internal)
+    result = run_private_three_arm_attempt(
+        spec=configuration, source=SOURCE, host_instructions=HOST,
+        task_prompt=TASK, placebo=PLACEBO)
+    assert result == {"stub_only": True}
+    assert len(captured) == 1
+    assert captured[0]["_read"] is receiver.retrieve_agent_os_verified_guidance_tool
+    assert captured[0]["_send"] is receiver.send_to_local_ollama
+    assert captured[0]["_local_digest"] is receiver.read_local_ollama_digest
+    assert captured[0]["claim_once"] is receiver.claim_with_owner_pinned_ckr6_fence
+
+
+def test_owner_manifest_pin_refuses_unserializable_input(monkeypatch):
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256", "a" * 64)
+    bad = spec()
+    bad["unknown"] = object()
+    with pytest.raises(ProtectedQwenBlocked, match="owner-manifest-pin-invalid"):
+        run_private_three_arm_attempt(
+            spec=bad, source=SOURCE, host_instructions=HOST,
+            task_prompt=TASK, placebo=PLACEBO)
