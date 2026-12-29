@@ -30,12 +30,12 @@ jobs:
       github.event.workflow_run.head_branch == 'main')) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Pin the analyzer to the event's trusted default-branch revision.
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Install existing workflow-test YAML parser
@@ -75,7 +75,7 @@ jobs:
         run: test -s "$RUNNER_TEMP/post-merge-learning/report.json"
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: post-merge-learning-${{ github.run_id }}
           path: ${{ runner.temp }}/post-merge-learning/report.json
