@@ -1750,3 +1750,90 @@ def test_both_qa_paths_pin_the_configured_dispatch_actors(monkeypatch):
     _read, reader_ports, _transport = _qa_reader_with(monkeypatch)
     reader_ports["read_qualified_dispatch_run"](run_id=111, pr_number=2, head_sha="a" * 40)
     assert seen == [QA_ACTORS, QA_ACTORS]
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_continuation_passes_consumed_lesson_task_through_real_scheduler_ports(monkeypatch, stale):
+    """The connection must reach the actual host port, not a stub accepting unused kwargs.
+
+    A host which accepts lesson_task but ignores it, or a continuation that
+    drops it, must fail. No worker process or credential is used here.
+    """
+    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+    from agent_os_execution_service.coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.coding_worker_lesson_session import LessonTask
+    from agent_os_execution_service.lesson_reader_composition import bind_selected_lesson_row_reader
+    from agent_os_execution_service.ckr6_production import autonomous_producer, task_approval
+
+    events = []
+    worker = object.__new__(ProtectedClaudeCodingWorkerHost)
+    worker._invoke = lambda *_: None
+    worker._verify = lambda *_: True
+    worker._receipt_reader = lambda *_: None
+
+    def guided(_request, _carriage, *, lesson=None):
+        assert lesson is not None, "lesson_task was discarded by trusted_scheduler_ports"
+        read_task, execute_read = lesson
+        assert callable(execute_read)
+        task = read_task()
+        assert type(task) is LessonTask
+        events.append(("read-task", task.repository, task.issue_number, task.head_sha))
+        task.require_current()  # Must refuse before a simulated launch.
+        events.append(("launch-admitted",))
+        return "bound-guided-prompt", lambda: None
+
+    worker.guided_launcher = guided
+    conn = _install_connection_subject(CodingWorkerOperation.IMPLEMENT, worker=worker)
+    conn._claim.update(repository=REPO, issue_number=ISSUE)
+    conn._lesson_reader = bind_selected_lesson_row_reader(lambda _q: {"results": [], "has_more": False})
+    admitted_reads = []
+    signed = ("signed-proof", "owner-approval")
+
+    def verify_current(pr, head):
+        admitted_reads.append((pr, head))
+        return ("revoked-proof", "owner-approval") if stale and len(admitted_reads) == 2 else signed
+
+    approved_tasks = []
+    monkeypatch.setattr(autonomous_producer, "approved_lesson_request",
+                        lambda *_a, **_kw: (approved_tasks.append("approved-task") or {}, ()))
+    monkeypatch.setattr(task_approval, "_read_criteria", lambda *_a: ())
+    monkeypatch.setattr(bridge, "_request", lambda _envelope: CodingKnowledgeRequest(
+        task_reference="issue:#42: recover", capability_keywords=("recovery",)))
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard", lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion", lambda **_: object())
+
+    entered = []
+    def stage(**kwargs):
+        entered.append(kwargs)
+        assert {"provider_invoke", "verify_result", "read_result", "guidance_reader",
+                "guided_launcher"} <= set(kwargs)
+        assert callable(kwargs["provider_invoke"])
+        assert callable(kwargs["verify_result"])
+        assert callable(kwargs["read_result"])
+        assert kwargs["guidance_reader"] is conn._lesson_reader
+        prompt, run = kwargs["guided_launcher"](conn._request, object())
+        assert prompt == "bound-guided-prompt" and callable(run)
+        return SimpleNamespace(status="pass")
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage", stage)
+    installed = {}
+    service = SimpleNamespace(
+        install_continuation=lambda **kw: installed.update(kw),
+        verify_coding_head=verify_current,
+        assignment=lambda *_: object(),
+    )
+    conn.install(service, trusted_coder_host=object(), read_verified_qa=lambda *_: None,
+                 read_transport=object(), git_reader=object(), audit_log=object())
+
+    head = conn._claim["head_sha"]
+    if stale:
+        with pytest.raises(ConnectionInvalid, match="ckr6-connection-admission-changed"):
+            installed["on_verified_head"](SimpleNamespace(head_sha=head))
+        assert ("launch-admitted",) not in events
+    else:
+        assert installed["on_verified_head"](SimpleNamespace(head_sha=head)) is True
+        assert events[-1] == ("launch-admitted",)
+    assert len(entered) == 1
+    assert approved_tasks == ["approved-task"]  # exactly one lesson_task() call
+    assert len(admitted_reads) == 2
