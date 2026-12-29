@@ -19,8 +19,15 @@ without duplicating CKR2 lesson selection or CKR6 private record verification.
 3. The experimental receiver binds the exact preregistered task/source/
    model/lesson/placebo identities, recomputes the selected lesson digest,
    checks the full locally installed Qwen3.5 model digest via Ollama's
-   localhost tags endpoint, then requires an externally installed **atomic
-   one-use durable dispatch claim**. It cannot run without that claim.
+   localhost tags endpoint, then requires the **existing protected CKR6
+   O_EXCL/fsync fence** (`claim_with_owner_pinned_ckr6_fence`). The sealed
+   live entrypoint (`run_private_three_arm_attempt`) refuses unless the
+   owner-installed service configuration has
+   `AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED=enabled` and an exact SHA256
+   of the frozen canonical JSON spec in
+   `AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256`. These are owner-installed
+   values, NOT PR inputs; the public entrypoint accepts no fake reader,
+   sender, or fence callbacks. Missing configuration refuses all model calls.
 4. In isolated host-controlled sessions it sends the **same task and
    limits**, in frozen order, to local Ollama over 127.0.0.1. Arms are
    no lesson, registered unrelated placebo, and authentic applicable CKR
@@ -41,6 +48,14 @@ without duplicating CKR2 lesson selection or CKR6 private record verification.
 - This PR is **NOT a deployable trusted host** and MUST NOT be run with
   private tokens in a public PR worker. The standalone adapter has no
   public workflow model dispatch or automatic private-host activation.
+- The protected service operator installs a stable root/service-owned
+  `AGENT_OS_CKR6_DISPATCH_FENCE_DIR` with no group/other permission bits;
+  the existing fence is durable across retries. A temporary per-run path
+  defeats replay protection and MUST NOT be used.
+- The canonical spec hash is SHA256 of UTF-8 JSON with
+  `json.dumps(spec, sort_keys=True, separators=(\",\", \":\"), allow_nan=False)`.
+  The owner pins it independently after preregistration; public PR JSON
+  asserting `frozen=true` has no authority.
 - A protected owner-controlled deployment must review and install an
   immutable trusted release of this adapter (not arbitrary unreviewed PR
   code); install independently authenticated CKR2/CKR6 reader inputs;
