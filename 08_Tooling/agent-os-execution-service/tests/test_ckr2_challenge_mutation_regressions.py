@@ -938,3 +938,172 @@ def test_dispatch_exact_routing_and_forwarding(tmp_path, monkeypatch):
                                "run_attempt": "1"}
     assert wiring.dispatch_owner_comment(event, wiring_env(tmp_path, mode="off")) == {
         "state": "disabled", "write_attempts": 0}
+
+
+def test_noncanonical_journal_entries_refused(tmp_path):
+    j, slot, p = _approved_journal(tmp_path)
+    args = dict(comment_id=9, request_id="req-1",
+                original_revision=p["source_revision"])
+    assert j.claim_challenge_update_once(slot, **args) == "claimed"
+    path, = (tmp_path / "private").glob("challenge-update-*.json")
+    entry = json.loads(path.read_text())
+    path.write_text(json.dumps(entry, indent=2))
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_challenge_update_claim(slot, **args, reason="x-refused")
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.claim_challenge_update_once(slot, **args)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.read_challenge_update(slot)
+
+
+def test_runner_unavailable_shape_statuses_and_task_id(tmp_path, monkeypatch, capsys):
+    saved = _runner_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(runner, "decide_from_owner_review_comment",
+                        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError()))
+    out = tmp_path / "out.json"
+    assert runner.main(["--action", "reject", "--slot", "s",
+                        "--owner-comment-id", "1", "--output", str(out)]) == 1
+    assert saved[-1][1] == {"status": "blocked",
+        "reason_code": "challenge-update-unavailable",
+        "write_attempts": 0, "readback_verified": False}
+    for status, code in (("verified-existing", 0), ("verified-write", 0),
+                         ("uncertain", 1), ("blocked", 1)):
+        monkeypatch.setattr(runner, "publish_approved_challenge",
+                            lambda *a, _s=status, **kw: {"status": _s})
+        event_file = tmp_path / "event.json"
+        event_file.write_text("{}")
+        assert runner.main(["--action", "publish", "--slot", "s",
+                            "--owner-event", str(event_file),
+                            "--output", str(out)]) == code, status
+    # Journal construction identity is exact.
+    from agent_os_execution_service.ckr6_production import journal as journal_mod
+    seen = {}
+    real = journal_mod.FileTaskRequestJournal
+    monkeypatch.setattr(journal_mod, "FileTaskRequestJournal",
+                        lambda directory, task_id: seen.update(
+                            directory=directory, task_id=task_id) or
+                        real(directory, task_id=task_id))
+    monkeypatch.setattr(runner, "decide_from_owner_review_comment",
+                        lambda *a, **kw: "decided")
+    assert runner.main(["--action", "reject", "--slot", "s",
+                        "--owner-comment-id", "1", "--output", str(out)]) == 0
+    assert seen == {"directory": str(tmp_path),
+                    "task_id": "private-lesson-challenge"}
+    with pytest.raises(SystemExit) as excinfo:
+        runner.main(["--help"])
+    assert excinfo.value.code == 0
+    help_text = capsys.readouterr().out
+    for choice in ("inspect", "approve", "reject", "revoke", "publish"):
+        assert choice in help_text
+    # Unset data-source env forwards the empty default to the reader.
+    os.chmod(tmp_path, 0o700)
+    monkeypatch.delenv(runner.DATA_SOURCE_ENV, raising=False)
+    captured = {}
+    monkeypatch.setattr(runner, "_PrivateChallengeReader",
+                        lambda source: captured.update(source=source) or "r")
+    monkeypatch.setattr(runner, "private_review_preview",
+                        lambda *a, **kw: {"slot": "s"})
+    assert runner.main(["--action", "inspect", "--slot", "s",
+                        "--output", str(out)]) == 0
+    assert captured == {"source": ""}
+
+
+def test_challenge_entry_boundaries_exact(tmp_path):
+    j = journal(tmp_path)
+    for index, change in enumerate(({"agent_id": "x"},
+                                    {"task_evidence_refs": ["x"]},
+                                    {"currentness": "stale"},
+                                    {"currentness": "unverifiable"})):
+        sub = journal(tmp_path / str(index))
+        sub.stage_lesson_challenges(REQUEST, (proposal(**change),))
+        assert len(sub.lesson_challenge_page()[0]) == 1, change
+    with pytest.raises(JournalUnavailable, match="^lesson-challenge-invalid$"):
+        j.stage_lesson_challenges(REQUEST, (["not-a-dict"],))
+    with pytest.raises(JournalUnavailable, match="^lesson-challenge-invalid$"):
+        j.stage_lesson_challenges(REQUEST, (proposal(packet_id={"set"}),))
+
+
+def test_reconcile_audit_receipt_exact_and_recorded_claim(tmp_path, monkeypatch):
+    j, slot, ev, client = _recorded(tmp_path / "rec", monkeypatch)
+    saved = j.read_challenge_update(slot)
+    assert j.claim_challenge_update_once(
+        slot, comment_id=saved["comment_id"], request_id=saved["request_id"],
+        original_revision=saved["original_revision"]) == "recorded"
+    j2, slot2, ev2, client2 = prepare(tmp_path / "amb", monkeypatch)
+    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION, _prop
+    assert j2.claim_challenge_update_once(
+        slot2, comment_id=100, request_id=REQUEST_ID,
+        original_revision=REVISION) == "claimed"
+    client2.page["properties"]["What To Do Next Time"] = _prop(
+        "What To Do Next Time", GUIDANCE)
+    client2.page["last_edited_time"] = "2026-12-29T00:00:00.000Z"
+    result = run(j2, slot2, ev2, client2)
+    assert result["reason_code"] == "challenge-update-reconciled"
+    saved2 = j2.read_challenge_update(slot2)
+    audit = saved2["audit"]
+    assert audit["owner_comment_id"] == 100
+    assert audit["dormant_required"] is False
+    assert audit["lesson_id"] == "LL-93"
+    assert audit["original_revision"] == REVISION
+    assert audit["before"] == {"What To Do Next Time": None}
+    assert audit["after"] == {"What To Do Next Time": GUIDANCE}
+    assert audit["reconciled"] is True
+    assert set(audit) >= {"proposal_sha256", "page_id", "source_id",
+                          "source_refs", "source_preview_digest"}
+    assert saved2["receipt"]["request_id"] == REQUEST_ID
+    assert saved2["receipt"]["status"] == "persisted"
+
+
+def test_grant_expired_and_shape_exact_codes(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path / "exp", monkeypatch)
+    monkeypatch.setattr(challenge_revision, "verify_review_comment",
+                        lambda *a, **kw: "github-comment:101")
+    result = run(j, slot, ev, client, now=NOW + timedelta(hours=25))
+    assert result["reason_code"] == "challenge-grant-expired", result
+    assert client.calls.count("write") == 0
+    cases = [
+        (lambda e: e.pop("repository"), "challenge-grant-invalid-transport"),
+        (lambda e: e["issue"].update(number=True),
+         "challenge-grant-invalid-owner-comment"),
+        (lambda e: e["comment"].pop("user"),
+         "challenge-grant-invalid-owner-comment"),
+        (lambda e: e["comment"].update(body=None),
+         "challenge-grant-invalid-owner-command"),
+    ]
+    for index, (mutate, code) in enumerate(cases):
+        sub = tmp_path / f"g{index}"
+        sub.mkdir()
+        result, client = _grant_result(sub, monkeypatch, mutate)
+        assert result["reason_code"] == code, (index, result)
+        assert client.calls.count("write") == 0
+    result, client = _grant_result(
+        tmp_path / "canon", monkeypatch,
+        mutate_canonical=lambda path, v: {**v, "pull_request": {}}
+        if path == "/issues/4518" else v)
+    assert result["reason_code"] == "challenge-grant-owner-comment-changed"
+
+
+def test_recorded_replay_proof_kwargs_exact(tmp_path, monkeypatch):
+    j, slot, ev, client = _recorded(tmp_path, monkeypatch)
+    seen = {}
+    def proof(receipt, factory, **kw):
+        seen.update(receipt_status=receipt["status"], **kw)
+        return {"read_performed": True, "status": "verified-current-state"}
+    monkeypatch.setattr(challenge_revision, "verify_persisted_write", proof)
+    assert run(j, slot, ev, client)["status"] == "verified-existing"
+    saved = j.read_challenge_update(slot)
+    assert seen["expected_request_id"] == saved["request_id"]
+    assert seen["require_independent_read"] is True
+    assert seen["expected_source_id"] == saved["audit"]["source_id"]
+    assert seen["require_dormant"] is False
+    # Unchanged receipt requires the no-new-write proof status.
+    _tamper_update(tmp_path, lambda e: e["receipt"].update(status="unchanged"))
+    monkeypatch.setattr(challenge_revision, "verify_persisted_write",
+                        lambda *a, **kw: {"read_performed": True,
+                                          "status": "verified-current-state"})
+    assert run(j, slot, ev, client)["reason_code"] == \
+        "challenge-update-replay-readback-unconfirmed"
+    monkeypatch.setattr(challenge_revision, "verify_persisted_write",
+                        lambda *a, **kw: {"read_performed": True,
+                                          "status": "no-new-write"})
+    assert run(j, slot, ev, client)["status"] == "verified-existing"
