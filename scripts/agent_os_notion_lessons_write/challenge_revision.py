@@ -133,6 +133,42 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
     return page_id, source_id, original
 
 
+def private_review_preview(journal, slot: str, *, source_reader) -> dict:
+    """Owner-private exact before/after diff; never a public worker receipt.
+
+    The source_reader has only canonical Notion read methods. If the original
+    revision changed, refuse to display it as an approvable current diff.
+    """
+    review = journal.read_lesson_challenge(slot)
+    if review is None:
+        raise WriteBlocked("challenge-review-missing")
+    proposal = review["proposal"]
+    refs = proposal.get("canonical_github_refs")
+    if (proposal.get("currentness") != "current"
+            or type(refs) is not list or not refs
+            or type(proposal.get("proposed_guidance")) is not str
+            or not proposal["proposed_guidance"].strip()):
+        raise WriteBlocked("challenge-preview-not-current")
+    page_id, source_id, original = _source(
+        source_reader, lesson_id=proposal["lesson_id"],
+        source_revision=proposal["source_revision"],
+        source_refs=tuple(refs), require_dormant=False,
+    )
+    # The private host retains the text; it must not be added to public CI
+    # diagnostics, GitHub approval comments or model-delivery receipts.
+    return {
+        "private_only": True, "challenge_slot": slot,
+        "proposal_sha256": _digest(proposal),
+        "lesson_id": proposal["lesson_id"], "source_revision": proposal["source_revision"],
+        "source_id": source_id, "page_id": page_id,
+        "review_status": review["review_status"],
+        "source_refs": refs,
+        "before": {_GUIDANCE_FIELD: original},
+        "after": {_GUIDANCE_FIELD: proposal["proposed_guidance"]},
+        "changed": original != proposal["proposed_guidance"],
+    }
+
+
 def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
                           decision: str, now: datetime) -> str:
     """Live GitHub owner attestation for the exact private challenge digest."""
