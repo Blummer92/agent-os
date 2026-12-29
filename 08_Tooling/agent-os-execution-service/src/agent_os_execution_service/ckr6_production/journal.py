@@ -229,8 +229,16 @@ class FileTaskRequestJournal:
                 or proposal.get("review_required") is not True
                 or proposal.get("notion_write_authorized") is not False
                 or proposal.get("activation_authorized") is not False
-                or proposal.get("source_authority") is None
-                or type(proposal.get("canonical_github_refs")) is not list):
+                or proposal.get("source_authority") != "advisory-only"
+                or proposal.get("currentness") != "current"
+                or type(proposal.get("source_preview_digest")) is not str
+                or re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is None
+                or type(proposal.get("canonical_github_refs")) is not list
+                or not proposal["canonical_github_refs"]
+                or any(type(ref) is not str or not ref.startswith(
+                    "https://github.com/Blummer92/agent-os/") for ref in proposal["canonical_github_refs"])
+                or proposal.get("execution_authorized") is not False
+                or proposal.get("github_writes_authorized") is not False):
             raise JournalUnavailable("lesson-challenge-invalid")
         entry = {"version": _VERSION, "key": slot, "state": "pending",
                  "proposal": proposal, "review_status": "pending"}
