@@ -359,8 +359,12 @@ def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonica
 
 
 @mcp.tool()
-def admit_agent_os_primary_pr_creation_tool(issue_number: int, issue_open: bool, evidence_current: bool, active_primary_prs: list[dict[str, object]], changed_files: int, in_scope_changed_files: int, branch_exists: bool = False, canonical_no_diff_permitted: bool = False) -> dict[str, object]:
-    """Classify create/reuse/conflict immediately before Draft PR materialization."""
+def admit_agent_os_primary_pr_creation_tool(issue_number: int, pull_request_title: str, pull_request_body: str, issue_open: bool, evidence_current: bool, active_primary_prs: list[dict[str, object]], changed_files: int, in_scope_changed_files: int, branch_exists: bool = False, canonical_no_diff_permitted: bool = False) -> dict[str, object]:
+    """Classify create/reuse/conflict immediately before Draft PR materialization.
+
+    Pass the exact title and body that will be sent to GitHub: creation is
+    admitted only when that text links this one issue (#3722).
+    """
     _github_target_entry_guard(
         repository=None, issue_number=issue_number, operation="read-issue"
     )
@@ -381,6 +385,8 @@ def admit_agent_os_primary_pr_creation_tool(issue_number: int, issue_open: bool,
         in_scope_changed_files=in_scope_changed_files,
         branch_exists=branch_exists,
         canonical_no_diff_permitted=canonical_no_diff_permitted,
+        proposed_title=pull_request_title,
+        proposed_body=pull_request_body,
     )
     return {
         "action": result.action.value,

@@ -8,10 +8,13 @@ Exactly one open primary PR may claim an implementation issue.
 
 Part of #N
 
+Non-closing: #N
+
 <!--
-Linkage is non-closing by default: replace N with the linked issue
-number and keep the "Part of #N" (or "Refs #N") form unless closure is
-intended and admitted.
+Linkage is non-closing by default: replace N on both lines with the one
+open issue this PR implements. Keep "Part of #N" on its own line unless
+closure is intended and admitted; validation fails without it. List every
+other issue this PR mentions on the "Non-closing:" line, separated by commas.
 
 GitHub treats a closing keyword followed by an issue number ANYWHERE in
 the PR title or body as a closing reference — even negated ("does not
@@ -20,13 +23,11 @@ the issue at merge. This template therefore never pairs a closing keyword
 with an issue number, and the PR body must not either: keep closing
 wording away from issue numbers entirely.
 
-Closing opt-in: to close the linked issue at merge, replace the line
+Closing opt-in: to close the linked issue at merge, replace both lines
 above with a standalone closing-keyword line naming that issue. That is
 admitted only when a closure admission for this exact issue exists at
 merge time (see 01_Shared_Standards/github/issue-lifecycle-standard.md);
-otherwise Ready admission and merge authorization fail closed. A
-standalone "Non-closing:" directive line naming every referenced issue
-is the explicit alternative declaration.
+otherwise Ready admission and merge authorization fail closed.
 -->
 
 ## Criterion preservation

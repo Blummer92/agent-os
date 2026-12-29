@@ -1472,3 +1472,12 @@ def test_recheck_single_field_mismatch_blocks(monkeypatch, change):
     assert ckr6_mutation_gate.recheck_mutation_boundary(
         reader, repository=REPOSITORY, issue_number=ISSUE, pr_number=ISSUE + 10,
         head_sha=HEAD_SHA, expected=_recheck_expected()) is False
+
+
+def test_gate_uses_the_shared_primary_issue_linkage_function():
+    """#3722: one linkage contract, owned by parse_pr.py, for gate and merge check."""
+    from scripts.agent_os_issue_acceptance import parse_pr
+
+    assert ckr6_mutation_gate._linked_issue_from_pr_body is parse_pr.linked_issue_from_pr_body
+    assert ckr6_mutation_gate.ISSUE_LINK_MISSING is parse_pr.ISSUE_LINK_MISSING
+    assert ckr6_mutation_gate.ISSUE_LINK_AMBIGUOUS is parse_pr.ISSUE_LINK_AMBIGUOUS

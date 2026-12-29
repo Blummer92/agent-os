@@ -1,9 +1,19 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.agent_os_issue_acceptance import (
+    exact_file_draft_route as route,
+    primary_pr_creation_admission as admission,
+)
 from scripts.agent_os_issue_acceptance.primary_pr_creation_admission import (
     ActivePrimaryPr,
     BatchIssuePrimaryPrEvidence,
     PrimaryPrCreationAction,
     evaluate_batch_primary_pr_packaging,
     evaluate_primary_pr_creation_admission,
+    live_primary_issue_link_failure,
 )
 
 
@@ -289,3 +299,133 @@ def test_batch_packaging_surfaces_multiple_active_primary_prs_for_reconciliation
     assert result.packaging_admitted is False
     assert result.per_issue_admissions[0][1].action is PrimaryPrCreationAction.MANUAL_RECONCILIATION
     assert result.reason_codes == ("primary-pr.multiple-active",)
+
+
+# --- #3722: the exact proposed or live PR text must carry the primary link --
+
+TEMPLATE = (Path(__file__).resolve().parents[2] / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+FILLED = TEMPLATE.replace("#N", "#4531")
+
+
+def _create(**text):
+    return evaluate_primary_pr_creation_admission(
+        issue_number=4531, issue_open=True, evidence_current=True,
+        active_primary_prs=(), changed_files=1, in_scope_changed_files=1, **text,
+    )
+
+
+def test_creation_is_admitted_for_text_that_links_the_admitted_issue():
+    result = _create(proposed_title="feat: runtime slices", proposed_body=FILLED)
+    assert result.creation_admitted is True
+    assert result.github_writes_authorized is False
+
+
+@pytest.mark.parametrize(("title", "body", "reason"), [
+    ("Feat/runtime slices 1 3 2", TEMPLATE, "ckr6-issue-link-missing"),
+    ("t", "", "ckr6-issue-link-missing"),
+    ("t", "Part of #4531\nPart of #4532", "ckr6-issue-link-ambiguous"),
+    ("t", "Part of #4532", "primary-pr.link-target-mismatch"),
+    ("Fixes #99", "Part of #4531", "primary-pr.closing-reference-conflict"),
+    ("t", "Part of #4531\n<!-- closes #99 -->", "primary-pr.closing-reference-conflict"),
+])
+def test_creation_is_refused_for_text_that_does_not_link_the_admitted_issue(title, body, reason):
+    result = _create(proposed_title=title, proposed_body=body)
+    assert result.creation_admitted is False
+    assert result.action is PrimaryPrCreationAction.MANUAL_RECONCILIATION
+    assert result.reason_codes == (reason,)
+
+
+def test_proposed_title_and_body_are_supplied_together():
+    with pytest.raises(TypeError):
+        _create(proposed_title="t")
+
+
+def _reader(pull, issue=None):
+    base = f"https://api.github.com/repos/{route.REPO}"
+    records = {f"{base}/pulls/{pull['number']}": pull}
+    if issue is not None:
+        records[f"{base}/issues/{issue['number']}"] = issue
+
+    def get(url):
+        if url not in records:
+            raise route.VerificationFailure("api-read-unavailable")
+        return records[url]
+    return get
+
+
+def _pull(body=FILLED, **changes):
+    return {"number": 4514, "title": "Feat/runtime slices 1 3 2", "body": body,
+            "user": {"login": "Blummer92", "id": route.OWNER_ID, "type": "User"}} | changes
+
+
+OPEN_ISSUE = {"number": 4531, "state": "open"}
+
+
+def test_live_pull_request_linked_to_one_open_issue_passes():
+    assert live_primary_issue_link_failure(4514, _reader(_pull(), OPEN_ISSUE)) is None
+
+
+@pytest.mark.parametrize(("pull", "issue", "reason"), [
+    (_pull(TEMPLATE), OPEN_ISSUE, "ckr6-issue-link-missing"),
+    (_pull(None), OPEN_ISSUE, "ckr6-issue-link-missing"),
+    (_pull(title="Fixes #99"), OPEN_ISSUE, "primary-pr.closing-reference-conflict"),
+    (_pull(), OPEN_ISSUE | {"state": "closed"}, "primary-pr.link-target-not-open-issue"),
+    (_pull(), OPEN_ISSUE | {"pull_request": {}}, "primary-pr.link-target-not-open-issue"),
+    (_pull(), OPEN_ISSUE | {"number": 1}, "api-read-unavailable"),
+    (_pull(), None, "api-read-unavailable"),
+])
+def test_live_pull_request_without_one_open_primary_issue_fails(pull, issue, reason):
+    assert live_primary_issue_link_failure(4514, _reader(pull, issue)) == reason
+
+
+def test_dependabot_needs_no_fabricated_issue():
+    bot = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
+    assert live_primary_issue_link_failure(4514, _reader(_pull("Bumps x", user=bot))) is None
+
+
+@pytest.mark.parametrize("user", [
+    {"login": "dependabot[bot]", "id": 1, "type": "Bot"},
+    {"login": "dependabot[bot]", "id": 49699333, "type": "User"},
+    {"login": "dependabot", "id": 49699333, "type": "Bot"},
+    None,
+])
+def test_only_the_genuine_dependabot_account_is_exempt(user):
+    pull = _pull("Bumps x", user=user, title="dependabot: bump x")
+    assert live_primary_issue_link_failure(4514, _reader(pull)) == "ckr6-issue-link-missing"
+
+
+def test_exact_file_draft_keeps_its_existing_owner_grant_route(monkeypatch):
+    calls = []
+    monkeypatch.setattr(admission.exact_file_draft_route, "verify",
+                        lambda number, get, **kw: calls.append((number, kw)))
+    pull = _pull("exact-file GitHub Change Request", number=4092)
+    assert live_primary_issue_link_failure(4092, _reader(pull)) is None
+    assert calls == [(4092, {"check_git": False})]
+
+
+def test_exact_file_draft_without_a_verified_grant_is_refused():
+    pull = _pull("exact-file GitHub Change Request", number=4092)
+    assert live_primary_issue_link_failure(4092, _reader(pull)) == "pr-must-be-open-draft"
+
+
+@pytest.mark.parametrize(("body", "code", "linked"), [(FILLED, 0, True), (TEMPLATE, 1, False)])
+def test_linkage_command_reads_the_live_text_and_sets_the_exit_code(monkeypatch, capsys, body, code, linked):
+    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json", _reader(_pull(body), OPEN_ISSUE))
+    assert admission.main(["--repository", route.REPO, "--pr-number", "4514"]) == code
+    assert json.loads(capsys.readouterr().out)["linked"] is linked
+
+
+def test_linkage_command_refuses_another_repository(capsys):
+    assert admission.main(["--repository", "other/repo", "--pr-number", "4514"]) == 1
+    assert json.loads(capsys.readouterr().out)["reason_code"] == "repository-not-allowed"
+
+@pytest.mark.parametrize(("body", "advice"), [
+    ("Part of #N", "Part of #<number>"),
+    ("Part of #4531\n\nFocused fix for #4391.", "closing word"),
+])
+def test_linkage_command_says_what_to_change(monkeypatch, capsys, body, advice):
+    """A correct link plus "fix ... #4391" prose is refused; the reason must be findable."""
+    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json",
+                        lambda url: {"number": 4514, "title": "t", "body": body, "user": {}})
+    assert admission.main(["--repository", "Blummer92/agent-os", "--pr-number", "4514"]) == 1
+    assert advice in capsys.readouterr().err

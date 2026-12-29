@@ -306,3 +306,120 @@ def test_terminal_failure_stays_available_when_pending_was_not_established(tmp_p
     result, after = _terminal_status(tmp_path, [], pending_id="", outcome="failure")
     assert result.returncode == 0, result.stderr
     assert after[-1]["state"] == "failure"
+
+
+# --- #3722: a body edit after validation withdraws the required status -----
+
+CKR6_WORKFLOW = ROOT / ".github/workflows/agent-os-ckr6-mutation-gate.yml"
+HEAD_SHA = "d3501c232181963deda648483c9c65f4290f8ba7"
+RUN_URL = "https://github.com/Blummer92/agent-os/actions/runs/9/attempts/1"
+
+
+def _withdrawal_job() -> dict:
+    return yaml.safe_load(CKR6_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["linkage-withdrawal"]
+
+
+def _run_with_statuses(tmp_path: Path, script: str, statuses: list[dict], **env: str):
+    """Run workflow shell against a local GitHub CLI stub that stores statuses."""
+    store = tmp_path / "statuses.json"
+    store.write_text(json.dumps(statuses), encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "path = pathlib.Path(os.environ['GH_FIXTURE'])\n"
+        "rows = json.loads(path.read_text())\n"
+        "sha = os.environ['STATUS_SHA']\n"
+        "if 'POST' in args:\n"
+        "    assert f'/repos/Blummer92/agent-os/statuses/{sha}' in args\n"
+        "    fields = dict(a.split('=', 1) for a in args if '=' in a)\n"
+        "    row = dict(fields, id=max([r['id'] for r in rows], default=0) + 1)\n"
+        "    row['creator'] = dict(login='github-actions[bot]', id=41898282)\n"
+        "    path.write_text(json.dumps([row] + rows))\n"
+        "else:\n"
+        "    assert any(a.startswith(f'/repos/Blummer92/agent-os/commits/{sha}/statuses') for a in args)\n"
+        "    print(json.dumps(rows))\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", script], cwd=ROOT, capture_output=True, text=True,
+        env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "GH_FIXTURE": str(store),
+             "GITHUB_REPOSITORY": "Blummer92/agent-os", "STATUS_SHA": HEAD_SHA,
+             "TARGET_URL": RUN_URL, **env},
+    )
+    return done, json.loads(store.read_text(encoding="utf-8"))
+
+
+def _withdraw_script() -> str:
+    return next(s for s in _withdrawal_job()["steps"]
+                if s.get("name") == "Withdraw the authoritative aggregate status")["run"]
+
+
+@pytest.mark.parametrize("standing", ["success", "pending"])
+def test_link_removed_after_validation_withdraws_the_standing_status(tmp_path: Path, standing: str) -> None:
+    from scripts.agent_os_aggregate_gate import latest_authoritative_state
+
+    done, rows = _run_with_statuses(tmp_path, _withdraw_script(), [_status(1, standing)])
+    assert done.returncode == 0, done.stderr
+    assert latest_authoritative_state(rows) == "failure"
+    assert len(rows[0]["description"]) <= 140
+
+
+@pytest.mark.parametrize("statuses", [
+    [], [_status(1, "failure")], [_status(1, "error")], [_status(1, "success", "agent-os/other")],
+])
+def test_withdrawal_adds_nothing_when_no_validation_stands(tmp_path: Path, statuses: list[dict]) -> None:
+    done, rows = _run_with_statuses(tmp_path, _withdraw_script(), statuses)
+    assert done.returncode == 0, done.stderr
+    assert rows == statuses
+
+
+def test_withdrawal_during_a_run_stops_that_run_from_publishing_success(tmp_path: Path) -> None:
+    """The existing pending-ownership check honours a withdrawal made mid-run."""
+    gate = yaml.safe_load(_workflow())["jobs"]["aggregate-gate"]["steps"]
+    publish = next(s for s in gate if s["name"] == "Publish terminal authoritative aggregate status")["run"]
+    pending = _status(1, "pending") | {"target_url": RUN_URL}
+    green = {"AUTHORITATIVE": "true", "VALIDATE_RESULT": "success", "AGGREGATE_OUTCOME": "success",
+             "FRONTEND_REQUIRED": "false", "DUPLICATE_REQUIRED": "false", "PENDING_STATUS_ID": "1"}
+    (tmp_path / "a").mkdir()
+    done, rows = _run_with_statuses(tmp_path / "a", publish, [pending], **green)
+    assert done.returncode == 0 and rows[0]["state"] == "success", done.stderr
+    (tmp_path / "b").mkdir()
+    done, rows = _run_with_statuses(tmp_path / "b", publish, [_status(2, "failure"), pending], **green)
+    assert done.returncode == 1
+    assert rows[0]["state"] == "failure"
+
+
+def test_withdrawal_job_can_only_close_the_gate_and_runs_trusted_code() -> None:
+    document = yaml.safe_load(CKR6_WORKFLOW.read_text(encoding="utf-8"))
+    assert "edited" in document[True]["pull_request"]["types"]
+    job = _withdrawal_job()
+    condition = " ".join(job["if"].split())
+    for clause in ("github.event.pull_request.state == 'open'", "github.event.pull_request.base.ref == 'main'"):
+        assert clause in condition
+    # A newer run cancels an older one here, so every run must repeat the check:
+    # a reopen or a CKR6 rerun must not swallow the withdrawal an edit started.
+    assert document["concurrency"]["cancel-in-progress"] is True
+    assert "github.event.action" not in condition
+    assert job["permissions"] == {
+        "contents": "read", "issues": "read", "pull-requests": "read", "statuses": "write"}
+    assert not job.get("continue-on-error")
+    steps = job["steps"]
+    # The write token never runs pull request code.
+    assert steps[0]["with"] == {
+        "ref": "${{ github.event.repository.default_branch }}", "persist-credentials": False}
+    check = next(s for s in steps if s.get("name") == "Verify primary issue linkage")
+    assert "scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in check["run"]
+    withdraw = steps[-1]
+    assert withdraw["if"] == "${{ failure() }}"
+    assert "state=failure" in withdraw["run"]
+    assert "state=success" not in json.dumps(job) and "state=pending" not in json.dumps(job)
+    # No other job in this workflow gained write access.
+    assert "write" not in document["permissions"].values()
+    for name, other in document["jobs"].items():
+        if name != "linkage-withdrawal":
+            assert "write" not in (other.get("permissions") or {}).values(), name

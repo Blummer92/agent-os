@@ -396,6 +396,76 @@ def dual_implemented_issue_claims(
     return tuple(targets) if len(targets) > 1 else ()
 
 
+# Primary-issue linkage (#3722): "which single issue is this PR for". Unlike
+# parse_linked_issue_result it accepts the shipped non-closing "Part of #N"
+# template default, and it never grants closing authority. Only a line-anchored
+# claim counts; generic mentions and "Non-closing" lists do not select an issue.
+ISSUE_LINK_MISSING = "ckr6-issue-link-missing"
+ISSUE_LINK_AMBIGUOUS = "ckr6-issue-link-ambiguous"
+_LOCAL_TARGET = rf"(?:{_URL_TARGET}|#(?P<number>\d+))\b"
+_CLOSING_CLAIM_RE = re.compile(
+    rf"^[ \t]*(?:{_SUPPORTED_KEYWORDS})(?:\s*:\s*|\s+){_LOCAL_TARGET}",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PART_OF_CLAIM_RE = re.compile(
+    rf"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of(?:[ \t]*:[ \t]*|[ \t]+){_LOCAL_TARGET}",
+    re.IGNORECASE | re.MULTILINE,
+)
+_LOCAL_REFERENCE_RE = re.compile(rf"(?<![A-Za-z0-9_.-]){_LOCAL_TARGET}")
+
+
+def linked_issue_from_pr_body(body: object) -> int:
+    """Return one unambiguous linked issue from closing OR non-closing claims.
+
+    Agent OS uses line-anchored ``Part of #N`` to avoid automatic closure.
+    Generic references, ``Non-closing`` lists, code, quotes, and cross-repo
+    URLs are not issue-selection authority. Conflicting claims fail closed.
+    """
+    if type(body) is not str:
+        raise ValueError(ISSUE_LINK_MISSING)
+    masked = _mask_non_authoritative_markdown(body)
+
+    def _this_repo_number(match: re.Match[str]) -> int | None:
+        url_number = match.group("url_number")
+        if url_number is not None:
+            if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
+                return None  # a reference into another tracker binds nothing here
+            return int(url_number)
+        return int(match.group("number"))
+
+    explicit: set[int] = set()
+    occupied: list[tuple[int, int]] = []
+    for match in _CLOSING_CLAIM_RE.finditer(masked):
+        number = _this_repo_number(match)
+        if number is not None:
+            explicit.add(number)
+        occupied.append(match.span())
+    part_of: set[int] = set()
+    for match in _PART_OF_CLAIM_RE.finditer(masked):
+        number = _this_repo_number(match)
+        if number is not None:
+            part_of.add(number)
+    closing_looking: set[int] = set()
+    for match in _LOCAL_REFERENCE_RE.finditer(masked):
+        if _overlaps(match.span(), occupied):
+            continue
+        line_start = masked.rfind("\n", 0, match.start()) + 1
+        prefix = masked[max(line_start, match.start() - 90):match.start()]
+        if not _AUTHORITATIVE_PREFIX_RE.search(prefix):
+            continue  # an informational mention, not a linkage claim
+        number = _this_repo_number(match)
+        if number is not None:
+            closing_looking.add(number)
+    linked = explicit | part_of
+    if len(linked) == 1 and closing_looking <= linked:
+        return next(iter(linked))
+    if linked or closing_looking:
+        # Several directives, or closing-looking references with no
+        # standalone directive: not decidable here, fail closed.
+        raise ValueError(ISSUE_LINK_AMBIGUOUS)
+    raise ValueError(ISSUE_LINK_MISSING)
+
+
 def has_markdown_heading(text: str, heading: str) -> bool:
     return bool(re.compile(rf"^#+\s+{re.escape(heading)}\s*$", re.IGNORECASE | re.MULTILINE).search(text or ""))
 

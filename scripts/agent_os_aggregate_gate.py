@@ -299,6 +299,7 @@ def decide_terminal_status(
     ckr6_state: str = "not-applicable",
     aggregate_reused_from_run: str = "",
     duplicate: DuplicateEvidence = DuplicateEvidence(),
+    linkage_outcome: str = "",
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -353,6 +354,9 @@ def decide_terminal_status(
                 "pending",
                 "Authority not established: exact-current main health withheld candidate aggregate",
             )
+        if linkage_outcome == "failure":  # #3722: names the cause; never opens the gate
+            return TerminalStatus(
+                "failure", "PR must link exactly one open primary issue (Part of #N); fix the description and re-run")
         if aggregate_outcome == "failure":
             return TerminalStatus("failure", "Authoritative aggregate validation failed on this exact head")
         return TerminalStatus("error", "Authoritative aggregate run failed before a verdict (infrastructure)")
@@ -488,6 +492,7 @@ def status_main() -> int:
         ckr6_state=_ckr6_state_from_env(env),
         aggregate_reused_from_run=env("AGGREGATE_REUSED_FROM_RUN", ""),
         duplicate=_duplicate_from_env(env),
+        linkage_outcome=env("LINKAGE_OUTCOME", ""),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))

@@ -7,6 +7,8 @@ name: Agent OS CKR6 Mutation Gate
 # not part of this change. It performs read-only issue-comment reads through
 # the job's repo-scoped github.token (the binding pattern shipped by #3963)
 # and grants no write, merge, closure, Notion, or execution authority.
+# The separate linkage-withdrawal job (#3722) is the one exception: it may post
+# a failing agent-os/authoritative-aggregate status and nothing else.
 #
 # Known residual (independent QA, Finding 5): until this gate module is on
 # the default branch AND inside the trusted status publisher's authority
@@ -135,6 +137,63 @@ jobs:
             --repository "${{ github.repository }}" \
             "${issue_opt[@]}"
 
+  linkage-withdrawal:
+    # #3722: the required aggregate status is bound to a commit, so removing the
+    # issue link from the description would leave it green. This job withdraws
+    # it. It can only close the gate; reopening it takes a full re-run of the
+    # Agent OS Validation Gate. That workflow does not listen to `edited` itself
+    # because the event would cancel in-flight validation of the same PR.
+    # Every trigger runs it, not only `edited`: a newer run cancels an older one
+    # in this workflow, so a reopen or a CKR6 rerun must repeat the check.
+    name: Primary issue linkage
+    if: >-
+      ${{ github.event.pull_request.state == 'open'
+      && github.event.pull_request.base.ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python dev environment
+        uses: ./.github/actions/setup-python-dev
+      - name: Verify primary issue linkage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: >-
+          python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission
+          --repository "$GITHUB_REPOSITORY" --pr-number "$PR_NUMBER"
+      - name: Withdraw the authoritative aggregate status
+        # Any failure above withdraws: an unverified link must not stay certified.
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_SHA: ${{ github.event.pull_request.head.sha }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          standing="$(
+            gh api --paginate \
+              "/repos/$GITHUB_REPOSITORY/commits/$STATUS_SHA/statuses?per_page=100" \
+              | jq -rs 'add | map(select(.context == "agent-os/authoritative-aggregate")) | max_by(.id) | .state // "none"'
+          )"
+          if [ "$standing" != success ] && [ "$standing" != pending ]; then
+            echo "No standing validation to withdraw ($standing)."
+            exit 0
+          fi
+          gh api -X POST "/repos/$GITHUB_REPOSITORY/statuses/$STATUS_SHA" \
+            -f state=failure \
+            -f context=agent-os/authoritative-aggregate \
+            -f description="Primary issue link not verified after an edit; fix the description and re-run validation" \
+            -f target_url="$TARGET_URL"
 
   # Speed trial (owner 2026-12-20, target ~1m): the baseline and candidate
   # full suites used to run serially in one job (8m52s-12m39s). Each
