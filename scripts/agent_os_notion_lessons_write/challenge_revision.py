@@ -71,7 +71,8 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
     if current["last_edited_time"] != source_revision:
         raise WriteBlocked("challenge-source-revision-stale")
     primary, supporting = _duplicate_sources(current)
-    if not set(source_refs) & ({primary} | set(supporting)):
+    if (not source_refs or
+            not set(source_refs).issubset({primary} | set(supporting))):
         raise WriteBlocked("challenge-source-provenance-mismatch")
     original = _values(current, (_GUIDANCE_FIELD,))[_GUIDANCE_FIELD]
     return page_id, source_id, original
@@ -135,12 +136,15 @@ def publish_approved_challenge(
                     or audit.get("proposal_sha256") != _digest(proposal)
                     or audit.get("lesson_id") != proposal["lesson_id"]
                     or audit.get("original_revision") != proposal["source_revision"]
-                    or audit.get("page_id") != receipt.get("page_id")):
+                    or audit.get("page_id") != receipt.get("page_id")
+                    or type(audit.get("source_id")) is not str
+                    or audit.get("source_refs") != list(refs)
+                    or audit.get("after") != {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]}):
                 raise WriteBlocked("challenge-update-replay-conflict")
             factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
             proof = verify_persisted_write(
                 receipt, factory, expected_request_id=request.request_id,
-                require_independent_read=True,
+                require_independent_read=True, expected_source_id=audit.get("source_id"),
             )
             if (proof.get("read_performed") is not True
                     or (receipt.get("status") == "persisted" and
