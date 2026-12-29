@@ -287,6 +287,8 @@ OPUS = "claude-opus-5-6"
     (OPUS, f"anthropic/{OPUS}"), (OPUS, f"{OPUS}@20261001"), (OPUS, f"{OPUS}-20261001"), (OPUS, "opus-5.6"),
     (OPUS, "claude-opus-latest"), (OPUS, "claude-sonnet-5-latest"), (OPUS, "claude_opus_5_6"),
     (f"us.anthropic.{OPUS}-v1:0", f"vertex/{OPUS}@20261001"),  # both dressed up differently
+    (f"us.anthropic.{OPUS}", f"eu.anthropic.{OPUS}"), (f"{OPUS}-20261001", f"{OPUS}-20270101"),
+    (OPUS, f"{OPUS}-fast"), (f"{OPUS}-fast", OPUS),  # one name inside the other
     (OPUS, "claude-\u043epus-5-6"),  # a Cyrillic letter that looks the same
 ])
 def test_another_name_for_the_workers_model_is_not_another_model(owner, worker, reviewer):
@@ -297,11 +299,12 @@ def test_another_name_for_the_workers_model_is_not_another_model(owner, worker, 
 
 @pytest.mark.parametrize("worker, reviewer", [
     (OPUS, "claude-sonnet-5-6"), (OPUS, "claude-opus-5-5"), (f"us.anthropic.{OPUS}-v1:0", "claude-haiku-5-5"),
-    (f"{OPUS}[1m]", "gpt-4.1"),
+    (f"{OPUS}[1m]", "gpt-4.1"), (OPUS, "Claude-Sonnet-5-6"), (f"{OPUS}\n", " claude-sonnet-5-6"),
+    (f"anthropic/{OPUS}", "anthropic/claude-sonnet-5-6"),
 ])
 def test_a_really_different_full_model_name_is_accepted(owner, worker, reviewer):
     env = {**owner(provider={**PROVIDER, "model": reviewer}), "ANTHROPIC_MODEL": worker}
-    assert review.load_reviewer(env).identity == f"automatic:{reviewer}"
+    assert review.load_reviewer(env, backend=lambda *_: None).identity == f"automatic:{reviewer}"
 
 
 @pytest.mark.parametrize("fields", [
