@@ -251,3 +251,24 @@ def test_approval_does_not_authorize_unrelated_field_or_usage_counter(tmp_path, 
     assert result["status"] == "blocked"
     assert client.calls.count("write") == 0
     assert j.read_challenge_update(slot) is None
+
+def test_owner_private_preview_shows_exact_diff_with_zero_writes(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
+    preview = challenge_revision.private_review_preview(j, slot, source_reader=client)
+    assert preview["private_only"] is True
+    assert preview["review_status"] == "pending"
+    assert preview["lesson_id"] == "LL-93"
+    assert preview["source_revision"] == REVISION
+    assert preview["page_id"] == PAGE_ID
+    assert preview["before"]["What To Do Next Time"] != GUIDANCE
+    assert preview["after"]["What To Do Next Time"] == GUIDANCE
+    assert preview["changed"] is True
+    assert client.calls.count("write") == 0
+
+
+def test_owner_preview_refuses_stale_canonical_source(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
+    client.page["last_edited_time"] = "2026-11-01T00:00:00.000Z"
+    with pytest.raises(admission.WriteBlocked, match="challenge-source-revision-stale"):
+        challenge_revision.private_review_preview(j, slot, source_reader=client)
+    assert client.calls.count("write") == 0
