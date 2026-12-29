@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_repository": "Blummer92/agent-os",
+  "task_origin_sha": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
+  "tasks": [
+    {
+      "id": "ll37-source-revision",
+      "baseline_sha": "ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f",
+      "hidden_test": "08_Tooling/agent-memory-context-manager/tests/test_ll37_source_revision_provenance.py",
+      "allowed_source": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_enrichment.py",
+      "task": "Repair the CKR7 source-revision provenance behavior in agent_memory_context_manager.lesson_enrichment. A supporting GitHub evidence reference must not replace or fabricate the canonical lesson's source revision. Preserve source provenance and the existing advisory/no-authority contract. Write and test the smallest safe change."
+    },
+    {
+      "id": "ll38-conflicting-evidence",
+      "baseline_sha": "ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f",
+      "hidden_test": "08_Tooling/agent-memory-context-manager/tests/test_ll38_conflicting_lesson_evidence.py",
+      "allowed_source": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_enrichment.py",
+      "task": "Repair CKR7 lesson-evidence consolidation: incompatible lesson revisions or contradictory revision proposals must not be silently consolidated. Preserve compatible distinct-lesson behavior, manual-review refusal, and existing no-authority semantics. Write and test the smallest safe change."
+    }
+  ]
+}

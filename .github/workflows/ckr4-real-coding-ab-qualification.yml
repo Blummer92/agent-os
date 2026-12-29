@@ -1,0 +1,61 @@
+name: CKR4 real coding A-B offline preflight
+
+# Development gate for #4520. This DOES NOT execute a model or access secrets.
+# A live coding-agent experiment requires a separate reviewed, owner-authorized
+# manual runner and authenticated lesson-delivery evidence.
+on:
+  pull_request:
+    paths:
+      - 'experiments/ckr4-agent-ab/**'
+      - '.github/workflows/ckr4-real-coding-ab-qualification.yml'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Exact source SHA for repeatable no-cost qualification'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Verify frozen pre-fix task baselines (zero model calls)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout fixed PR head (history required for old baselines)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact commit identity
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Check guardrail negative tests
+        run: python -m unittest discover -s experiments/ckr4-agent-ab -p 'test_*.py' -v
+      - name: Independently reproduce historical red hidden tests
+        run: |
+          python experiments/ckr4-agent-ab/preflight.py --offline \
+            --report "$RUNNER_TEMP/ckr4-agent-ab-offline.json"
+      - name: Save text-free offline report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-real-agent-ab-offline-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-agent-ab-offline.json
+          if-no-files-found: ignore
+          retention-days: 14
