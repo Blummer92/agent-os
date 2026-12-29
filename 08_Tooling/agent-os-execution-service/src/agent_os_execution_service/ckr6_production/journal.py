@@ -256,8 +256,7 @@ class FileTaskRequestJournal:
             slot = self._challenge_slot(proposal)
             intended = self._challenge_entry(slot, proposal)
             # An authenticated host must bind to its original task before storage.
-            if (proposal.get("repository") != getattr(request, "repository", None)
-                    or proposal.get("issue_number") != getattr(request, "issue_number", None)):
+            if proposal.get("repository") != getattr(request, "repository", None):
                 raise JournalUnavailable("lesson-challenge-request-mismatch")
             created = self._stage_once(slot, intended, "lesson-challenge-conflict")
             verified = self.read_lesson_challenge(slot)
