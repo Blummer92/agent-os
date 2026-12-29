@@ -577,3 +577,56 @@ def test_original_receipt_failure_does_not_repeat_an_already_queued_review(monke
     # recovery must deduplicate by immutable request + lesson identity.
     assert calls == ["review"]
     assert receipts == {}
+
+
+def test_native_receipt_is_durable_in_host_only_journal_and_conflicts_fail_closed(
+    tmp_path, monkeypatch,
+):
+    """Exercise the real journal writer behind _invoke_native; never give it to the worker."""
+    import os
+    import re
+    import stat
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    from agent_os_execution_service.coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as owner
+
+    folder = tmp_path / "host-private-journal"
+    folder.mkdir(mode=0o700)
+    journal = FileTaskRequestJournal(str(folder), task_id="coding-worker-output")
+    # No workspace files changed, so the host-owned receipt does not need
+    # any Git file reads. Keep the exact required GitWorkspace type.
+    host_workspace = object.__new__(GitWorkspace)
+    # The protected host owns the real journal writer. It passes only the
+    # serialized prompt and a sanitized process environment to the worker.
+    receipts = WorkerOutputReceipts(journal, host_workspace)
+    host, _, _ = _host(writer=receipts.write, reader=receipts.read)
+    observed = verified_result(host.request, files_changed=(), result_sha_or_none=None)
+    monkeypatch.setattr(owner, "run_bounded_posix_process",
+                        lambda *_a, **_k: _process_result())
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: observed)
+
+    result = host._invoke_native(host.request, host.invocation.native_invocation)
+    slot = journal._worker_slot(host.request.request_id)
+    path = folder / (slot + ".json")
+    assert re.fullmatch(r"worker-[0-9a-f]{64}", slot)
+    assert path.is_file()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert path.stat().st_uid == os.geteuid()
+    assert receipts.read(host.request) == result == observed
+    assert journal.read_worker_output(host.request.request_id)["result"] == result.to_dict()
+
+    # Lost writer acknowledgement must not duplicate or rewrite the entry.
+    before = path.read_bytes()
+    receipts.write(host.request, observed)
+    assert path.read_bytes() == before
+
+    changed = verified_result(host.request, files_changed=(),
+                              result_sha_or_none=None, summary="different receipt")
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: changed)
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="coding-worker-receipt-unconfirmed"):
+        host._invoke_native(host.request, host.invocation.native_invocation)
+    assert path.read_bytes() == before
+    assert receipts.read(host.request) == observed
