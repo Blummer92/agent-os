@@ -217,7 +217,7 @@ def test_a_damaged_count_refuses_the_call(tmp_path):
 
 
 # ------------------------------------------------------------------ host configuration
-PROVIDER = {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model"}
+PROVIDER = {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model-2"}
 
 
 @pytest.fixture
@@ -233,7 +233,7 @@ def owner(tmp_path):
         path = folder / "reviewer.json"
         path.write_text(json.dumps({k: v for k, v in value.items() if v is not None}))
         path.chmod(0o600)
-        return {review.REVIEWER_ENV: str(path), "ANTHROPIC_MODEL": "worker-model", "ANTHROPIC_API_KEY": "worker-key"}
+        return {review.REVIEWER_ENV: str(path), "ANTHROPIC_MODEL": "worker-model-1", "ANTHROPIC_API_KEY": "worker-key"}
 
     install.folder = folder
     return install
@@ -247,11 +247,11 @@ def test_automatic_review_is_the_default_and_uses_its_own_model_and_credential(o
             return prompt.upper()
 
     reviewer = review.load_reviewer(owner(), backend=lambda *a: built.append(a) or Backend())
-    assert reviewer.identity == "automatic:review-model" and reviewer.metered is True
+    assert reviewer.identity == "automatic:review-model-2" and reviewer.metered is True
     assert reviewer.answer(outcome(), "hello") == "HELLO"
     ((settings, credential),) = built
     assert (settings.model, settings.base_url, credential) == (
-        "review-model", "https://reviewer.example", "review-credential")
+        "review-model-2", "https://reviewer.example", "review-credential")
 
 
 def test_the_default_backend_is_the_existing_provider_client(owner):
@@ -263,10 +263,39 @@ def test_the_default_backend_is_the_existing_provider_client(owner):
 
 @pytest.mark.parametrize("env", [{"ANTHROPIC_API_KEY": "review-credential"},
                                  {"CLAUDE_CODE_OAUTH_TOKEN": "review-credential"},
-                                 {"ANTHROPIC_MODEL": "review-model"}, {"ANTHROPIC_MODEL": ""}])
+                                 {"CLAUDE_CODE_OAUTH_TOKEN": "review-credential\n"},
+                                 {"ANTHROPIC_API_KEY": " review-credential "},
+                                 {"ANTHROPIC_MODEL": "review-model-2"}, {"ANTHROPIC_MODEL": ""}])
 def test_a_reviewer_that_is_not_independent_of_the_worker_is_refused(owner, env):
     with pytest.raises(review.ReviewUnavailable, match="^reviewer-not-independent$"):
         review.load_reviewer({**owner(), **env})
+
+
+OPUS = "claude-opus-5-6"
+
+
+@pytest.mark.parametrize("worker, reviewer", [
+    (OPUS, OPUS), (OPUS, "Claude-Opus-5-6"), (OPUS, f" {OPUS}"), (OPUS, f"{OPUS}\t"),
+    (OPUS, "opus"), ("opus", OPUS), ("opus", "sonnet"), ("default", "claude-sonnet-5-6"), (OPUS, "best"),
+    (OPUS, f"{OPUS}[1m]"), (OPUS, f"us.anthropic.{OPUS}"), (OPUS, f"us.anthropic.{OPUS}-v1:0"),
+    (OPUS, f"anthropic/{OPUS}"), (OPUS, f"{OPUS}@20261001"), (OPUS, f"{OPUS}-20261001"), (OPUS, "opus-5.6"),
+    (OPUS, "claude-opus-latest"), (OPUS, "claude-sonnet-5-latest"), (OPUS, "claude_opus_5_6"),
+    (f"us.anthropic.{OPUS}-v1:0", f"vertex/{OPUS}@20261001"),  # both dressed up differently
+    (OPUS, "claude-\u043epus-5-6"),  # a Cyrillic letter that looks the same
+])
+def test_another_name_for_the_workers_model_is_not_another_model(owner, worker, reviewer):
+    env = {**owner(provider={**PROVIDER, "model": reviewer}), "ANTHROPIC_MODEL": worker}
+    with pytest.raises(review.ReviewUnavailable, match="^reviewer-not-independent$"):
+        review.load_reviewer(env, backend=lambda *_: None)  # the real client refuses some of these even earlier
+
+
+@pytest.mark.parametrize("worker, reviewer", [
+    (OPUS, "claude-sonnet-5-6"), (OPUS, "claude-opus-5-5"), (f"us.anthropic.{OPUS}-v1:0", "claude-haiku-5-5"),
+    (f"{OPUS}[1m]", "gpt-4.1"),
+])
+def test_a_really_different_full_model_name_is_accepted(owner, worker, reviewer):
+    env = {**owner(provider={**PROVIDER, "model": reviewer}), "ANTHROPIC_MODEL": worker}
+    assert review.load_reviewer(env).identity == f"automatic:{reviewer}"
 
 
 @pytest.mark.parametrize("fields", [

@@ -131,6 +131,26 @@ def _owner_text(path: str, *, private: bool = False) -> str:
     return data.decode("utf-8")
 
 
+def _model_key(name: str) -> str | None:
+    """One model's name without provider, region, date or context decoration; None for an alias.
+
+    An alias such as ``opus`` or ``…-latest`` can come to mean any model, so it
+    can never show that two models differ.
+    """
+    text = re.split(r"[\[@:]", name.strip().lower().rsplit("/", 1)[-1], maxsplit=1)[0]
+    text = re.sub(r"^(?:[a-z]+(?:-[a-z]+)*\.)+", "", text)
+    text = re.sub(r"(?:-v\d+|-\d{8})+$", "", text)
+    if re.fullmatch(r"[a-z]+(?:[-.][a-z0-9]+)*", text) is None or "latest" in text or not re.search(r"\d", text):
+        return None
+    return re.sub(r"[-.]", "", text)
+
+
+def _different_models(one: str, other: str) -> bool:
+    """Only two full names, neither contained in the other, count as different."""
+    a, b = _model_key(one), _model_key(other)
+    return a is not None and b is not None and a not in b and b not in a
+
+
 def load_reviewer(env: Mapping[str, str], *, backend: Callable[..., Any] | None = None) -> LessonReviewer | None:
     """The reviewer the host's owner chose. Automatic unless the file says otherwise; None only for ``none``."""
     from .config import _provider
@@ -164,9 +184,10 @@ def load_reviewer(env: Mapping[str, str], *, backend: Callable[..., Any] | None 
         client = (backend or http_provider_backend)(settings, credential)
     except Exception:
         raise ReviewUnavailable("reviewer-configuration-invalid") from None
-    # The worker's own model or credential would only review itself.
-    worker_model = env.get("ANTHROPIC_MODEL")
-    if not worker_model or settings.model == worker_model or credential in [env.get(name) for name in _PASSED_ON]:
+    # The worker's own model or credential would only review itself. A gateway can still
+    # map any name to any model, so the owner vouches for what the provider serves.
+    if (not _different_models(settings.model, env.get("ANTHROPIC_MODEL", ""))
+            or credential in [env.get(name, "").strip() for name in _PASSED_ON]):
         raise ReviewUnavailable("reviewer-not-independent")
     return LessonReviewer(
         f"automatic:{settings.model}", lambda _outcome, prompt: client.complete(prompt), tuple(areas), True)

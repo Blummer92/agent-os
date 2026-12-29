@@ -1029,7 +1029,7 @@ def _proven_fix(run, tmp_path, monkeypatch):
     (owner / "credential").chmod(0o600)
     (owner / "reviewer.json").write_text(json.dumps({
         "schema": lesson_review.SCHEMA, "areas": ["Testing"], "credential_file": str(owner / "credential"),
-        "provider": {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model"}}))
+        "provider": {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model-2"}}))
     (owner / "reviewer.json").chmod(0o600)
     asked = []
 
@@ -1057,13 +1057,13 @@ def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_pat
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
-    monkeypatch.setenv("ANTHROPIC_MODEL", "review-model")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "review-model-2")
     assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-independent")
-    assert run.staged() == {} and asked == [("review-model", "review-key")], "built, never asked"
+    assert run.staged() == {} and asked == [("review-model-2", "review-key")], "built, never asked"
     monkeypatch.setenv("ANTHROPIC_MODEL", "claude-test-1")
     assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
     (record,) = run.staged().values()
-    assert record["rule_review"]["reviewer"] == "automatic:review-model"
+    assert record["rule_review"]["reviewer"] == "automatic:review-model-2"
     assert record["decision"]["label"] == "new-lesson-candidate" and run.writes() == (0, 0)
     (launch,) = run.launches()
     assert "review-key" not in json.dumps(launch) and "AGENT_OS_LESSON_REVIEWER_FILE" not in launch["env"]
@@ -1101,7 +1101,7 @@ def test_a_host_without_a_reviewer_retires_a_proven_fix_and_admits_the_next_assi
     (lambda path, _: path.unlink(), "reviewer-configuration-invalid"),
     (lambda path, _: path.write_text("{"), "reviewer-configuration-invalid"),
     (lambda path, patch: patch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", ""), "reviewer-configuration-invalid"),
-    (lambda path, patch: patch.setenv("ANTHROPIC_MODEL", "review-model"), "reviewer-not-independent"),
+    (lambda path, patch: patch.setenv("ANTHROPIC_MODEL", "review-model-2"), "reviewer-not-independent"),
 ], ids=["missing", "malformed", "empty-setting", "not-independent"])
 def test_a_configured_reviewer_that_fails_still_holds_the_assignment(host, tmp_path, monkeypatch, damage, reason):
     run = host()
