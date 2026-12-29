@@ -1,0 +1,61 @@
+{
+  "schema": "agent-os-ckr-bench/readiness-v1",
+  "preregistration_status": "DRAFT_NOT_REGISTERED",
+  "purpose": "Measure whether authentic CKR2/CKR6 lessons improve Qwen3.5 independently verified coding repairs and compute per correct repair.",
+  "source_control_commit": "6be0f670900cb84aeb73e4d087f93bfb967e7cd6",
+  "campaign_start_utc": "2026-12-29T07:49:17Z",
+  "dispatch_deadline_utc": "2026-12-29T17:49:17Z",
+  "outer_expiry_utc": "2026-12-31T06:40:00Z",
+  "hypotheses": [
+    "H1: higher paired hidden-grader repair success",
+    "H2: lower total compute per correct repair including CKR overhead",
+    "H3: applicable CKR lessons outperform unrelated placebo"
+  ],
+  "arms": [
+    "no_lesson",
+    "unrelated_placebo",
+    "authenticated_applicable_ckr"
+  ],
+  "task_target": 10,
+  "tasks": [],
+  "selection_policy": "Fresh source-provenance-verified baseline-green/mutant-red tasks in frozen capability strata; no prior development tasks; independent blind applicability review; abstain when no eligible lesson.",
+  "model": {
+    "tag": "qwen3.5:9b",
+    "digest": null,
+    "interface": "direct",
+    "temperature": 0,
+    "seed": 20261229,
+    "num_ctx": 8192,
+    "num_predict": 1200,
+    "max_model_requests_per_attempt": 1,
+    "max_elapsed_seconds_per_attempt": 900
+  },
+  "execution": {
+    "max_parallel_model_jobs": 2,
+    "arm_order": "predeclared randomized task-order rotations; exact same seed and budget across arms",
+    "model_api_spend_authorized": false
+  },
+  "ckr": {
+    "retrieval_provenance_receipts": [],
+    "private_delivery_attestation": null,
+    "verified_model_exposure_receipts": [],
+    "private_lesson_text_publicly_allowed": false
+  },
+  "grading": {
+    "independent_full_hidden_grader": true,
+    "grader_provenance_receipts": [],
+    "paired_analysis_required": true
+  },
+  "stopping_rule": "One ten-task wave at a time, next wave only after every independent grade and durable ledger; never dispatch at or after 2026-12-29T17:49:17Z.",
+  "existing_evidence": {
+    "interface_calibration_run_id": 52465220077,
+    "interface_calibration_independently_correct": {
+      "direct": "6/10",
+      "json": "6/10",
+      "native": "4/10"
+    },
+    "valid_lesson_effectiveness_trials": 0,
+    "unused_development_pool_count": 83
+  },
+  "scope": "READINESS_ONLY: public PR workflow does not receive private lessons, does not launch Qwen, and cannot attest an owner-installed host."
+}
