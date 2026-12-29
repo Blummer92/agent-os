@@ -272,3 +272,14 @@ def test_owner_preview_refuses_stale_canonical_source(tmp_path, monkeypatch):
     with pytest.raises(admission.WriteBlocked, match="challenge-source-revision-stale"):
         challenge_revision.private_review_preview(j, slot, source_reader=client)
     assert client.calls.count("write") == 0
+
+def test_replay_denies_approved_guidance_on_wrong_source_provenance(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    assert run(j, slot, ev, client)["status"] == "verified-write"
+    client.page["properties"]["Source Link"] = _prop(
+        "Source Link", "https://github.com/Blummer92/agent-os/issues/999"
+    )
+    result = run(j, slot, ev, client)
+    assert result["status"] == "blocked"
+    assert result["readback_verified"] is False
+    assert client.calls.count("write") == 1
