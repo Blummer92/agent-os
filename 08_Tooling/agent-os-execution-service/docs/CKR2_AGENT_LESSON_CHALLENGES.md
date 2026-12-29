@@ -94,14 +94,14 @@ yet provide a clickable human approval UI, standing auto-update permission, or a
 deployed autonomous Notion editor. Those require a distinct trusted consent grant
 and an actual consumer of this review sink.
 
-## Future review policy (not implemented yet)
+## Review policy (implemented, default off)
 
-A later **owner-controlled** setting may determine what happens with a valid proposal:
-- `feedback_off`: no approval or publication; optionally suppress display/capture.
-- `ask_human`: show source lesson revision, evidence, proposed change and relevant comparison for explicit approval.
-- `reviewed_submission`: create a pending CKR7/CKR5 reviewed draft for the established source-owned publication workflow.
-
-These are design options, **not currently live settings**. No option should allow a model's challenge alone to overwrite a record. Any approved writer must recheck that the Notion revision remains current, verify independent provenance/approval, and keep activation separate. A future user-initiated challenge should reuse this same bounded proposal and review path rather than create a competing writer.
+The owner-controlled settings are `AGENT_OS_LESSON_CHALLENGE_MODE`
+(`off` default, or `request-review` to stage proposals) and
+`AGENT_OS_LESSON_CHALLENGE_POLICY` (`off` default, `ask-owner`, or
+`preauthorized` for publication). Reject/revoke decisions are recordable
+while publication policy is off. No setting allows a model's challenge
+alone to overwrite a record; activation remains separate.
 
 ## Qualification
 
@@ -125,11 +125,11 @@ fails closed. The host does not accept a queue callback return alone as proof
 of publication. These stored proposals are pending review only, not approvals
 or CKR7 applied-lesson receipts.
 
-**Still required for #4518:** source-owned owner approval/rejection with
-revision-bound, revocable scope; authenticated canonical Notion source reread;
-handoff to the existing #3305 protected update writer and independent exact-page
-post-write verification; test-record canary and exact-head QA. Do not enable
-automatic edits or report live end-to-end qualification based on this queue.
+Approval, source reread, writer handoff and independent verification are
+implemented in Phase 2 below. **Still required for #4518:** owner
+deployment on the trusted host (env, credentials), a designated
+test-record canary, and exact-head QA. Do not report live end-to-end
+qualification based on this queue.
 
 ### Review decision staging (not a publication grant)
 
@@ -225,13 +225,42 @@ readbacks, verify no second lesson changed, and attach independently audited
 exact-head evidence to #4518. Do not move this implementation out of Draft
 before those checks and the existing merge protections admit it.
 
+### Installation / enablement (owner deployment, not done by this PR)
+
+Code wiring is installed but inert until the owner configures the trusted
+host: `AGENT_OS_LESSON_CHALLENGE_MODE=request-review`,
+`AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR=<private 0700 dir>`, and for
+publication `AGENT_OS_LESSON_CHALLENGE_POLICY=ask-owner` (or
+`preauthorized`) plus the existing Notion read binding / writer credential
+in the protected publisher process only. Discovery and owner-comment
+dispatch run through the existing autonomous CLI
+(`lesson-challenge-list [--limit N --after SLOT]`,
+`lesson-challenge-event --event <issue_comment.json>`), each default-off
+under the same env gates; no new workflow, service or publisher is added.
+Remaining owner steps: set the env on the trusted host, register the
+reviewed catalog entry, and run the designated test-record canary.
+
+Claim lifecycle: a proven zero-write refusal (writer receipt
+blocked/conflict, `write_attempts=0`) releases the claim for a fresh
+grant; an ambiguous outcome keeps the claim permanently and is resolved
+only by read-only reconciliation (exact page already carries the approved
+text/provenance at a new revision) or recorded replay, never a second
+PATCH. Recorded replay needs no fresh 24h grant; first publish does.
+The independent readback uses the canonical read adapter, never the
+writer object/credential.
+
+**Catalog privacy limit:** publication requires the proposed guidance
+verbatim in the public in-repo reviewed catalog, so guidance that must
+stay private cannot publish through this bridge until a private reviewed
+entry route exists. This PR adds no catalog entry.
+
 ### Private host invocation (not an installed service)
 
 The protected owner may create the preview **inside the existing private journal
 directory**, with canonical Notion read-only permissions and no mutation token:
 
 ```sh
-python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+PYTHONPATH=. python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
   --action inspect --slot "lesson-challenge-<64-hex-slot>" \
   --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/owner-preview.json"
 ```
@@ -244,7 +273,7 @@ After inspecting the diff and posting the exact `/agent-os lesson-review`
 comment as the canonical GitHub owner, the protected host may record its ID:
 
 ```sh
-python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+PYTHONPATH=. python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
   --action approve --slot "lesson-challenge-<64-hex-slot>" \
   --owner-comment-id <numeric-comment-id> \
   --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/review-outcome.json"
@@ -255,7 +284,7 @@ validated GitHub `issue_comment` event for the distinct
 `lesson-challenge-write` command (not the original `notion-write` workflow):
 
 ```sh
-python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+PYTHONPATH=. python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
   --action publish --slot "lesson-challenge-<64-hex-slot>" \
   --owner-event "$PRIVATE_OWNER_EVENT_PATH" \
   --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/update-outcome.json"

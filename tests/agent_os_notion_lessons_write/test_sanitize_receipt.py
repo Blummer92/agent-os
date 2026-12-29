@@ -92,38 +92,9 @@ DIAGNOSTIC_PRODUCERS = frozenset((
     "writer.py", "live.py", "create_reservation.py", "admission.py",
     "lesson_approval.py", "verify_live_write.py", "runner.py",
     "catalog.py", "sanitize_receipt.py",
+    "challenge_revision.py", "challenge_review_runner.py",
 ))
 NON_DIAGNOSTIC_CODES = {
-    # The protected challenge reviewer has a separate private finite-code
-    # receipt; these modules never feed the public Notion Actions sanitizer.
-    # Exact snapshots retain the anti-drift assertion instead of weakening it.
-    "challenge_revision.py": frozenset((
-        "challenge-dormant-state-required",
-        "challenge-grant-scope-mismatch",
-        "challenge-lesson-identity-invalid",
-        "challenge-lesson-missing",
-        "challenge-no-diff-to-publish",
-        "challenge-owner-grant-changed",
-        "challenge-owner-grant-unverified",
-        "challenge-owner-review-unverified",
-        "challenge-preview-not-current",
-        "challenge-review-command-invalid",
-        "challenge-review-missing",
-        "challenge-review-not-approved",
-        "challenge-review-revoked",
-        "challenge-review-write-unconfirmed",
-        "challenge-source-provenance-mismatch",
-        "challenge-source-revision-stale",
-        "challenge-source-unverified",
-        "challenge-update-claim-conflict",
-        "challenge-update-replay-conflict",
-        "challenge-update-replay-readback-unconfirmed",
-    )),
-    "challenge_review_runner.py": frozenset((
-        "challenge-update-policy-off",
-        "challenge-update-unavailable",
-        "owner-review-verified",
-    )),
     "__init__.py": frozenset(),
     "activation_intent.py": frozenset(),
     # Prints to the owner's terminal; never part of the sanitized receipt.
@@ -199,7 +170,7 @@ def _codes_in(tree):
                 arg = node.args[0]
                 if isinstance(arg, ast.Constant) and type(arg.value) is str:
                     codes.add(arg.value)
-            elif fname in ("_outcome", "_require_complete_query") \
+            elif fname in ("_outcome", "_result", "_require_complete_query") \
                     and len(node.args) >= 2:
                 arg = node.args[1]
                 if isinstance(arg, ast.Constant) and type(arg.value) is str:

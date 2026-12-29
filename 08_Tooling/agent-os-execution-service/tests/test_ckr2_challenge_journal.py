@@ -79,7 +79,12 @@ def test_corrupt_existing_record_cannot_verify_replay(tmp_path):
 
 def test_readback_failure_cannot_claim_success(tmp_path, monkeypatch):
     j = journal(tmp_path)
-    monkeypatch.setattr(j, "read_lesson_challenge", lambda _: None)
+    original = j._read_challenge_locked
+    calls = [0]
+    def failing_readback(slot):
+        calls[0] += 1
+        return original(slot) if calls[0] == 1 else None
+    monkeypatch.setattr(j, "_read_challenge_locked", failing_readback)
     with pytest.raises(JournalUnavailable, match="lesson-challenge-readback-unconfirmed"):
         j.stage_lesson_challenges(REQUEST, (proposal(),))
 
@@ -180,3 +185,69 @@ def test_outdated_critique_can_be_queued_for_review_without_write_permission(tmp
     assert j.stage_lesson_challenges(REQUEST, (stale,)) == ("staged",)
     (slot,), _ = j.lesson_challenge_page()
     assert j.read_lesson_challenge(slot)["proposal"]["currentness"] == "stale"
+
+
+def test_unknown_proposal_keys_and_malformed_lesson_id_refused(tmp_path):
+    j = journal(tmp_path)
+    for change in ({"surprise_authority": True}, {"lesson_id": "LL-0"},
+                   {"lesson_id": "lesson-1"}, {"agent_id": 7},
+                   {"source_head_sha": "xyz"}, {"coverage_truncated": "no"}):
+        with pytest.raises(JournalUnavailable):
+            j.stage_lesson_challenges(REQUEST, (proposal(**change),))
+    assert j.lesson_challenge_page() == ((), False)
+    # Bound identity fields from the verified packet projection are kept.
+    bound = proposal(agent_id="agent-1", source_head_sha="b" * 40,
+                     task_evidence_refs=["task_reference"],
+                     lesson_evidence_refs=["title"], coverage_truncated=False,
+                     required_by_host=True, reason_code="outdated",
+                     alternative_lesson_id=None, alternative_source=None)
+    assert j.stage_lesson_challenges(REQUEST, (bound,)) == ("staged",)
+
+
+def test_tuple_staging_is_atomic_on_conflict(tmp_path):
+    j = journal(tmp_path)
+    first = proposal()
+    j.stage_lesson_challenges(REQUEST, (first,))
+    newcomer = proposal(packet_id="packet-2")
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-conflict"):
+        j.stage_lesson_challenges(
+            REQUEST, (newcomer, proposal(proposed_guidance="Different")))
+    slots, _ = j.lesson_challenge_page()
+    assert len(slots) == 1  # newcomer was not staged
+
+
+def test_discovery_cursor_enumerates_beyond_one_page(tmp_path):
+    j = journal(tmp_path)
+    for index in range(130):
+        j.stage_lesson_challenges(
+            REQUEST, (proposal(packet_id=f"packet-{index}"),))
+    seen, after = [], None
+    while True:
+        page_slots, more = j.lesson_challenge_page(limit=128, after=after)
+        seen.extend(page_slots)
+        if not more:
+            break
+        after = page_slots[-1]
+    assert len(seen) == 130 and len(set(seen)) == 130
+    with pytest.raises(JournalUnavailable):
+        j.lesson_challenge_page(after="not-a-slot")
+
+
+def test_released_claim_can_be_reclaimed_recorded_cannot(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(
+        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                              decision="approved", reviewer="owner")
+    args = dict(comment_id=123, request_id="test-scope",
+                original_revision=p["source_revision"])
+    assert j.claim_challenge_update_once(slot, **args) == "claimed"
+    assert j.release_challenge_update_claim(
+        slot, **args, reason="challenge-review-revoked") == "released"
+    assert j.release_challenge_update_claim(
+        slot, **args, reason="challenge-review-revoked") == "verified-existing"
+    assert j.claim_challenge_update_once(
+        slot, **{**args, "comment_id": 124}) == "claimed"

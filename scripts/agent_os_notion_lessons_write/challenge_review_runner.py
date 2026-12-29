@@ -48,7 +48,12 @@ def main(argv: list[str] | None = None) -> int:
                                  "write_attempts": 0, "readback_verified": False}
     policy = os.environ.get(POLICY_ENV, "off")
     directory = os.environ.get(JOURNAL_ENV, "")
-    if policy not in ("ask-owner", "preauthorized") or not os.path.isabs(directory) or not os.path.isdir(directory):
+    # Reject/revoke are recordable while policy is off (F6): refusing or
+    # withdrawing approval must never wait for publication to be enabled.
+    # Publish, approve and inspect remain policy-gated.
+    decide_only = args.action in ("reject", "revoke")
+    if (not decide_only and policy not in ("ask-owner", "preauthorized")) \
+            or not os.path.isabs(directory) or not os.path.isdir(directory):
         _save_receipt(args.output, result)
         return 1
     try:

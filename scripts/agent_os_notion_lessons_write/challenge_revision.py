@@ -12,13 +12,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from typing import Any
 import re
 
 from .admission import (AdmittedRequest, WriteBlocked, is_owner, _get,
-                        REPOSITORY, REPOSITORY_ID)
+                        REPOSITORY, REPOSITORY_ID, WORKFLOW_REF)
 from .catalog import LESSON_ID, entry_for
-from .live import LiveLessonsClient
+from .live import DATA_SOURCE_ENV, LessonsReadback, LiveLessonsClient
 from .verify_live_write import verify_persisted_write
 from .writer import (_create_protected_fields_safe, _duplicate_sources,
                      _find_lesson_id, _lesson_id, _page, _values, execute)
@@ -58,12 +59,18 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
         if (type(event) is not dict or event.get("action") != "created"
                 or context.get("event_name") != "issue_comment"
                 or context.get("ref") != "refs/heads/main"
+                # Private-host bridge: no Actions context is required, but a
+                # supplied workflow/run context must be the canonical one
+                # (admission.py equivalence; a rerun never re-arms a grant).
+                or context.get("workflow_ref") not in (None, "", WORKFLOW_REF)
+                or context.get("run_attempt") not in (None, "", "1")
                 or (event.get("repository", {}).get("full_name"),
                     event.get("repository", {}).get("id")) != (REPOSITORY, REPOSITORY_ID)):
             raise ValueError("invalid transport")
         issue = event["issue"]
         comment = event["comment"]
         if (type(issue.get("number")) is not int or issue["number"] < 1
+                or issue["number"] != proposal.get("issue_number")
                 or "pull_request" in issue
                 or type(comment.get("id")) is not int or comment["id"] < 1
                 or not is_owner(comment.get("user", {}))
@@ -106,8 +113,8 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
                            request_id, issue["number"])
 
 
-def _source(client: Any, *, lesson_id: str, source_revision: str,
-            source_refs: tuple[str, ...], require_dormant: bool) -> tuple[str, str, str]:
+def _source(client: Any, *, lesson_id: str, source_revision: str | None,
+            source_refs: tuple[str, ...], require_dormant: bool) -> tuple[str, str, str, str]:
     """Read the unique canonical Notion source record and original text."""
     source_id = client.verify_binding()
     match = LESSON_ID.fullmatch(lesson_id)
@@ -121,7 +128,7 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
     _page(current, source_id, page_id)
     if _lesson_id(current) != lesson_id:
         raise WriteBlocked("challenge-lesson-identity-invalid")
-    if current["last_edited_time"] != source_revision:
+    if source_revision is not None and current["last_edited_time"] != source_revision:
         raise WriteBlocked("challenge-source-revision-stale")
     if require_dormant and not _create_protected_fields_safe(current, require_new=True):
         raise WriteBlocked("challenge-dormant-state-required")
@@ -130,7 +137,7 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
             not set(source_refs).issubset({primary} | set(supporting))):
         raise WriteBlocked("challenge-source-provenance-mismatch")
     original = _values(current, (_GUIDANCE_FIELD,))[_GUIDANCE_FIELD]
-    return page_id, source_id, original
+    return page_id, source_id, original, current["last_edited_time"]
 
 
 def private_review_preview(journal, slot: str, *, source_reader) -> dict:
@@ -149,7 +156,7 @@ def private_review_preview(journal, slot: str, *, source_reader) -> dict:
             or type(proposal.get("proposed_guidance")) is not str
             or not proposal["proposed_guidance"].strip()):
         raise WriteBlocked("challenge-preview-not-current")
-    page_id, source_id, original = _source(
+    page_id, source_id, original, _revision = _source(
         source_reader, lesson_id=proposal["lesson_id"],
         source_revision=proposal["source_revision"],
         source_refs=tuple(refs), require_dormant=False,
@@ -160,6 +167,7 @@ def private_review_preview(journal, slot: str, *, source_reader) -> dict:
         "private_only": True, "challenge_slot": slot,
         "proposal_sha256": _digest(proposal),
         "lesson_id": proposal["lesson_id"], "source_revision": proposal["source_revision"],
+        "source_preview_digest": proposal.get("source_preview_digest"),
         "source_id": source_id, "page_id": page_id,
         "review_status": review["review_status"],
         "source_refs": refs,
@@ -171,6 +179,7 @@ def private_review_preview(journal, slot: str, *, source_reader) -> dict:
 
 def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
                           decision: str, now: datetime) -> str:
+    # The review comment must sit on the proposal's own issue (F6).
     """Live GitHub owner attestation for the exact private challenge digest."""
     match = re.fullmatch("github-comment:([1-9][0-9]*)", reviewer) if type(reviewer) is str else None
     if match is None:
@@ -185,7 +194,8 @@ def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
                 or not issue_url.startswith("https://api.github.com/repos/" + REPOSITORY + "/issues/")):
             raise ValueError("wrong review issue")
         issue_number = issue_url.rsplit("/", 1)[1]
-        if re.fullmatch("[1-9][0-9]*", issue_number) is None:
+        if (re.fullmatch("[1-9][0-9]*", issue_number) is None
+                or int(issue_number) != proposal.get("issue_number")):
             raise ValueError("bad issue identity")
         issue = _get("/issues/" + issue_number)
         created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
@@ -232,6 +242,164 @@ def decide_from_owner_review_comment(
         raise WriteBlocked("challenge-review-write-unconfirmed") from None
 
 
+def _proposal_valid(proposal: object) -> bool:
+    return (type(proposal) is dict
+            and proposal.get("review_required") is True
+            and proposal.get("notion_write_authorized") is False
+            and proposal.get("activation_authorized") is False
+            and proposal.get("repository") == REPOSITORY
+            and type(proposal.get("issue_number")) is int
+            and proposal["issue_number"] >= 1
+            and type(proposal.get("lesson_id")) is str
+            and LESSON_ID.fullmatch(proposal["lesson_id"]) is not None
+            and proposal.get("source_authority") == "advisory-only"
+            and proposal.get("currentness") == "current"
+            and type(proposal.get("source_preview_digest")) is str
+            and re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is not None
+            and proposal.get("execution_authorized") is False
+            and proposal.get("github_writes_authorized") is False
+            and type(proposal.get("canonical_github_refs")) is list
+            and bool(proposal["canonical_github_refs"])
+            and all(type(ref) is str for ref in proposal["canonical_github_refs"])
+            and type(proposal.get("proposed_guidance")) is str
+            and bool(proposal["proposed_guidance"].strip()))
+
+
+def _independent_client(independent_factory, request_id: str, writer_client=None):
+    """Distinct read-only reader; never the writer object/credential (F7).
+
+    The default is the canonical read adapter (``LessonsReadback``), which
+    holds no Notion mutation token, not a second ``LiveLessonsClient``.
+    """
+    factory = independent_factory or (
+        lambda _request_id: LessonsReadback(os.environ.get(DATA_SOURCE_ENV, "")))
+    reader = factory(request_id)
+    writer_token = getattr(writer_client, "_token", None)
+    if reader is writer_client or (
+            writer_token and getattr(reader, "_token", None) == writer_token):
+        raise WriteBlocked("challenge-independent-reader-not-distinct")
+    return reader
+
+
+def _audit(proposal: dict, *, page_id: str, source_id: str, refs: tuple,
+           original: str | None, proposed: str, comment_id: int,
+           policy: str, reconciled: bool = False) -> dict:
+    # source_preview_digest is bound into the audit and checked for
+    # consistency on replay/reconciliation. It cannot be recomputed at
+    # publish time: the preview digest covers packet fields (title,
+    # ecosystem, applicability) that the publish interface does not carry.
+    return {
+        "proposal_sha256": _digest(proposal), "lesson_id": proposal["lesson_id"],
+        "original_revision": proposal["source_revision"],
+        "source_preview_digest": proposal["source_preview_digest"],
+        "page_id": page_id, "source_id": source_id,
+        "source_refs": list(refs),
+        "before": {_GUIDANCE_FIELD: original},
+        "after": {_GUIDANCE_FIELD: proposed},
+        "owner_comment_id": comment_id,
+        "dormant_required": policy == "preauthorized",
+        "reconciled": reconciled,
+    }
+
+
+def _recorded_replay(journal, slot: str, proposal: dict, prior: dict, *,
+                     policy: str, independent_factory) -> dict[str, object]:
+    """Read-only replay of a recorded update; authorizes no write (F5).
+
+    No fresh 24h review/grant is required: the recorded audit plus an
+    independent exact-page readback are the evidence. First publish still
+    requires a fresh review and grant.
+    """
+    receipt, audit = prior.get("receipt"), prior.get("audit")
+    refs = tuple(proposal["canonical_github_refs"])
+    if (type(receipt) is not dict or type(audit) is not dict
+            or audit.get("proposal_sha256") != _digest(proposal)
+            or audit.get("lesson_id") != proposal["lesson_id"]
+            or audit.get("original_revision") != proposal["source_revision"]
+            or audit.get("source_preview_digest", proposal["source_preview_digest"])
+                != proposal["source_preview_digest"]
+            or audit.get("page_id") != receipt.get("page_id")
+            or type(audit.get("source_id")) is not str
+            or audit.get("source_refs") != list(refs)
+            or audit.get("after") != {_GUIDANCE_FIELD: proposal["proposed_guidance"]}):
+        raise WriteBlocked("challenge-update-replay-conflict")
+    reader = _independent_client(independent_factory, prior["request_id"])
+    proof = verify_persisted_write(
+        receipt, lambda _request_id: reader,
+        expected_request_id=prior["request_id"],
+        require_independent_read=True, expected_source_id=audit["source_id"],
+        require_dormant=(policy == "preauthorized"),
+    )
+    if (proof.get("read_performed") is not True
+            or (receipt.get("status") == "persisted"
+                and proof.get("status") != "verified-current-state")
+            or (receipt.get("status") == "unchanged"
+                and proof.get("status") != "no-new-write")):
+        raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
+    page_id, source_id, guidance, _revision = _source(
+        reader, lesson_id=proposal["lesson_id"],
+        source_revision=receipt.get("revision"), source_refs=refs,
+        require_dormant=(policy == "preauthorized"),
+    )
+    if (page_id != audit["page_id"] or source_id != audit["source_id"]
+            or guidance != proposal["proposed_guidance"]):
+        raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
+    return _result("verified-existing", "verified-existing", verified=True)
+
+
+def _reconcile_claimed(journal, slot: str, proposal: dict, prior: dict, *,
+                       policy: str, independent_factory) -> dict[str, object] | None:
+    """Record a claimed-but-unrecorded update iff the exact page already
+    carries the approved text/provenance at a new revision (F4).
+
+    Read-only: never PATCHes. Any mismatch or unreadable page returns
+    ``None`` and the claim stays uncertain, fail-closed.
+    """
+    try:
+        entry = entry_for(prior["request_id"])
+        proposed = entry["properties"]
+        if (entry["target_lesson_id"] != proposal["lesson_id"]
+                or set(proposed) != {_GUIDANCE_FIELD}
+                or proposed[_GUIDANCE_FIELD] != proposal["proposed_guidance"]):
+            return None
+        refs = tuple(proposal["canonical_github_refs"])
+        reader = _independent_client(independent_factory, prior["request_id"])
+        page_id, source_id, guidance, revision = _source(
+            reader, lesson_id=proposal["lesson_id"], source_revision=None,
+            source_refs=refs, require_dormant=(policy == "preauthorized"),
+        )
+        if guidance != proposed[_GUIDANCE_FIELD] or revision == prior["original_revision"]:
+            return None
+        receipt = {
+            "request_id": prior["request_id"], "status": "persisted",
+            "write_attempts": 1, "readback_verified": True,
+            "reason_code": "challenge-update-reconciled",
+            "page_id": page_id, "lesson_id": proposal["lesson_id"],
+            "revision": revision,
+        }
+        proof = verify_persisted_write(
+            receipt, lambda _request_id: reader,
+            expected_request_id=prior["request_id"],
+            require_independent_read=True, expected_source_id=source_id,
+            require_dormant=(policy == "preauthorized"),
+        )
+        if (proof.get("read_performed") is not True
+                or proof.get("status") != "verified-current-state"):
+            return None
+        journal.record_challenge_update(
+            slot, receipt=receipt,
+            audit=_audit(proposal, page_id=page_id, source_id=source_id,
+                         refs=refs, original=None,
+                         proposed=proposed[_GUIDANCE_FIELD],
+                         comment_id=prior["comment_id"], policy=policy,
+                         reconciled=True),
+        )
+        return _result("verified-existing", "challenge-update-reconciled",
+                       attempts=1, verified=True)
+    except Exception:
+        return None
+
+
 def publish_approved_challenge(
     journal, slot: str, event: dict, *, context: dict,
     policy: str = "off", client_factory=None, independent_factory=None,
@@ -243,34 +411,39 @@ def publish_approved_challenge(
     must not be able to supply client factories, the private journal or policy.
     An owner-authenticated GitHub comment is checked again at the PATCH
     boundary, so local review_status alone never grants authority.
+
+    Claim lifecycle (F4): a proven zero-write refusal releases the claim
+    for a fresh grant; an ambiguous outcome (a PATCH may have committed)
+    keeps the claim permanently and is resolved only by read-only
+    reconciliation or recorded replay, never by a second PATCH.
     """
     if policy not in ("ask-owner", "preauthorized"):
         return _result("blocked", "challenge-update-policy-off")
     now = datetime.now(timezone.utc) if now is None else now
     claimed = False
+    expected: dict = {}
     try:
         review = journal.read_lesson_challenge(slot)
         if review is None or review.get("review_status") != "approved":
             raise WriteBlocked("challenge-review-not-approved")
         proposal = review["proposal"]
+        if not _proposal_valid(proposal):
+            raise WriteBlocked("challenge-source-unverified")
+        prior = journal.read_challenge_update(slot)
+        if prior is not None and prior.get("state") == "recorded":
+            return _recorded_replay(journal, slot, proposal, prior,
+                                    policy=policy,
+                                    independent_factory=independent_factory)
+        if prior is not None and prior.get("state") == "claimed":
+            reconciled = _reconcile_claimed(
+                journal, slot, proposal, prior, policy=policy,
+                independent_factory=independent_factory)
+            if reconciled is not None:
+                return reconciled
+            return _result("uncertain", "challenge-update-claim-uncertain",
+                           attempts=1)
         verify_review_comment(slot, proposal, review.get("reviewer"),
                               decision="approved", now=now)
-        if (proposal.get("review_required") is not True
-                or proposal.get("notion_write_authorized") is not False
-                or proposal.get("activation_authorized") is not False
-                or proposal.get("repository") != "Blummer92/agent-os"
-                or proposal.get("source_authority") != "advisory-only"
-                or proposal.get("currentness") != "current"
-                or type(proposal.get("source_preview_digest")) is not str
-                or re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is None
-                or proposal.get("execution_authorized") is not False
-                or proposal.get("github_writes_authorized") is not False
-                or type(proposal.get("canonical_github_refs")) is not list
-                or not proposal["canonical_github_refs"]
-                or not all(type(ref) is str for ref in proposal["canonical_github_refs"])
-                or type(proposal.get("proposed_guidance")) is not str
-                or not proposal["proposed_guidance"].strip()):
-            raise WriteBlocked("challenge-source-unverified")
         refs = tuple(proposal["canonical_github_refs"])
         request = _owner_grant(event, context=context, now=now,
                                slot=slot, proposal=proposal)
@@ -282,52 +455,13 @@ def publish_approved_challenge(
                 or set(proposed) != {_GUIDANCE_FIELD}
                 or proposed[_GUIDANCE_FIELD] != proposal["proposed_guidance"]):
             raise WriteBlocked("challenge-grant-scope-mismatch")
-        expected = {"comment_id": request.comment_id, "request_id": request.request_id,
+        expected = {"comment_id": request.comment_id,
+                    "request_id": request.request_id,
                     "original_revision": request.expected_revision}
-        # No rerequest of PATCH after a crash, an uncertain response or a
-        # successful previous execution. Existing success needs a fresh GET.
-        prior = journal.read_challenge_update(slot)
-        if prior is not None:
-            if any(prior.get(k) != v for k, v in expected.items()):
-                raise WriteBlocked("challenge-update-claim-conflict")
-            if prior.get("state") != "recorded":
-                return _result("uncertain", "challenge-update-claim-uncertain", attempts=1)
-            receipt = prior.get("receipt")
-            audit = prior.get("audit")
-            if (type(receipt) is not dict or type(audit) is not dict
-                    or audit.get("proposal_sha256") != _digest(proposal)
-                    or audit.get("lesson_id") != proposal["lesson_id"]
-                    or audit.get("original_revision") != proposal["source_revision"]
-                    or audit.get("page_id") != receipt.get("page_id")
-                    or type(audit.get("source_id")) is not str
-                    or audit.get("source_refs") != list(refs)
-                    or audit.get("after") != {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]}
-                or audit.get("dormant_required") is not (policy == "preauthorized")):
-                raise WriteBlocked("challenge-update-replay-conflict")
-            factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
-            proof = verify_persisted_write(
-                receipt, factory, expected_request_id=request.request_id,
-                require_independent_read=True, expected_source_id=audit.get("source_id"),
-                require_dormant=(policy == "preauthorized"),
-            )
-            if (proof.get("read_performed") is not True
-                    or (receipt.get("status") == "persisted" and
-                        proof.get("status") != "verified-current-state")
-                    or (receipt.get("status") == "unchanged" and
-                        proof.get("status") != "no-new-write")):
-                raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
-            page_id, source_id, guidance = _source(
-                factory(request.request_id), lesson_id=proposal["lesson_id"],
-                source_revision=receipt.get("revision"), source_refs=refs,
-                require_dormant=(policy == "preauthorized"),
-            )
-            if (page_id != audit["page_id"] or source_id != audit["source_id"]
-                    or guidance != proposed[_GUIDANCE_FIELD]):
-                raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
-            return _result("verified-existing", "verified-existing", verified=True)
-
         client = (client_factory or LiveLessonsClient)(request.request_id)
-        page_id, source_id, original = _source(
+        reader = _independent_client(independent_factory, request.request_id,
+                                     writer_client=client)
+        page_id, source_id, original, _revision = _source(
             client, lesson_id=proposal["lesson_id"],
             source_revision=proposal["source_revision"], source_refs=refs,
             require_dormant=(policy == "preauthorized"),
@@ -358,14 +492,28 @@ def publish_approved_challenge(
         # The sole PATCH implementation and its in-process page GET remain
         # in the existing bounded #3305 writer.
         receipt = execute(request, client, recheck_update_approval=recheck)
-        if (receipt.get("status") not in ("persisted", "unchanged")
+        if (type(receipt) is dict
+                and receipt.get("status") in ("blocked", "conflict")
+                and type(receipt.get("write_attempts")) is int
+                and receipt["write_attempts"] == 0):
+            # Proven zero-write refusal (revoked/stale/page-changed/schema):
+            # release the claim so a fresh grant can retry exactly once.
+            reason = receipt.get("reason_code")
+            if type(reason) is not str or re.fullmatch(
+                    "[a-z][a-z0-9-]{0,79}", reason) is None:
+                reason = "challenge-update-unavailable"
+            journal.release_challenge_update_claim(slot, **expected, reason=reason)
+            claimed = False
+            return _result("blocked", reason, attempts=0)
+        if (type(receipt) is not dict
+                or receipt.get("status") not in ("persisted", "unchanged")
                 or receipt.get("page_id") != page_id
                 or receipt.get("lesson_id") != proposal["lesson_id"]):
             return _result("uncertain", "challenge-update-writer-unconfirmed", attempts=1)
 
-        factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
         proof = verify_persisted_write(
-            receipt, factory, expected_request_id=request.request_id,
+            receipt, lambda _request_id: reader,
+            expected_request_id=request.request_id,
             require_independent_read=True, expected_source_id=source_id,
             require_dormant=(policy == "preauthorized"),
         )
@@ -378,16 +526,10 @@ def publish_approved_challenge(
                 key: receipt.get(key) for key in (
                     "request_id", "status", "write_attempts", "readback_verified",
                     "reason_code", "page_id", "lesson_id", "revision")
-            }, audit={
-                "proposal_sha256": _digest(proposal), "lesson_id": proposal["lesson_id"],
-                "original_revision": proposal["source_revision"],
-                "page_id": page_id, "source_id": source_id,
-                "source_refs": list(refs),
-                "before": {_GUIDANCE_FIELD: original},
-                "after": {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]},
-                "owner_comment_id": request.comment_id,
-                "dormant_required": policy == "preauthorized",
-            },
+            }, audit=_audit(proposal, page_id=page_id, source_id=source_id,
+                            refs=refs, original=original,
+                            proposed=proposed[_GUIDANCE_FIELD],
+                            comment_id=request.comment_id, policy=policy),
         )
         return _result("verified-write" if receipt["status"] == "persisted"
                        else "verified-existing",

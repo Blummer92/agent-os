@@ -757,6 +757,10 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             added_supporting_refs = _check_evidence_append(existing, lesson)
             _check_legacy_links_kept(existing, lesson)
             if _values(existing, lesson, allow_old_cases=True) == lesson:
+                if before_update is not None:
+                    # Identical content still re-proves owner approval at
+                    # the boundary; no PATCH occurs on this path (F6).
+                    before_update()
                 if before_update is not None and expected_revision != existing["last_edited_time"]:
                     result.update(status="conflict", reason_code="stale-revision-refused")
                     return result
