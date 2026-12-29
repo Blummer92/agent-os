@@ -1430,6 +1430,66 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when a verified record is present and only ranking order is disputed",
         }),
     }),
+    # QA PR #4514 proposal; reviewed catalogue only. No publication or activation authority.
+    "qa4514-optional-review-retirement-20261228": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "A missing optional lesson reviewer must not hold a completed coding assignment",
+            "What Happened": "Independent QA on PR #4514 reproduced a finished, QA-attested assignment stuck in learning-pending when no lesson reviewer was configured. The unfinished assignment blocked the next authorized Scheduler task.",
+            "What To Do Next Time": "Separate reviewer absent, reviewer configured and working, and reviewer configured but failing. If optional review is absent, stage a truthful held/no-publication outcome and retire the completed coding assignment. Keep configured failures held until fixed.",
+            "Guardrail": "Never treat a missing optional reviewer as approval to publish. Never make a configured but broken reviewer silently optional. Assert both assignment retirement and admission of the next authorized task.",
+            "Supporting Cases": "Apply when optional lesson review is not configured and a completed QA-attested assignment must retire; Do not apply when review is required by an owner policy or a configured reviewer is unavailable",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4514",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4516",),
+        }),
+    }),
+    # QA PR #4514 proposal; reviewed catalogue only. No publication or activation authority.
+    "qa4514-pr-evidence-provenance-20261228": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Pull-request-produced regression results cannot certify independently proven evidence",
+            "What Happened": "Independent QA of PR #4514 planted and later rewrote a regression evidence directory under control of PR code. The suite accepted that evidence; a marker-only test was also accepted as proof.",
+            "What To Do Next Time": "Keep automatic proof-to-publication disabled until a trusted recorder outside PR execution establishes exact task/head, test identity, collector success, observed base failure and head repair using an independently approved assertion. Test before- and after-collection forgery.",
+            "Guardrail": "A marker, green test, checked folder, nominal collector call or artifact name is not independent evidence. Deny publication when evidence origin is mutable, incomplete or unverified; do not weaken the reviewer to improve throughput.",
+            "Supporting Cases": "Apply when candidate learning is being justified by regression results collected in a PR-controlled job; Do not apply to independently authenticated trusted QA with complete source and runner provenance",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4514",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4516", "https://github.com/Blummer92/agent-os/pull/4515"),
+        }),
+    }),
+    # QA PR #4514 proposal; reviewed catalogue only. No publication or activation authority.
+    "qa4514-reviewer-identity-alias-20261228": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Lesson reviewer independence requires canonical provider-model identity",
+            "What Happened": "QA found that model aliases, capitalization, provider prefixes and whitespace could make a coding worker's own model appear to be an independent lesson reviewer.",
+            "What To Do Next Time": "Normalize, validate and compare complete provider/model identifiers, backed by owner-controlled configuration. Test aliases, versions, capitalization and whitespace with positive and negative controls. When identity is ambiguous, do not certify review independence.",
+            "Guardrail": "Display-name differences, stripped punctuation or separate credential strings alone do not prove different model identity. Never let reviewer identity normalization grant publishing or coding authority.",
+            "Supporting Cases": "Apply when a lesson reviewer is required to be independent of the coding model; Do not apply to plain model display names with no reviewer independence requirement",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4514",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4516",),
+        }),
+    }),
+    # QA PR #4514 proposal; reviewed catalogue only. No publication or activation authority.
+    "qa4514-repair-explicit-disabled-gate-20261228": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "An unconnected repair path needs an explicit deny guard, not presumed safety",
+            "What Happened": "QA found CI REPAIR was unreachable through the shipped host but had no explicit safe-off switch or verified lesson lock. Later repair code added a refusal pending Slice 4 qualification.",
+            "What To Do Next Time": "Install a direct fail-closed guard at each unfinished repair entry point and test direct invocation, not just absence of callers. Enable REPAIR only after exact CKR2/CKR6 admission, protected host isolation and a verified lesson lock.",
+            "Guardrail": "Missing wiring is an implementation accident, not a security boundary. Do not start a worker, mutate files or issue an admitted repair receipt before the required protections are qualified.",
+            "Supporting Cases": "Apply when repair or other high-authority execution is present in source but not fully qualified; Do not apply to a proven safe read-only diagnostic with no executable side effect",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4514",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4516",),
+        }),
+    }),
 })
 
 
