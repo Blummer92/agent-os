@@ -1379,3 +1379,126 @@ def test_cross_packet_and_stale_revision_assessments_are_refused():
     stale["assessments"][0]["source_revision"] = "2026-01-01T00:00:00.000Z"
     with pytest.raises(AgentLessonProtocolError, match="lesson-revision-mismatch"):
         submit(p, rows, stale, req=req)
+
+
+# A challenge is a model-authored proposal, not a source mutation or an
+# alternative way to authorize execution. Reuse the existing assessment and
+# evidence refs so there is no second, weaker lesson-selection route.
+def challenge(**changes):
+    value = {
+        "reason_code": "overly-restrictive",
+        "concern": "Shared validation can reduce drift without reducing lines.",
+        "proposed_guidance": "Compare invariants and maintenance risk, not only net lines.",
+        "alternative_lesson_id": None,
+    }
+    value.update(changes)
+    return value
+
+
+def test_valid_model_challenge_preserves_ckr2_verdict_and_binds_review_request():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        agent_lesson_challenge_proposals,
+    )
+
+    row = lesson()
+    p = packet((row,))
+    data = reply(p, {"LL-10"})
+    data["assessments"][0]["challenge"] = challenge()
+    result = submit(p, (row,), data)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-10",)
+    proposals = agent_lesson_challenge_proposals(p, data)
+    assert len(proposals) == 1
+    proposal = proposals[0]
+    assert (proposal["lesson_id"], proposal["source_revision"]) == (
+        row.lesson_id, row.source_revision)
+    assert proposal["packet_id"] == p.packet_id
+    assert proposal["source_head_sha"] == HEAD
+    assert proposal["task_evidence_refs"] == ["task_reference"]
+    assert proposal["lesson_evidence_refs"] == ["use_when[0]"]
+    assert proposal["review_required"] is True
+    assert proposal["notion_write_authorized"] is False
+    assert proposal["activation_authorized"] is False
+    assert not result.authority_created and not result.notion_write_performed
+
+
+def test_agent_can_suggest_another_visible_lesson_but_cannot_override_selection():
+    a, b = lesson(10), lesson(11)
+    p = packet((a, b))
+    data = reply(p, {"LL-10"})
+    first = next(item for item in data["assessments"] if item["lesson_id"] == "LL-10")
+    first["challenge"] = challenge(reason_code="better-alternative",
+                                   alternative_lesson_id="LL-11")
+    result = submit(p, (a, b), data)
+    assert "LL-10" in result.selected_lesson_ids
+    assert "LL-11" not in result.selected_lesson_ids
+
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda c: c.update(approved=True), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(reason_code=["outdated"]), "invalid-agent-lesson-challenge-reason"),
+    (lambda c: c.update(reason_code="publish-now"), "invalid-agent-lesson-challenge-reason"),
+    (lambda c: c.update(concern=" " * 9), "invalid-agent-lesson-challenge-text"),
+    (lambda c: c.update(concern="x" * 513), "invalid-agent-lesson-challenge-text"),
+    (lambda c: c.update(proposed_guidance=1), "invalid-agent-lesson-challenge-text"),
+    (lambda c: c.update(alternative_lesson_id="LL-999"), "unverified-alternative-lesson"),
+    (lambda c: c.update(alternative_lesson_id="LL-10"), "unverified-alternative-lesson"),
+    (lambda c: c.update(reason_code="better-alternative"), "unverified-alternative-lesson"),
+])
+def test_untrusted_challenge_shape_and_unverified_alternatives_refused(change, reason):
+    row = lesson()
+    p = packet((row,))
+    data = reply(p, {"LL-10"})
+    item = data["assessments"][0]
+    item["challenge"] = challenge()
+    change(item["challenge"])
+    with pytest.raises(AgentLessonProtocolError, match=reason):
+        submit(p, (row,), data)
+
+
+@pytest.mark.parametrize("field", ["task_evidence_refs", "lesson_evidence_refs"])
+def test_a_challenge_without_source_bound_evidence_is_refused(field):
+    row = lesson()
+    p = packet((row,))
+    data = reply(p, {"LL-10"})
+    data["assessments"][0]["challenge"] = challenge()
+    data["assessments"][0][field] = []
+    with pytest.raises(AgentLessonProtocolError, match="unsupported-lesson-challenge-evidence"):
+        submit(p, (row,), data)
+
+
+def test_challenge_cannot_change_mandatory_lesson_or_stale_revision():
+    row = lesson()
+    p = packet((row,), required=("LL-10",))
+    data = reply(p)
+    data["assessments"][0]["task_evidence_refs"] = ["task_reference"]
+    data["assessments"][0]["lesson_evidence_refs"] = ["use_when[0]"]
+    data["assessments"][0]["challenge"] = challenge()
+    result = submit(p, (row,), data)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
+    data["assessments"][0]["source_revision"] = "2026-12-02T00:00:00.000Z"
+    with pytest.raises(AgentLessonProtocolError, match="lesson-revision-mismatch"):
+        submit(p, (row,), data)
+
+
+def test_verified_host_retains_only_current_one_use_challenge_proposals():
+    host = Host()
+    assert host.session.challenge_proposals == ()
+    data = reply(host.packet, {"LL-42"})
+    data["assessments"][0]["challenge"] = challenge()
+    result = host.session.submit(data)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert len(host.session.challenge_proposals) == 1
+    assert host.session.challenge_proposals[0]["review_required"] is True
+    with pytest.raises(AgentLessonProtocolError, match="not-prepared"):
+        host.session.submit(data)
+
+
+def test_unreceived_assessment_cannot_leave_a_challenge_proposal():
+    host = Host()
+    host.facts["received_packet_id"] = None
+    data = reply(host.packet, {"LL-42"})
+    data["assessments"][0]["challenge"] = challenge()
+    with pytest.raises(AgentLessonProtocolError, match="receiving-session-binding-mismatch"):
+        host.session.submit(data)
+    assert host.session.challenge_proposals == ()
