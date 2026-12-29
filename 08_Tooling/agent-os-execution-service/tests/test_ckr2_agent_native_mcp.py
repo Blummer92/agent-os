@@ -169,6 +169,14 @@ def test_authenticated_agent_can_question_a_lesson_without_notion_write():
     proposal = result["lesson_challenges"][0]
     assert proposal["lesson_id"] == "LL-43"
     assert proposal["source_revision"] == target["source_revision"]
+    original = next(item for item in packet["candidates"] if item["lesson_id"] == "LL-43")
+    assert proposal["canonical_github_refs"] == original["canonical_github_refs"]
+    assert proposal["source_preview_digest"] == original["preview_digest"]
+    assert proposal["currentness"] == original["currentness"]
+    assert proposal["source_authority"] == packet["source_authority"] == "advisory-only"
+    assert proposal["execution_authorized"] is False
+    assert proposal["github_writes_authorized"] is False
+    assert proposal["required_by_host"] is True
     assert proposal["review_required"] is True
     assert proposal["notion_write_authorized"] is False
     assert proposal["activation_authorized"] is False
