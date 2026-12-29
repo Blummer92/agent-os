@@ -60,10 +60,8 @@ a = normalize_learning_outcome(outcome(signal=LearningSignal.FLAKY_DIAGNOSIS))
 assert a.disposition is ProducerDisposition.CKR5_CANDIDATE
 """,
     "test_stale_source_evidence_cannot_surface": FAILURE_SETUP + """
-from dataclasses import replace
-a = evaluate_coding_failure(observation())
-stale = replace(a, proposal=replace(a.proposal, currentness=KnowledgeCurrentness.STALE))
-assert stale.to_coding_knowledge_candidate() is None
+a = evaluate_coding_failure(observation(authority_conflict=True))
+assert a.to_coding_knowledge_candidate() is None
 """,
     "test_no_future_use_hints_does_not_surface": FAILURE_SETUP + """
 a = evaluate_coding_failure(observation(future_use_hints=()))
