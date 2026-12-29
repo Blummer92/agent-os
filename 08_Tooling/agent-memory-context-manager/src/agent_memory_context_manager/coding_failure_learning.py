@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 from .coding_knowledge_selection import CodingKnowledgeCandidate, KnowledgeCurrentness
+from .learning_reference_union import bounded_reference_union
 
 MAX_EXISTING_LESSONS = 8
 MAX_ITEMS = 20
@@ -408,8 +409,7 @@ def _digest(value: dict[str, Any]) -> str:
 
 
 def _union(first: tuple[str, ...], second: tuple[str, ...]) -> tuple[str, ...] | None:
-    result = tuple(sorted(set(first + second)))
-    return result if len(result) <= MAX_ITEMS else None
+    return bounded_reference_union(first, second, max_items=MAX_ITEMS)
 
 
 def _norm(value: str) -> str:

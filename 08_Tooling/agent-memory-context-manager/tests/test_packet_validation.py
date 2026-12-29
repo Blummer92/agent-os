@@ -126,3 +126,21 @@ def test_validation_does_not_mutate_packet():
     validate_handoff_packet(packet)
 
     assert packet == original_packet
+
+
+def test_missing_fields_preserve_order_and_error_messages():
+    packet = sample_packet()
+    del packet["objective"]
+    del packet["current_phase"]
+    del packet["compute_limits"]["max_files_to_inspect"]
+    del packet["compute_limits"]["targeted_tests_only"]
+
+    errors = validate_handoff_packet(packet)
+    assert errors == [
+        "missing required field: objective",
+        "missing required field: current_phase",
+        "compute_limits.max_files_to_inspect is missing",
+        "compute_limits.targeted_tests_only is missing",
+        "compute_limits.max_files_to_inspect must be an integer",
+        "compute_limits.targeted_tests_only must be a boolean",
+    ]
