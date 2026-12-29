@@ -216,25 +216,38 @@ class FileTaskRequestJournal:
         hour ago, and ``exhausted`` means the limit for this event is used up.
         """
         digest = self._learning_slot(key)[len("learning-"):]
-        now, previous = self._clock(), None
+        now = self._clock()
         with self._locked():
+            # Read every slot before deciding: a gap (deleted early slot)
+            # must not hide a recent later claim from the spacing check, and
+            # an unknown version is corrupt, never a claim to build on.
+            claimed: list[datetime] = []
+            first_empty = None
             for number in range(1, _MAX_RULE_REVIEWS + 1):
                 slot = f"rule-review-{digest}-{number}"
                 saved = self._read_json(slot, canonical=True)
                 if saved is None:
-                    if previous is not None and now - previous < _RULE_REVIEW_SPACING:
-                        return "wait"
-                    self._write(slot, {"version": _VERSION, "key": slot, "claimed_at": now.isoformat()})
-                    return "claimed"
+                    if first_empty is None:
+                        first_empty = slot
+                    continue
                 try:
-                    if set(saved) != {"version", "key", "claimed_at"} or saved["key"] != slot:
+                    if (set(saved) != {"version", "key", "claimed_at"}
+                            or type(saved["version"]) is not int
+                            or saved["version"] != _VERSION or saved["key"] != slot):
                         raise ValueError
-                    previous = datetime.fromisoformat(saved["claimed_at"])
-                    if previous.tzinfo is None:
+                    when = datetime.fromisoformat(saved["claimed_at"])
+                    if when.tzinfo is None:
                         raise ValueError
                 except (TypeError, ValueError):
                     raise JournalUnavailable("journal-entry-corrupt") from None
-        return "exhausted"
+                claimed.append(when)
+            if first_empty is None:
+                return "exhausted"
+            if claimed and now - max(claimed) < _RULE_REVIEW_SPACING:
+                return "wait"
+            self._write(first_empty,
+                        {"version": _VERSION, "key": first_empty, "claimed_at": now.isoformat()})
+            return "claimed"
 
     def _stage_once(self, slot: str, intended: dict, conflict: str) -> bool:
         with self._locked():
