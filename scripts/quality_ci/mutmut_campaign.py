@@ -1051,6 +1051,9 @@ _CHALLENGE_TESTS = [
     SERVICE + "/tests/test_ckr2_challenge_revision.py",
     SERVICE + "/tests/test_ckr2_challenge_wiring.py",
     SERVICE + "/tests/test_ckr2_challenge_mutation_regressions.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_neg.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pos.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pub.py",
     "tests/agent_os_notion_lessons_write/test_sanitize_receipt.py",
 ]
 CAMPAIGNS["ckr6-pr4519"] = {

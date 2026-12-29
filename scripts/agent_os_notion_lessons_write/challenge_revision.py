@@ -425,7 +425,6 @@ def publish_approved_challenge(
         return _result("blocked", "challenge-update-policy-off")
     now = datetime.now(timezone.utc) if now is None else now
     claimed = False
-    expected: dict = {}
     try:
         review = journal.read_lesson_challenge(slot)
         if review is None or review.get("review_status") != "approved":
@@ -507,8 +506,7 @@ def publish_approved_challenge(
                     "[a-z][a-z0-9-]{0,79}", reason) is None:
                 reason = "challenge-update-unavailable"
             journal.release_challenge_update_claim(slot, **expected, reason=reason)
-            claimed = False
-            return _result("blocked", reason, attempts=0)
+            return _result("blocked", reason)
         if (type(receipt) is not dict
                 or receipt.get("status") not in ("persisted", "unchanged")
                 or receipt.get("page_id") != page_id
