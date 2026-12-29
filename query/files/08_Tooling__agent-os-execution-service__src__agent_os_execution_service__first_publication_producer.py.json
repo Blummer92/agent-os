@@ -1,9 +1,9 @@
 {
- "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+ "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": 96,
    "outgoing": [
     {
-     "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+     "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.first_publication_producer.FirstPublicationProducerRequest",
      "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py#L96"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py#L96"
+   "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py#L96"
   }
  ]
 }

@@ -1,9 +1,9 @@
 {
- "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+ "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py",
  "symbols": [
   {
    "fields": [],
@@ -11,34 +11,34 @@
    "id": "agent_os_execution_service.canonical.canonical_json",
    "incoming": [
     {
-     "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+     "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_contract._digest",
      "target": "agent_os_execution_service.canonical.canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L137"
     },
     {
-     "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+     "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_contract.serialize_coding_worker_request",
      "target": "agent_os_execution_service.canonical.canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L378"
+     "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L378"
     },
     {
-     "commit": "0bc52179401860b81ce2daed85bb306fc190dfc9",
+     "commit": "adfce90ac008745700f434cdeb25ba4a4197b6f9",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_contract.serialize_coding_worker_result",
      "target": "agent_os_execution_service.canonical.canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L382"
+     "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py#L382"
     }
    ],
    "incoming_not_shown": 0,
@@ -50,7 +50,7 @@
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/0bc52179401860b81ce2daed85bb306fc190dfc9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py#L22"
+   "url": "https://github.com/Blummer92/agent-os/blob/adfce90ac008745700f434cdeb25ba4a4197b6f9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py#L22"
   }
  ]
 }
