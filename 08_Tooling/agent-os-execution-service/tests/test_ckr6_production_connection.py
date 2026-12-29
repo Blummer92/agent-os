@@ -1837,3 +1837,15 @@ def test_continuation_passes_consumed_lesson_task_through_real_scheduler_ports(m
     assert len(entered) == 1
     assert approved_tasks == ["approved-task"]  # exactly one lesson_task() call
     assert len(admitted_reads) == 2
+
+
+def test_trusted_connection_binds_actual_worker_receipt_writer_not_noop(connected):
+    """Mutation guard: an accepting-but-no-op receipt callback cannot count as wired."""
+    from agent_os_execution_service.coding_worker_workspace import WorkerOutputReceipts
+    run = connected()
+    conn = run.connection()
+    writer = conn._worker._receipt_writer
+    assert getattr(writer, "__self__", None) is conn._receipts
+    assert getattr(writer, "__func__", None) is WorkerOutputReceipts.write
+    assert callable(conn._worker._receipt_reader)
+    assert callable(conn._worker._verify)
