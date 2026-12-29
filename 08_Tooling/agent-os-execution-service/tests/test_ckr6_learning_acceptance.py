@@ -516,3 +516,58 @@ def test_mutation_invalid_event_refuses_before_any_provider_read(bad):
         read_future_execution=no_read,
     )
     assert result.reason_code == "acceptance-ports-unbound"
+
+
+
+@pytest.mark.parametrize("change,expected", [
+    (lambda s: s["rows"].append(copy.deepcopy(s["rows"][0])),
+     "notion-current-lesson-unverified"),
+    (lambda s: s["output"].update(guidance_delivery=0),
+     "acceptance-readback-unavailable"),
+    (lambda s: s["output"]["guidance_delivery"].update(launch_context_sha256=None),
+     "future-launch-unverified"),
+    (lambda s: s["output"]["guidance_delivery"].update(launch_context_sha256="not-sha"),
+     "future-launch-unverified"),
+])
+def test_mutation_duplicate_notion_row_fails_closed(change, expected):
+    """One corrupted contract at a time; downstream error must not hide bypass."""
+    state = witness()
+    change(state)
+    result = verify(state)
+    assert result.status == "blocked"
+    assert result.reason_code == expected
+
+
+def test_mutation_activation_reader_gets_exact_event_on_each_read():
+    """The acceptance pass reads a witness twice and never with a null key."""
+    state = activated()
+    calls = []
+    def read(key):
+        calls.append(key)
+        if key != EVENT:
+            raise AssertionError("unbound activation lookup")
+        return copy.deepcopy(state["activation"])
+
+    result = verify(state, read_activation_witness=read)
+    assert result.status == "verified-launch-bound", result
+    assert calls == [EVENT, EVENT]
+
+
+@pytest.mark.parametrize("field", ["event_key", "source_id", "page_id", "lesson_id"])
+def test_mutation_single_activation_identity_mismatch_never_passes(field):
+    state = activated()
+    state["activation"][field] = "mismatched-identity"
+    result = verify_activated(state)
+    assert result.reason_code == "activation-witness-unverified", result
+
+
+def test_mutation_publication_reconciliation_disposition_is_valid():
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    state["receipt"]["publication_disposition"] = "reconciled-existing"
+    state["observation"]["publication_disposition"] = "reconciled-existing"
+    assert accept._publication_matches(EVENT, state["receipt"], state["observation"]) is True
+    state["receipt"]["publication_disposition"] = "unverified"
+    state["observation"]["publication_disposition"] = "unverified"
+    assert accept._publication_matches(EVENT, state["receipt"], state["observation"]) is False
