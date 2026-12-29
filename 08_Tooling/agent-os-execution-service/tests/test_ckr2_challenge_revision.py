@@ -151,7 +151,7 @@ def test_denials_never_patch(tmp_path, monkeypatch, variation):
 
 def test_deleted_owner_comment_before_patch_is_not_a_write(tmp_path, monkeypatch):
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
-    original = admission._get
+    original = challenge_revision._get
     calls = [0]
     def sometimes_missing(path):
         if path == "/issues/comments/100":
@@ -159,7 +159,7 @@ def test_deleted_owner_comment_before_patch_is_not_a_write(tmp_path, monkeypatch
             if calls[0] > 1:
                 raise RuntimeError("owner revoked")
         return original(path)
-    monkeypatch.setattr(admission, "_get", sometimes_missing)
+    monkeypatch.setattr(challenge_revision, "_get", sometimes_missing)
     result = run(j, slot, ev, client)
     assert result["status"] == "uncertain" and result["write_attempts"] == 1
     assert client.calls.count("write") == 0
