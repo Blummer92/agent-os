@@ -523,7 +523,7 @@ def test_mutation_invalid_event_refuses_before_any_provider_read(bad):
     (lambda s: s["rows"].append(copy.deepcopy(s["rows"][0])),
      "notion-current-lesson-unverified"),
     (lambda s: s["output"].update(guidance_delivery=0),
-     "acceptance-readback-unavailable"),
+     "future-launch-unverified"),
     (lambda s: s["output"]["guidance_delivery"].update(launch_context_sha256=None),
      "future-launch-unverified"),
     (lambda s: s["output"]["guidance_delivery"].update(launch_context_sha256="not-sha"),
