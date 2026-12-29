@@ -38,9 +38,9 @@ def summarize(manifest: dict, graded: list[dict]) -> dict:
                 x["protocol"]: {
                     "correct": x["correct"],
                     "status": x["independent_test_status"],
-                    "edits": x["model_calls"] if False else x.get("steps") and sum(
+                    "edits": sum(
                         y["action"] == "edit" and y.get("accepted", False)
-                        for y in x["steps"]) or 0,
+                        for y in x.get("steps", [])),
                     "invalid_actions": x["model_invalid_actions"],
                     "model_calls": x["model_calls"],
                     "input_tokens": x["model_input_tokens"],
