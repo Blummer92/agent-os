@@ -43,9 +43,8 @@ from workflow_scheduler.adapters.notion_readonly_adapter import (
 )
 from workflow_scheduler.models import Task
 
-from .lesson_activation_barrier import ActivationRecordsUnavailable, hold_unwitnessed_lessons
-
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
+LESSON_ACTIVATIONS_ENV = "AGENT_OS_LESSON_ACTIVATIONS_FILE"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 _SELECTED_LESSON_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}-[1-9][0-9]{0,8}")
@@ -251,10 +250,15 @@ def resolve_lesson_read_route(
             payload=payload,
         )
         output = _read_notion_output(notion, task)
+        if LESSON_ACTIVATIONS_ENV not in os.environ:
+            return output
         try:
+            # Imported here because this file must also load without its package.
+            from .lesson_activation_barrier import hold_unwitnessed_lessons
+
             return hold_unwitnessed_lessons(output)
-        except ActivationRecordsUnavailable as exc:
-            raise LessonReadUnavailableError(str(exc)) from None
+        except (ImportError, RuntimeError):
+            raise LessonReadUnavailableError("lesson-activation-records-unavailable") from None
 
     return LessonReadRouteResolution(
         status=LessonReadRouteStatus.CONFIGURED_CANONICAL_READER,

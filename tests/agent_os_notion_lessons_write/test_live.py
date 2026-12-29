@@ -163,6 +163,18 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(reader.task.type, "read")
         self.assertEqual(reader.task.action, "query_data_source")
 
+    def test_ckr6_composition_alone_never_skips_a_configured_activation_barrier(self):
+        import runpy
+        leaf = runpy.run_path(str(ROOT / "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py"))
+        from workflow_scheduler.adapters.notion_readonly_adapter import NotionReadOnlyAdapter
+        class Reader(NotionReadOnlyAdapter):
+            def execute(self, task):
+                return {"status": "success", "output": {"results": []}}
+        route = leaf["resolve_lesson_read_route"](data_source_id=SOURCE_ID, adapter=Reader(token="test-only"))
+        with patch.dict("os.environ", {"AGENT_OS_LESSON_ACTIVATIONS_FILE": "/etc/agent-os/activations.json"}):
+            with self.assertRaisesRegex(leaf["LessonReadUnavailableError"], "^lesson-activation-records-unavailable$"):
+                route.execute_read({"page_size": 1})
+
 
 class CurrentnessTests(unittest.TestCase):
     def comment(self, e, number):

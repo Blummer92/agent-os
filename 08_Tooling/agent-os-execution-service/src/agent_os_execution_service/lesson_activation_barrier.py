@@ -21,7 +21,8 @@ from typing import Any
 from agent_memory_context_manager.lesson_activation_bridge import normalize_lesson_row
 from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
 
-ACTIVATIONS_ENV = "AGENT_OS_LESSON_ACTIVATIONS_FILE"
+from .lesson_reader_composition import LESSON_ACTIVATIONS_ENV as ACTIVATIONS_ENV
+
 SCHEMA = "agent-os/lesson-activations/v1"
 # Exactly what ``agent_os_notion_lessons_write.activation_witness`` prints.
 WITNESS_KEYS = frozenset({"event_key", "source_id", "page_id", "lesson_id", "content_digest", "dormant_revision",
