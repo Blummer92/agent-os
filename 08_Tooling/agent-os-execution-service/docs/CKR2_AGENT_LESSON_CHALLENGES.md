@@ -31,6 +31,48 @@ On verified submission, the host returns `lesson_challenges` with the bound repo
 
 **Critique is not selection or execution authority.** The exact same CKR2 relevance verdict and source-owned vetoes still apply. Mandatory lessons cannot be replaced by a suggestion; uncertainty or rejection keeps the host editing lock closed. The receiving AI may reason critically but cannot rewrite Notion, admit CKR6, add a usage receipt, or activate a lesson.
 
+## Actual production host handoff (opt-in, source implemented)
+
+[ProtectedClaudeCodingWorkerHost](../src/agent_os_execution_service/coding_worker_claude_scheduler_host.py)
+now accepts a **host-owned** `lesson_challenge_mode` and
+`lesson_challenge_review_sink` configuration:
+
+| Mode | Host behavior |
+| --- | --- |
+| `off` (default) | Assessment continues, but the host does not persist critiques. |
+| `request-review` | The owner must install a **durable, private, idempotent review sink**. After the worker's original receipt is saved, the trusted host sends bound challenge proposals to that sink; a failed sink leaves the original dispatch unconfirmed, not silently successful. |
+
+The receiving agent cannot select a mode or obtain a sink, Notion token, or protected publishing privilege.
+A review request is a separate artifact from the text-free worker execution receipt:
+never put private lesson guidance, task text, or model-authored proposed replacements in public
+CI summaries, public PR comments or provider evidence receipts.
+
+**The concrete durable sink installation is not included in this Draft PR.** A
+callback accepting a proposal is not proof that a GitHub issue, CKR7 review or Notion
+revision was actually created. The installed sink must prove durable, read-after-write
+storage; deduplicate retries on the `repository/issue/packet/lesson/revision` identity,
+handle privacy, verify the exact current lesson revision before updating, and expose
+a human approval record where policy requires it.
+
+### Existing reviewed edit / publication route
+
+A model challenge is a **question**, not a CKR7 observed-use receipt. Requiring
+an `applied` receipt for a lesson the receiving model rejected would create a
+dead end. Preserve it in the review queue. When independent evidence justifies
+an update, use the already-implemented, exact-lesson-revision CKR7 review or
+an ordinary reviewed catalogue update for the existing `LL-n`. Only the
+protected GitHub owner-command Notion writer from
+[`docs/3305-lessons-learned-write-route.md`](../../../../docs/3305-lessons-learned-write-route.md)
+may publish the accepted text. The writer independently checks current revision
+and Notion readback; activation stays a separate owner decision. The model may
+author **all proposed replacement text** but cannot manufacture owner approval.
+
+**Important:** This currently implements the opportunity to ask for a change
+and a typed host-side review handoff when separately installed. It does **not**
+yet provide a clickable human approval UI, standing auto-update permission, or a
+deployed autonomous Notion editor. Those require a distinct trusted consent grant
+and an actual consumer of this review sink.
+
 ## Future review policy (not implemented yet)
 
 A later **owner-controlled** setting may determine what happens with a valid proposal:
