@@ -235,8 +235,17 @@ class FileTaskRequestJournal:
                 or re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is None
                 or type(proposal.get("canonical_github_refs")) is not list
                 or not proposal["canonical_github_refs"]
-                or any(type(ref) is not str or not ref.startswith(
-                    "https://github.com/Blummer92/agent-os/") for ref in proposal["canonical_github_refs"])
+                or len(proposal["canonical_github_refs"]) > 5
+                or any(type(ref) is not str or re.fullmatch(
+                    "https://github\\.com/Blummer92/agent-os/(issues|pull)/[1-9][0-9]*", ref
+                ) is None for ref in proposal["canonical_github_refs"])
+                or type(proposal.get("concern")) is not str
+                or not proposal["concern"].strip()
+                or len(proposal["concern"]) > 512
+                or (proposal.get("proposed_guidance") is not None and
+                    (type(proposal["proposed_guidance"]) is not str
+                     or not proposal["proposed_guidance"].strip()
+                     or len(proposal["proposed_guidance"]) > 512))
                 or proposal.get("execution_authorized") is not False
                 or proposal.get("github_writes_authorized") is not False):
             raise JournalUnavailable("lesson-challenge-invalid")
