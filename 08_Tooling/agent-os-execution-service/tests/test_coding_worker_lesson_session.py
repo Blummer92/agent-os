@@ -466,3 +466,48 @@ def test_an_existing_socket_directory_is_never_reused(tmp_path):
         with lesson_endpoint(Worker().session, str(tmp_path / "s")):
             pass
     assert tmp_path.exists()
+
+
+def _question_ll43(assessment):
+    target = next(item for item in assessment["assessment"]["assessments"]
+                  if item["lesson_id"] == "LL-43")
+    target["challenge"] = {
+        "reason_code": "overly-restrictive",
+        "concern": "Line count alone does not measure maintenance drift.",
+        "proposed_guidance": "Assess shared invariants and independent caller guards.",
+        "alternative_lesson_id": None,
+    }
+    return assessment
+
+
+def test_worker_can_question_lesson_without_bypassing_the_edit_lock():
+    worker = Worker()
+    assert worker.edit() is not None
+    worker.turn((PREPARE, {}))
+    worker.turn((SUBMIT, _question_ll43(worker.assessment())))
+    answer = worker.packet()
+    assert answer["editing_admitted"] is True
+    assert answer["lesson_challenges"][0]["lesson_id"] == "LL-43"
+    assert answer["lesson_challenges"][0]["review_required"] is True
+    assert answer["lesson_challenges"][0]["notion_write_authorized"] is False
+    assert len(worker.session.challenge_proposals) == 1
+    assert worker.edit() is None
+    _, evidence = worker.finish()
+    assert "Line count" not in json.dumps(evidence)
+    assert "lesson_challenges" not in evidence  # text-free provider receipt
+
+
+def test_challenging_a_required_lesson_cannot_unlock_or_rewrite_it():
+    worker = Worker()
+    worker.turn((PREPARE, {}))
+    payload = _question_ll43(worker.assessment())
+    target = next(item for item in payload["assessment"]["assessments"]
+                  if item["lesson_id"] == "LL-43")
+    target["decision"] = "not_relevant"
+    target["reason_code"] = "task-scope-does-not-match"
+    worker.turn((SUBMIT, payload))
+    answer = worker.packet()
+    assert answer["editing_admitted"] is False
+    assert answer["lesson_challenges"][0]["review_required"] is True
+    assert worker.session.challenge_proposals[0]["lesson_id"] == "LL-43"
+    assert worker.edit() is not None
