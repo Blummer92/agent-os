@@ -76,7 +76,14 @@ _LESSON_INSTRUCTIONS = (
     "decision (relevant|not_relevant|uncertain), task_evidence_refs (from allowed_task_refs), "
     "lesson_evidence_refs (from allowed_lesson_refs), reason_code "
     "(task-condition-matches|task-scope-does-not-match|insufficient-evidence). Judge honestly: an assessment that "
-    "does not fit is recorded, never retried. If editing is not admitted, change nothing and report status blocked.\n"
+    "does not fit is recorded, never retried. Optionally question a lesson by adding a 'challenge' "
+    "object to that lesson's assessment item with reason_code "
+    "(overly-restrictive|outdated|ineffective|conflicting-evidence|better-alternative), "
+    "concern (non-empty max 512 characters), proposed_guidance (text max 512 or null), "
+    "and alternative_lesson_id (another candidate ID or null). Cite nonempty allowed "
+    "task_evidence_refs and lesson_evidence_refs. A challenge is for review only: it "
+    "never overrides a required lesson, opens the edit lock or updates Notion. "
+    "If editing is not admitted, change nothing and report status blocked.\\n"
 )
 _SECRET_MARKERS = (
     "sk-ant-",
