@@ -209,6 +209,92 @@ class FileTaskRequestJournal:
         slot = self._learning_slot(key)
         return self._stage_once(slot, self._learning_entry(slot, payload), "learning-stage-conflict")
 
+    # ------------------------------------------------- private CKR2 challenges
+    @staticmethod
+    def _challenge_slot(proposal: Mapping[str, Any]) -> str:
+        """Stable identity deliberately excludes proposed text (replay conflict)."""
+        fields = ("repository", "issue_number", "packet_id", "lesson_id",
+                  "source_revision", "attempt_binding")
+        if type(proposal) is not dict or any(k not in proposal for k in fields):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        identity = {k: proposal[k] for k in fields}
+        if (not all(type(identity[k]) is str and identity[k] for k in fields if k != "issue_number")
+                or type(identity["issue_number"]) is not int or identity["issue_number"] < 1):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        return "lesson-challenge-" + hashlib.sha256(_json_bytes(identity)).hexdigest()
+
+    @staticmethod
+    def _challenge_entry(slot: str, proposal: dict) -> dict:
+        if (type(proposal) is not dict
+                or proposal.get("review_required") is not True
+                or proposal.get("notion_write_authorized") is not False
+                or proposal.get("activation_authorized") is not False
+                or proposal.get("source_authority") is None
+                or type(proposal.get("canonical_github_refs")) is not list):
+            raise JournalUnavailable("lesson-challenge-invalid")
+        entry = {"version": _VERSION, "key": slot, "state": "pending",
+                 "proposal": proposal, "review_status": "pending"}
+        try:
+            raw = _json_bytes(entry)
+            if len(raw) > _MAX_ENTRY_BYTES:
+                raise JournalUnavailable("lesson-challenge-oversized")
+            return json.loads(raw)
+        except (TypeError, ValueError, RecursionError):
+            raise JournalUnavailable("lesson-challenge-invalid") from None
+
+    def stage_lesson_challenges(self, request: object, proposals: tuple[dict, ...]) -> tuple[str, ...]:
+        """Private durable staging and exact readback, with zero Notion authority.
+
+        Each model critique is a review request, never evidence of lesson use.
+        Replays check identity and the entire immutable payload. A conflicting
+        replay, failed read, or partial batch cannot be reported as success.
+        """
+        if type(proposals) is not tuple or not proposals:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        statuses = []
+        for proposal in proposals:
+            slot = self._challenge_slot(proposal)
+            intended = self._challenge_entry(slot, proposal)
+            # An authenticated host must bind to its original task before storage.
+            if (proposal.get("repository") != getattr(request, "repository", None)
+                    or proposal.get("issue_number") != getattr(request, "issue_number", None)):
+                raise JournalUnavailable("lesson-challenge-request-mismatch")
+            created = self._stage_once(slot, intended, "lesson-challenge-conflict")
+            verified = self.read_lesson_challenge(slot)
+            if verified != intended:
+                raise JournalUnavailable("lesson-challenge-readback-unconfirmed")
+            statuses.append("staged" if created else "verified-existing")
+        return tuple(statuses)
+
+    def read_lesson_challenge(self, slot: str) -> dict | None:
+        """Reread exact private event; no model or public consumer has this port."""
+        if type(slot) is not str or re.fullmatch(r"lesson-challenge-[0-9a-f]{64}", slot) is None:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is None:
+                return None
+            if (set(saved) != {"version", "key", "state", "proposal", "review_status"}
+                    or saved["version"] != _VERSION or saved["key"] != slot
+                    or saved["state"] != "pending" or saved["review_status"] != "pending"
+                    or self._challenge_slot(saved["proposal"]) != slot
+                    or self._challenge_entry(slot, saved["proposal"]) != saved):
+                raise JournalUnavailable("lesson-challenge-corrupt")
+            self._sync_directory()
+            return saved
+
+    def lesson_challenge_page(self, *, limit: int = 128) -> tuple[tuple[str, ...], bool]:
+        """Bounded, private owner discovery; never grants review or publish rights."""
+        if type(limit) is not int or not 1 <= limit <= 128:
+            raise JournalUnavailable("lesson-challenge-invalid")
+        with self._locked():
+            with os.scandir(self._dir) as entries:
+                names = heapq.nsmallest(limit + 1, (
+                    e.name[:-5] for e in entries
+                    if re.fullmatch(r"lesson-challenge-[0-9a-f]{64}\\.json", e.name)
+                ))
+            return tuple(names[:limit]), len(names) > limit
+
     def claim_rule_review(self, key: str) -> str:
         """Count one lesson-reviewer call before it is made.
 
