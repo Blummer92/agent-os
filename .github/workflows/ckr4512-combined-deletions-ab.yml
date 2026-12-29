@@ -1,0 +1,85 @@
+name: CKR4512 Combined Safe Deletions Full Suite
+on:
+  push:
+    branches: [qa/ckr4512-tested-deletions-20261228]
+permissions:
+  contents: read
+jobs:
+  full-memory-suite-ab:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    env:
+      BASE_SHA: 992e15468283994a5b93f0b137ab4a5adf5cfc53
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - name: Checkout candidate branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install complete package dependencies used in focused campaigns
+        shell: bash
+        run: |
+          set -euo pipefail
+          git cat-file -e "$BASE_SHA^{commit}"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Capture exact source and combined production diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/ckr4512-clean-baseline"
+          evidence="$RUNNER_TEMP/ckr4512-combined-ab"
+          mkdir -p "$base" "$evidence"
+          echo "BASE_DIR=$base" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          git archive "$BASE_SHA" | tar -x -C "$base"
+          printf '%s\n' "$BASE_SHA" > "$evidence/base-sha.txt"
+          git rev-parse HEAD > "$evidence/candidate-sha.txt"
+          git diff --check "$BASE_SHA" HEAD
+          git diff --numstat "$BASE_SHA" HEAD -- "$MEMORY/src" > "$evidence/production-numstat.txt"
+          git diff "$BASE_SHA" HEAD -- "$MEMORY/src" > "$evidence/production.diff"
+          git diff --stat "$BASE_SHA" HEAD -- "$MEMORY/src" | tee "$evidence/diff-stat.txt"
+      - name: Run baseline and candidate whole memory-manager suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          (
+            cd "$BASE_DIR/$MEMORY"
+            PYTHONPATH="src:$BASE_DIR" timeout --signal=INT --kill-after=20s 420s \
+              python -m pytest tests -q
+          ) > "$EVIDENCE/baseline-full.log" 2>&1
+          baseline_rc=$?
+          (
+            cd "$GITHUB_WORKSPACE/$MEMORY"
+            PYTHONPATH="src:$GITHUB_WORKSPACE" timeout --signal=INT --kill-after=20s 420s \
+              python -m pytest tests -q
+          ) > "$EVIDENCE/candidate-full.log" 2>&1
+          candidate_rc=$?
+          set -e
+          printf '%s\n' "$baseline_rc" > "$EVIDENCE/baseline-exit.txt"
+          printf '%s\n' "$candidate_rc" > "$EVIDENCE/candidate-exit.txt"
+          tail -n 30 "$EVIDENCE/baseline-full.log"
+          tail -n 30 "$EVIDENCE/candidate-full.log"
+          if test "$baseline_rc" -ne 0 || test "$candidate_rc" -ne 0; then
+            echo 'NOT QUALIFIED: inspect baseline-vs-candidate failures; never override regression guard.'
+            exit 1
+          fi
+          echo 'Both whole-memory suites passed on exact A/B sources; CKR6 admission remains separate.' | tee "$EVIDENCE/verdict.txt"
+      - name: Publish evidence even on test failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-combined-safe-deletions-ab
+          path: ${{ runner.temp }}/ckr4512-combined-ab/
+          if-no-files-found: warn
+          retention-days: 21
