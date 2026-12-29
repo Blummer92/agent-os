@@ -130,3 +130,20 @@ revision-bound, revocable scope; authenticated canonical Notion source reread;
 handoff to the existing #3305 protected update writer and independent exact-page
 post-write verification; test-record canary and exact-head QA. Do not enable
 automatic edits or report live end-to-end qualification based on this queue.
+
+### Review decision staging (not a publication grant)
+
+The owner-only journal API `decide_lesson_challenge(slot, expected_proposal_sha256,
+decision, reviewer)` records an immutable `approved` or `rejected` review
+decision with a digest of the exact proposal. It rereads the event, refuses
+changed text, wrong digest or a conflicting decision, and verifies replay with
+no additional write. **The method does not authenticate its caller**: a
+trusted owner-facing adapter must perform that check before invoking it.
+Until such an adapter exists, the method must not be exposed to untrusted
+requests. This decision is *not* a Notion write grant.
+
+To publish a reviewed edit, the existing #3305 owner-command writer still
+requires a separately reviewed, immutable update catalog entry naming the
+specific `LL-n`, exact Notion revision, approved properties, and an explicit
+owner command. The trusted publisher then uses its existing two readbacks.
+No direct runtime update call or auto-approval is enabled by this change.
