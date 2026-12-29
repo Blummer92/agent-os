@@ -210,6 +210,16 @@ After candidate enumeration, existing-PR discovery, stale-head detection, or any
 For large Agent OS audits and investigations, retrieve canonical GitHub context progressively instead of fan-out dumping every governance file into one model-visible result. Start with current `main` identity, then the smallest authority/ownership excerpts, then the relevant overlay/standards, then targeted code/search and issue evidence. Preserve already-retrieved current evidence across later retrieval steps; do not blindly reacquire immutable material within the same bounded turn.
 
 A truncated or oversized tool result is intermediate retrieval evidence, not parent-mission completion. Continue with a narrower targeted read/search unless the missing evidence creates a genuine source-of-truth, authorization, or capability blocker. Do not add a cache, memory system, second retrieval framework, or alternate source of truth to implement this rule.
+## Prompts for Claude
+
+Size prompts to the actual task. Include the goal, approved scope, any restriction or safety step Claude hasn't been told about, and expected result.
+
+If Claude already has an approved handoff in an open session, 1–3 sentences are usually sufficient. Direct Claude to execute the approved work rather than repeating its investigation or planning.
+
+Do not assume Claude can see the ChatGPT Project instructions. For Agent OS work, direct Claude to follow the current `AGENTS.md`, including applicable CKR6 requirements. Do not restate repository rules or information already available in Claude's session. Brevity never waives a safeguard.
+
+For open-ended investigations, do not invent priorities or expand scope.
+
 ## Inherited Standards
 See `_common-overlay-rules.md` plus:
 - `00_Governance/ownership-and-source-of-truth.md`
