@@ -159,7 +159,7 @@ def _bridge_result(materiality, rows=()):
     }
 
 
-def _thread(materiality):
+def _thread(materiality, recorded=None):
     envelope = {
         "operation": "issue-start",
         "repository": "Blummer92/agent-os",
@@ -180,7 +180,8 @@ def _thread(materiality):
     result_id = REQUEST_ID + 15
     result = {
         "id": result_id,
-        "body": bridge.serialize_ckr6_result_comment(_bridge_result(materiality), request_comment_id=REQUEST_ID),
+        "body": bridge.serialize_ckr6_result_comment(
+            _bridge_result(materiality) | (recorded or {}), request_comment_id=REQUEST_ID),
         "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
         "created_at": "2026-11-24T02:33:51Z",
         "updated_at": "2026-11-24T02:33:51Z",
@@ -202,6 +203,21 @@ def test_gate_admits_caller_material_work_when_no_lesson_applies():
     decision = _gate(_thread(True))
     assert (decision.admitted, decision.reason_code, decision.status) == (
         True, "admitted", "not-needed")
+
+
+# The verdict recorded on #4105 before #4539. The gate reads a recorded verdict
+# and does not decide it again, so that record still blocks.
+RECORDED_4105 = {
+    "status": "insufficient", "reason_codes": ["no-relevant-candidate"],
+    "notion_read_performed": False, "substantial_hypothesis_admissible": False,
+}
+
+
+def test_gate_blocks_exactly_the_live_4105_insufficient_result():
+    decision = _gate(_thread(True, recorded=RECORDED_4105))
+    assert (decision.admitted, decision.reason_code, decision.status) == (
+        False, "ckr6-boundary-blocked", "insufficient")
+    assert decision.detail == "status=insufficient reason_codes=[no-relevant-candidate]"
 
 
 def test_gate_admits_the_producer_not_needed_result_for_the_exact_head():
