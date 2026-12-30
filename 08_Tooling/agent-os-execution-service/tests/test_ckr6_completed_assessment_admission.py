@@ -89,3 +89,40 @@ def test_missing_or_forged_assessment_evidence_cannot_admit(
 
     assert outcome.admitted is False
     assert backend.calls == []
+
+
+# --- mutmut survivor killers (#4544 campaign, round 1) ---
+
+def _complete_payload(**changes):
+    payload = {
+        "operation": "failed-repair",
+        "status": "not-needed",
+        "selected_lesson_ids": [],
+        "selected_lessons": [],
+        "retrieval_required": True,
+        "notion_read_performed": True,
+        "materiality_source": bridge.FAILED_REPAIR_ASSESSMENT_COMPLETE,
+        "lesson_disposition": "no-relevant-lesson",
+        "retry_reentry_outcome": "not-material",
+        "reason_codes": ["retry-ckr6-reentry-not-material"],
+    }
+    payload.update(changes)
+    return payload
+
+
+def test_complete_assessment_proof_accepts_verified_no_match():
+    assert bridge.result_proves_complete_assessment(_complete_payload()) is True
+
+
+@pytest.mark.parametrize("changes", [
+    {"status": "sufficient"},
+    {"status": "insufficient"},
+    {"selected_lesson_ids": ["LL-1"]},
+    {"materiality_source": "caller-asserted-material"},
+    {"operation": "lesson-candidate"},
+    {"operation": "unknown-operation"},
+])
+def test_complete_assessment_proof_refuses_forged_shapes(changes):
+    assert bridge.result_proves_complete_assessment(
+        _complete_payload(**changes)
+    ) is False

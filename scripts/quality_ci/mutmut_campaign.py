@@ -1196,6 +1196,7 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
                           "agent_memory_context_manager.semantic_lesson_vectors",
                           "agent_memory_context_manager.coding_knowledge_selection",
                           "agent_memory_context_manager.lesson_retrieval_orchestrator",
+                          "agent_memory_context_manager.repair_lesson_activation",
                           "agent_memory_context_manager.agent_native_lesson_relevance",
                           "agent_memory_context_manager.agent_native_session_adapter",
                           "scripts.agent_os_architecture_receipts"}

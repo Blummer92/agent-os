@@ -926,8 +926,12 @@ def test_phase1_provider_read_observations_are_atomic_and_strict(tmp_path):
 def test_phase1_no_candidate_still_reports_the_completed_provider_read(monkeypatch):
     reader = _counting({"results": [], "has_more": False})
     result, sink = _run(monkeypatch, reader)
-    assert result["status"] == "insufficient"
-    assert result["notion_read_performed"] is False
+    # #2142: completed empty search is a verified no-match, not insufficient.
+    assert result["status"] == "not-needed"
+    assert result["retry_reentry_outcome"] == "not-material"
+    assert result["lesson_disposition"] == "no-relevant-lesson"
+    assert result["mutation_admissible"] is True
+    assert result["notion_read_performed"] is True
     assert len(reader.calls) == 1
     assert sink[0]["read_count"] == 1
     assert sink[0]["provider_read_count"] == 1

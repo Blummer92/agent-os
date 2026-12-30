@@ -2244,11 +2244,11 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
         or payload.get("selected_lessons") not in ([], None)
         or payload.get("retrieval_required") is not True
         or payload.get("notion_read_performed") is not True
-        # Issue start reports a verified empty search whatever the caller
-        # declared (#4539); a failed repair keeps the stricter rule.
-        or (operation != "issue-start"
-            and payload.get("materiality_source") == "caller-asserted-material")
     ):
+        # Issue start reports a verified empty search whatever the caller
+        # declared (#4539). Failed repair keeps the stricter rule through
+        # the exact independent-assessment-complete basis required below,
+        # which a caller-asserted materiality claim can never satisfy.
         return False
     if operation == "issue-start":
         codes = payload.get("reason_codes")
@@ -2256,7 +2256,9 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     if operation == "failed-repair":
         return (
             payload.get("materiality_source") == FAILED_REPAIR_ASSESSMENT_COMPLETE
-            and payload.get("lesson_disposition") == "not-material"
+            # Verified no-match keeps its own disposition (#2142); older
+            # complete-assessment records carry not-material. Both admit.
+            and payload.get("lesson_disposition") in ("not-material", "no-relevant-lesson")
             and payload.get("retry_reentry_outcome") == "not-material"
         )
     return False
