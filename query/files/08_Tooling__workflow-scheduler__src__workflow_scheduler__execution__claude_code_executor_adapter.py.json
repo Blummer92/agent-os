@@ -1,9 +1,9 @@
 {
- "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+ "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 285,
@@ -33,10 +33,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.build_claude_coding_worker_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L285"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L285"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 509,
@@ -44,20 +44,20 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.normalize_claude_coding_worker_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L509"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L509"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -65,10 +65,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L184"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -76,10 +76,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L172"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -87,10 +87,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L161"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 204,
@@ -98,10 +98,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L204"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 123,
@@ -109,10 +109,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L123"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L123"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 218,
@@ -120,10 +120,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L218"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L218"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 192,
@@ -131,10 +131,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L192"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L192"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -142,10 +142,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L294"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 388,
@@ -153,7 +153,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L388"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L388"
     }
    ],
    "incoming_not_shown": 0,
@@ -163,7 +163,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L98"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L98"
   },
   {
    "fields": [],
@@ -171,17 +171,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_adapter._diagnostic_id",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L167"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -189,10 +189,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter._failure_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L314"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 512,
@@ -200,10 +200,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.normalize_claude_coding_worker_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L512"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L512"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 346,
@@ -211,30 +211,30 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.refused_admission_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L346"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L346"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 397,
@@ -242,7 +242,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L397"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L397"
     }
    ],
    "incoming_not_shown": 0,
@@ -252,7 +252,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L102"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L102"
   },
   {
    "fields": [],
@@ -260,7 +260,7 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -268,10 +268,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.build_claude_coding_worker_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L268"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 139,
@@ -279,10 +279,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L139"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L139"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 272,
@@ -290,10 +290,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L272"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 213,
@@ -301,30 +301,30 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L213"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L213"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 284,
@@ -332,7 +332,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L284"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L284"
     }
    ],
    "incoming_not_shown": 0,
@@ -342,7 +342,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L112"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L112"
   },
   {
    "fields": [],
@@ -350,17 +350,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 300,
@@ -368,7 +368,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L300"
     }
    ],
    "incoming_not_shown": 0,
@@ -377,7 +377,7 @@
    "line": 121,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 123,
@@ -385,20 +385,20 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L123"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L123"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -406,10 +406,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L129"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -417,7 +417,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L144"
     }
    ],
    "outgoing_not_shown": 0,
@@ -425,7 +425,7 @@
     "lesson",
     "version"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L121"
   },
   {
    "fields": [],
@@ -433,17 +433,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -451,10 +451,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L144"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 221,
@@ -462,10 +462,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L221"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L221"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 356,
@@ -473,7 +473,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L356"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L356"
     }
    ],
    "incoming_not_shown": 0,
@@ -482,7 +482,7 @@
    "line": 151,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -490,14 +490,14 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L161"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L151"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L151"
   },
   {
    "fields": [],
@@ -505,17 +505,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 354,
@@ -523,10 +523,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L354"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L354"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 473,
@@ -534,7 +534,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L473"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L473"
     }
    ],
    "incoming_not_shown": 0,
@@ -547,7 +547,7 @@
     "payload",
     "prefix"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L166"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L166"
   },
   {
    "fields": [],
@@ -555,17 +555,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 181,
@@ -573,10 +573,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L181"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -584,10 +584,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L202"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 233,
@@ -595,10 +595,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L233"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 189,
@@ -606,10 +606,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L189"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 386,
@@ -617,7 +617,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L386"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L386"
     }
    ],
    "incoming_not_shown": 0,
@@ -626,7 +626,7 @@
    "line": 170,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -634,7 +634,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L172"
     }
    ],
    "outgoing_not_shown": 0,
@@ -643,7 +643,7 @@
     "name",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L170"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L170"
   },
   {
    "fields": [],
@@ -651,17 +651,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -669,10 +669,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L129"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 292,
@@ -680,7 +680,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L292"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L292"
     }
    ],
    "incoming_not_shown": 0,
@@ -689,7 +689,7 @@
    "line": 180,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -697,10 +697,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L184"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 181,
@@ -708,7 +708,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L181"
     }
    ],
    "outgoing_not_shown": 0,
@@ -716,7 +716,7 @@
     "name",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L180"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L180"
   },
   {
    "fields": [],
@@ -724,17 +724,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 297,
@@ -742,7 +742,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L297"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L297"
     }
    ],
    "incoming_not_shown": 0,
@@ -751,7 +751,7 @@
    "line": 188,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 192,
@@ -759,10 +759,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L192"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L192"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 189,
@@ -770,14 +770,14 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L189"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "version"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L188"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L188"
   },
   {
    "fields": [],
@@ -785,17 +785,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 306,
@@ -803,7 +803,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L306"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L306"
     }
    ],
    "incoming_not_shown": 0,
@@ -812,7 +812,7 @@
    "line": 201,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 204,
@@ -820,10 +820,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L204"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -831,7 +831,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L202"
     }
    ],
    "outgoing_not_shown": 0,
@@ -839,7 +839,7 @@
     "name",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L201"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L201"
   },
   {
    "fields": [],
@@ -847,17 +847,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 317,
@@ -865,7 +865,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L317"
     }
    ],
    "incoming_not_shown": 0,
@@ -874,7 +874,7 @@
    "line": 210,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 218,
@@ -882,10 +882,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L218"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L218"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 233,
@@ -893,10 +893,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L233"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 221,
@@ -904,7 +904,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L221"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L221"
     }
    ],
    "outgoing_not_shown": 0,
@@ -914,7 +914,7 @@
     "packet_source_fingerprint",
     "source_identity_fingerprint"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L210"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L210"
   },
   {
    "fields": [],
@@ -922,27 +922,27 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeInvocation",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_adapter.ClaudeCodingWorkerInvocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeInvocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L158"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeInvocation",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 285,
@@ -950,7 +950,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeInvocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L285"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L285"
     }
    ],
    "incoming_not_shown": 0,
@@ -960,7 +960,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L237"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L237"
   },
   {
    "fields": [],
@@ -968,17 +968,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 383,
@@ -986,7 +986,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L383"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L383"
     }
    ],
    "incoming_not_shown": 0,
@@ -995,19 +995,19 @@
    "line": 257,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L257"
   },
   {
    "fields": [],
@@ -1015,7 +1015,7 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 274,
@@ -1023,17 +1023,17 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.build_claude_coding_worker_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L274"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L274"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1042,7 +1042,7 @@
    "line": 274,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -1050,10 +1050,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L294"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 285,
@@ -1061,10 +1061,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeInvocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L285"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L285"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 284,
@@ -1072,10 +1072,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeLessonLaunch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L284"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L284"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 292,
@@ -1083,10 +1083,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._absolute_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L292"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L292"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 356,
@@ -1094,10 +1094,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L356"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L356"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 306,
@@ -1105,10 +1105,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._fingerprint",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L306"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L306"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 300,
@@ -1116,10 +1116,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._lesson_options",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L300"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 317,
@@ -1127,10 +1127,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._packet_prompt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L317"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 354,
@@ -1138,10 +1138,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L354"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L354"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 297,
@@ -1149,7 +1149,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.build_claude_code_invocation",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._version_tuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L297"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L297"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1164,7 +1164,7 @@
     "source_identity_fingerprint",
     "working_directory"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L274"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L274"
   },
   {
    "fields": [],
@@ -1172,17 +1172,17 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter._contains_secret_marker",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._contains_secret_marker",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 423,
@@ -1190,7 +1190,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._contains_secret_marker",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L423"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L423"
     }
    ],
    "incoming_not_shown": 0,
@@ -1202,7 +1202,7 @@
    "parameters": [
     "text"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L372"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L372"
   },
   {
    "fields": [],
@@ -1210,7 +1210,7 @@
    "id": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
    "incoming": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 502,
@@ -1218,17 +1218,17 @@
      "source": "agent_os_execution_service.coding_worker_claude_adapter.normalize_claude_coding_worker_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L502"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_adapter.py#L502"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.claude_code_executor_adapter",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1237,7 +1237,7 @@
    "line": 376,
    "outgoing": [
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 388,
@@ -1245,10 +1245,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L388"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L388"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 383,
@@ -1256,10 +1256,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeResultEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L383"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L383"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 397,
@@ -1267,10 +1267,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter.ClaudeCodeTerminalStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L397"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L397"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 386,
@@ -1278,10 +1278,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L386"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L386"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 423,
@@ -1289,10 +1289,10 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._contains_secret_marker",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L423"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L423"
     },
     {
-     "commit": "88931b9b6df08d4b579cf913366dc36a1e9f62b5",
+     "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 473,
@@ -1300,7 +1300,7 @@
      "source": "workflow_scheduler.execution.claude_code_executor_adapter.normalize_claude_code_result",
      "target": "workflow_scheduler.execution.claude_code_executor_adapter._sha256",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L473"
+     "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L473"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1311,7 +1311,7 @@
     "stdout",
     "timed_out"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/88931b9b6df08d4b579cf913366dc36a1e9f62b5/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L376"
+   "url": "https://github.com/Blummer92/agent-os/blob/3d96fec82717609fde40f9d40833b3eeaa9d0698/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py#L376"
   }
  ]
 }
