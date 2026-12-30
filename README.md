@@ -3,8 +3,8 @@
 Generated, read-only data. Do not edit by hand; the workflow
 `.github/workflows/agent-os-architecture-live.yml` replaces it.
 
-- Source commit: `931f112315723dac8631cdb45f9c841f44e69925` (refs/heads/main)
-- Generated: 2026-12-30T06:05:54Z
+- Source commit: `4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826` (refs/heads/main)
+- Generated: 2026-12-30T06:34:23Z
 
 ## Retrieval contract
 

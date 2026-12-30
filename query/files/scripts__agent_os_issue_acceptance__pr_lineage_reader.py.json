@@ -1,9 +1,9 @@
 {
- "commit": "931f112315723dac8631cdb45f9c841f44e69925",
+ "commit": "4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826",
  "file": "scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/931f112315723dac8631cdb45f9c841f44e69925/scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826/scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
    "incoming": [
     {
-     "commit": "931f112315723dac8631cdb45f9c841f44e69925",
+     "commit": "4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 431,
@@ -19,10 +19,10 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._cohort_payload",
      "target": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/931f112315723dac8631cdb45f9c841f44e69925/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L431"
+     "url": "https://github.com/Blummer92/agent-os/blob/4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L431"
     },
     {
-     "commit": "931f112315723dac8631cdb45f9c841f44e69925",
+     "commit": "4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 632,
@@ -30,7 +30,7 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._validate_cohorts",
      "target": "scripts.agent_os_issue_acceptance.pr_lineage_reader.LifecycleStageAcquisitionAttempt.reason_codes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/931f112315723dac8631cdb45f9c841f44e69925/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L632"
+     "url": "https://github.com/Blummer92/agent-os/blob/4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L632"
     }
    ],
    "incoming_not_shown": 0,
@@ -40,7 +40,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/931f112315723dac8631cdb45f9c841f44e69925/scripts/agent_os_issue_acceptance/pr_lineage_reader.py#L621"
+   "url": "https://github.com/Blummer92/agent-os/blob/4ecc836087fa8c4ee89411cb2cbbf1a8d25e8826/scripts/agent_os_issue_acceptance/pr_lineage_reader.py#L621"
   }
  ]
 }
