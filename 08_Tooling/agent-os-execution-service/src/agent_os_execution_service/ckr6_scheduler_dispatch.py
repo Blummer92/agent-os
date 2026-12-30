@@ -963,7 +963,9 @@ def run_verified_ci_repair_stage(
         delivery_binding=binding,
     )
     result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
-    return str(getattr(result, "status", "execution-unconfirmed"))
+    status = str(getattr(result, "status", "execution-unconfirmed"))
+    # The task is now governance-blocked and later ticks cannot say why.
+    return f"blocked: {result.error}" if status == "blocked" else status
 
 
 def _repair_with_lessons(

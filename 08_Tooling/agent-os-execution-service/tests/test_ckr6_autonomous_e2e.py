@@ -220,7 +220,7 @@ class FakeGitHub:
                     (c for c in self.checks.values() if c["id"] == int(rest[0])), None)
                 if run is None:
                     return self._json(404, {})
-                if rest[1:] == ["jobs"]:
+                if rest[1:] == ["jobs"] or (rest[1:2] == ["attempts"] and rest[3:] == ["jobs"]):
                     jobs = self.jobs.get(int(rest[0]), [])
                     return self._json(200, {"total_count": len(jobs), "jobs": jobs})
                 if len(rest) == 1:

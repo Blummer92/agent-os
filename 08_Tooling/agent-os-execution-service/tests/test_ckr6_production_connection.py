@@ -116,7 +116,7 @@ class GitHubWithQA(FakeGitHub):
                             ".github/workflows/agent-os-independent-qa.yml?ref=")
             if url.startswith(content_path):
                 ref = url.removeprefix(content_path)
-                assert ref in (MAIN, B), "protected source uses immutable commits"
+                assert ref in (MAIN, B, state["head"]), "protected source uses immutable commits"
                 data = b"trusted independently reviewed workflow definition"
                 if ref == B and state.get("workflow_tampered"):
                     data += b"\\npermissions: write-all\\n"
@@ -1311,7 +1311,8 @@ def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connec
 def _install_connection_subject(operation, *, worker=None):
     """One install test fixture for both protected REPAIR and IMPLEMENT paths."""
     conn = object.__new__(AssignmentConnection)
-    conn._request = SimpleNamespace(operation=operation)
+    conn._request = SimpleNamespace(operation=operation, task_id="task-4374",
+                                    normalized_failure_evidence_id_or_none="ci-9001-attempt-1")
     conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
     conn._repository = object()
     conn._launcher = ("/usr/local/bin/claude", "/workspace")
@@ -1341,7 +1342,8 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     host._trusted_repair_runner = lambda *_: "pass"
     current = {}
     installed = {}
-    fake_callback = lambda *_: True
+    woken = []
+    fake_callback = lambda *_: woken.append(True) or True
 
     monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
     monkeypatch.setattr(continuation, "scheduler_claim_guard",
@@ -1349,7 +1351,7 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     monkeypatch.setattr(continuation, "AssignmentCompletion",
                         lambda **_: object())
     monkeypatch.setattr(autonomous_service, "bind_ci_debugging_callback",
-                        lambda value: (current.update(host=value) or fake_callback))
+                        lambda value, **_: (current.update(host=value) or fake_callback))
     monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
                         lambda **_: pytest.fail("repair must not launch on green head"))
     service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
@@ -1360,7 +1362,10 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
         git_reader=object(), audit_log=object(),
     )
     assert current["host"] is host
-    assert installed["on_verified_ci_failure"] is fake_callback
+    # The callback only ever wakes the host for the run the owner confirmed:
+    # with no confirmed attempt, or no live repair task, nothing is posted.
+    conn._repository = SimpleNamespace(get_task=lambda _: None)
+    assert installed["on_verified_ci_failure"](object(), 4374, "9001") is False and woken == []
     assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is False
 
 
@@ -1456,7 +1461,7 @@ def test_repair_publish_command_composes_independent_failure_reader(monkeypatch)
                         "bind_publisher_reader", verified)
     published = []
     conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
-                           _metadata=owner_metadata)
+                           repair_metadata=lambda _service: owner_metadata)
     def publish(service, **kwargs):
         published.append((service, kwargs))
         assert kwargs["read_verified_failed_attempt"]("ci-9001-attempt-1") is sentinel

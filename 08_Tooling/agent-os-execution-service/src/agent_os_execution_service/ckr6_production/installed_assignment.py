@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta, timezone
 import fcntl
 import hashlib
@@ -360,16 +360,18 @@ def _require_no_other(service: Any, repository: Any, planned: InstalledAssignmen
              "ckr6-assignment-other-active")
 
 
-def _require_same_approval(approval: Any, planned: InstalledAssignment) -> None:
+def _require_same_approval(approval: Any, planned: InstalledAssignment,
+                           reason: str | None = None) -> None:
     from workflow_scheduler.models import ApprovalDecision
 
     _require(approval is not None and approval.decision is ApprovalDecision.APPROVED
              and (approval.requested_by, approval.approver, approval.reason)
-             == (TASK_OWNER, DEFAULT_ALLOWED_ACTOR, planned.task_approval_id),
+             == (TASK_OWNER, DEFAULT_ALLOWED_ACTOR, reason or planned.task_approval_id),
              "ckr6-assignment-approval-conflict")
 
 
-def _register(repository: Any, planned: InstalledAssignment, now: Any) -> None:
+def _register(repository: Any, planned: InstalledAssignment, now: Any,
+              reason: str | None = None) -> None:
     """Write 1 and 2. Each is skipped when an earlier run already did exactly it."""
     from workflow_scheduler.models import (
         ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus, WorkflowMode, WorkflowPlan,
@@ -396,8 +398,9 @@ def _register(repository: Any, planned: InstalledAssignment, now: Any) -> None:
         repository.create_approval_request(ApprovalRequest(
             id="ckr6-approval-" + request.request_id.rsplit(":", 1)[-1], task_id=request.task_id,
             requested_by=TASK_OWNER, approver=DEFAULT_ALLOWED_ACTOR,
-            decision=ApprovalDecision.APPROVED, reason=planned.task_approval_id, decided_at=now))
-    _require_same_approval(repository.get_approval_request(request.task_id), planned)
+            decision=ApprovalDecision.APPROVED, reason=reason or planned.task_approval_id,
+            decided_at=now))
+    _require_same_approval(repository.get_approval_request(request.task_id), planned, reason)
     # The launch's own unmodified check: anything it would refuse is not installed.
     _require_bound_task(repository, claim, request)
 
@@ -465,6 +468,96 @@ def prepare_assignment(service: Any, *, proposal: ScopedTaskApproval, worker_req
         return provision()
 
 
+# ------------------------------------------------------------------ CI repair
+def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[str, object]:
+    """One owner confirmation approves one repair of one failed Validation run.
+
+    Without ``confirm`` it only says what would be approved. The confirmation
+    names the run attempt, the failed head, the request and the coding approval,
+    so a later failure needs its own. It replaces the installed assignment with
+    the repair; nothing is launched here.
+    """
+    from .autonomous_service import VALIDATION_WORKFLOW_FILE
+    from .ci_failure_source import TrustedCIFailureSource
+
+    def provision() -> dict[str, object]:
+        from workflow_scheduler.models import TaskStatus
+
+        repository = scheduler_store()
+        try:
+            installed = _required_assignment()
+            claim = installed.scheduler_claim
+            pr, assignment_id = claim["pr_number"], claim["assignment_id"]
+            previous = repository.get_task(installed.worker_request.task_id)
+            _require(previous is not None, "ckr6-assignment-previous-unknown")
+            waiting = (installed.worker_request.operation is CodingWorkerOperation.REPAIR
+                       and previous.status is TaskStatus.DRAFT)
+            if not waiting:
+                settled = (TaskStatus.COMPLETED, TaskStatus.FAILED,
+                           TaskStatus.GOVERNANCE_BLOCKED, TaskStatus.CANCELLED)
+                for row in repository.list_workflows():
+                    _require(all(task.status in settled
+                                 for task in repository.list_workflow_tasks(row["workflow_id"])),
+                             "ckr6-assignment-other-active")
+            approval = service._approval(claim["repository"], pr)
+            _require(task_approval_identity(approval) == installed.task_approval_id,
+                     "ckr6-assignment-approval-conflict")
+            service._intake.require_current(approval)
+            head = service._transport.read_pull(pr)["head"]["sha"]
+            # A settled output that never reached the branch would be dropped unnoticed.
+            _require(waiting or previous.status is not TaskStatus.COMPLETED
+                     or head != claim["head_sha"], "ckr6-repair-previous-unpublished")
+            service.verify_coding_head(pr, head)
+            latest = service._latest_run(service._transport.read_pull(pr), VALIDATION_WORKFLOW_FILE)
+            _require(latest is not None and str(latest.get("id")) == run_id,
+                     "ckr6-repair-run-not-current")
+            connection_metadata = replace(installed.metadata(), task_id=assignment_id)
+            failure = TrustedCIFailureSource(service._transport).register(
+                connection_metadata, pr, run_id)
+            _require(failure is not None and failure.head_sha == head,
+                     "ckr6-repair-failure-not-verified")
+            request = replace(
+                installed.worker_request, request_id="", operation=CodingWorkerOperation.REPAIR,
+                task_id="ckr6-repair-" + failure.attempt_id, base_sha=head,
+                normalized_failure_evidence_id_or_none=failure.attempt_id,
+                validation_command_plan_id_or_none=None, checkpoint_id_or_none=None)
+            _require(set(request.allowed_paths) <= set(approval.allowed_paths),
+                     "ckr6-assignment-request-mismatch")
+            digest = request.request_id.rsplit(":", 1)[-1]
+            planned = replace(installed, worker_request=request, scheduler_claim={
+                **claim, "workflow_id": "ckr6-assignment-" + digest, "task_id": request.task_id,
+                "request_id": request.request_id, "head_sha": head})
+            identity = "ckr6-repair-approval:" + hashlib.sha256(json.dumps(
+                [installed.task_approval_id, failure.attempt_id, head, request.request_id]
+            ).encode("utf-8")).hexdigest()
+            answer = {
+                "pr_number": pr, "issue_number": claim["issue_number"],
+                "failed_run_id": run_id, "failed_attempt": failure.attempt_id,
+                "failed_head_sha": head, "failure": failure.result_summary,
+                "allowed_paths": list(request.allowed_paths), "repair_approval_id": identity,
+                "task_id": request.task_id, "request_id": request.request_id,
+                "execution_authorized": False}
+            try:
+                changed = planned.workspace()(request).changed_paths
+            except (OSError, ValueError, subprocess.SubprocessError):
+                raise AssignmentRefused("ckr6-repair-checkout-not-at-failed-head") from None
+            _require(changed == (), "ckr6-assignment-checkout-not-clean")
+            if confirm is None:
+                return {"state": "repair-awaiting-confirmation", **answer}
+            _require(confirm == identity, "ckr6-repair-confirmation-mismatch")
+            task = repository.get_task(request.task_id)
+            _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
+            _register(repository, planned, service._clock(), identity)
+            _write_assignment(planned)
+            return {"state": "already-prepared" if waiting else "repair-prepared", **answer}
+        finally:
+            repository.close()
+
+    _require(type(run_id) is str and run_id.isdigit(), "ckr6-repair-run-invalid")
+    with _provisioning_lock():
+        return provision()
+
+
 # ------------------------------------------------------------------ composition
 def _connection(assignment: InstalledAssignment, learning: Any,
                 worker_environment: dict[str, str]) -> AssignmentConnection:
@@ -505,9 +598,11 @@ def load_autonomous_continuation(service: Any) -> None:
     read_qa = independent_qa_reader(service)
     # Only what the sandbox passes on; every other variable stays in this process.
     credentials = {name: os.environ[name] for name in _PASSED_ON if name in os.environ}
-    _connection(assignment, learning, credentials).install(
+    connection = _connection(assignment, learning, credentials)
+    connection.install(
         service,
         trusted_coder_host=learning.host(
+            **connection.repair_ports(learning),
             read_verified_learning_outcome=read_qa,
             read_verified_learning_head=lambda pr, head: service.verify_coding_head(pr, head)[0],
             read_existing_lessons=learning.existing_lesson_catalogue,
@@ -545,7 +640,9 @@ def _publication_scope(service: Any, assignment: InstalledAssignment) -> ResultP
         branch=approval.head_ref, expected_head_sha=claim["head_sha"],
         allowed_paths=tuple(sorted(files)),
         output_sha256=hashlib.sha256(json.dumps(sorted(
-            (path, *identity) for path, identity in files.items())).encode("utf-8")).hexdigest())
+            (path, *identity) for path, identity in files.items())).encode("utf-8")).hexdigest(),
+        failed_attempt_id=(request.normalized_failure_evidence_id_or_none
+                           if request.operation is CodingWorkerOperation.REPAIR else None))
 
 
 def publication_record(service: Any, request_id: str) -> tuple[str, dict[str, str]]:

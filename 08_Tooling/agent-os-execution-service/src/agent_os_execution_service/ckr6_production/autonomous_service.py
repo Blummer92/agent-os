@@ -388,9 +388,11 @@ class Ckr6AutonomyService:
                 # existing current-head validation watcher own those stages.
                 return ReconcileOutcome(pr, "ci-repair-output-awaiting-publication", head)
             return None  # e.g. only the governance gate failed, not code.
-        except Exception:
-            return ReconcileOutcome(pr, "ci-debugging-pending", None,
-                                    "ckr6-ci-debugging-unverified")
+        except Exception as exc:
+            text = str(exc)
+            return ReconcileOutcome(
+                pr, "ci-debugging-pending", None,
+                text if text.startswith("ckr6-repair-") else "ckr6-ci-debugging-unverified")
 
     def _terminal_step(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
         """Closed PR: derive the terminal state; retire only a terminal record."""
@@ -790,7 +792,9 @@ class Ckr6AutonomyService:
         )
 
 
-def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadata, int, str], bool]:
+def bind_ci_debugging_callback(
+    trusted_host: Any, *, refused: Callable[[str], None] | None = None,
+) -> Callable[[AssignmentMetadata, int, str], bool]:
     """Connect the existing protected Coder host to autonomous CI reconciliation.
 
     Only the already-started exact task session can be resumed; this does not
@@ -819,10 +823,15 @@ def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadat
                 return False
             result = trusted_host.on_ci_run_completed(
                 assignment.task_id, pr_number=pr_number, run_id=run_id)
-            return (result is not None and result.admitted is True
-                    and result.reason == "repair-stage-executed"
-                    and result.output == "pass")
-        except Exception:
+            passed = (result is not None and result.admitted is True
+                      and result.reason == "repair-stage-executed"
+                      and result.output == "pass")
+            if not passed and refused is not None and result is not None:
+                refused(f"{result.reason}:{result.output}" if result.output else result.reason)
+            return passed
+        except Exception as exc:
+            if refused is not None:
+                refused(str(exc))
             return False
 
     return wake
