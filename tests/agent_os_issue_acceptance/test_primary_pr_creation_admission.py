@@ -33,6 +33,8 @@ def test_no_active_primary_pr_admits_creation_without_granting_write_authority()
         active_primary_prs=(),
         changed_files=1,
         in_scope_changed_files=1,
+        proposed_title="Fixture change",
+        proposed_body="Part of #2612",
     )
     assert result.creation_admitted is True
     assert result.action is PrimaryPrCreationAction.CREATE_PRIMARY_PR
@@ -79,6 +81,8 @@ def test_explicit_canonical_no_diff_contract_preserves_exception() -> None:
         changed_files=0,
         in_scope_changed_files=0,
         canonical_no_diff_permitted=True,
+        proposed_title="Fixture change",
+        proposed_body="Part of #2593",
     )
     assert result.creation_admitted is True
     assert result.action is PrimaryPrCreationAction.CREATE_PRIMARY_PR
@@ -182,6 +186,8 @@ def issue(number: int, objective_ref: str, *active: ActivePrimaryPr) -> BatchIss
         changed_files=1,
         in_scope_changed_files=1,
         active_primary_prs=active,
+        proposed_title="Fixture change",
+        proposed_body=f"Part of #{number}",
     )
 
 
@@ -496,3 +502,123 @@ def test_creation_is_refused_for_the_4550_body_shape():
     )
     assert result.creation_admitted is False
     assert result.reason_codes == ("primary-pr.closing-reference-conflict",)
+
+
+# --- Fix #2 (#3722): admission before publication AND editing ---
+
+SAFE_123 = "Part of #123 (non-closing); #123 remains open."
+
+
+def _edit(title, body, issue=123):
+    return admission.evaluate_primary_pr_text_admission(
+        issue_number=issue, proposed_title=title, proposed_body=body,
+    )
+
+
+@pytest.mark.parametrize(("title", "body"), [
+    ("t", "Closes #123\n\nSummary."),
+    ("t", SAFE_123),
+    ("fix(x): thing (#123)", "Part of #123\n\nSummary."),
+])
+def test_edit_admission_accepts_legitimate_closure_and_safe_non_closing(title, body):
+    result = _edit(title, body)
+    assert result.admitted is True
+    assert result.safe_alternative is None
+    assert result.github_writes_authorized is False
+
+
+@pytest.mark.parametrize(("title", "body", "reason"), [
+    ("t", "Part of #123\n\ndoes not close #123", "primary-pr.closing-reference-conflict"),
+    ("t", "Part of #123\n\nThis does not claim to implement or close #123.",
+     "primary-pr.closing-reference-conflict"),
+    ("Fixes #99", "Part of #123", "primary-pr.closing-reference-conflict"),
+    ("t", "Part of #123\n\nCloses #99", "ckr6-issue-link-ambiguous"),
+    ("t", "Summary only.", "ckr6-issue-link-missing"),
+    ("t", "Part of #123\nPart of #124", "ckr6-issue-link-ambiguous"),
+    ("t", "Part of #124", "primary-pr.link-target-mismatch"),
+    ("t", "Closes #124", "primary-pr.link-target-mismatch"),
+])
+def test_edit_admission_rejects_unsafe_or_unlinked_text(title, body, reason):
+    result = _edit(title, body)
+    assert result.admitted is False
+    assert result.reason_codes == (reason,)
+    assert result.safe_alternative == SAFE_123
+    assert result.github_writes_authorized is False
+
+
+def test_safe_alternative_itself_is_admitted_and_detector_clean():
+    from scripts.agent_os_issue_acceptance.parse_pr import (
+        detect_github_effective_closing_references,
+    )
+    assert detect_github_effective_closing_references(SAFE_123, "t") == ()
+    assert _edit("t", SAFE_123).admitted is True
+
+
+def test_creation_without_exact_proposed_text_is_not_admitted():
+    result = _create()
+    assert result.creation_admitted is False
+    assert result.action is PrimaryPrCreationAction.MANUAL_RECONCILIATION
+    assert result.reason_codes == ("primary-pr.proposed-text-missing",)
+    assert result.safe_alternative == (
+        "Part of #4531 (non-closing); #4531 remains open."
+    )
+
+
+def test_creation_rejection_carries_safe_alternative():
+    result = evaluate_primary_pr_creation_admission(
+        issue_number=4532, issue_open=True, evidence_current=True,
+        active_primary_prs=(), changed_files=1, in_scope_changed_files=1,
+        proposed_title="test(ckr2): isolate lesson host socket cleanup checks (#4532)",
+        proposed_body=BODY_4550,
+    )
+    assert result.creation_admitted is False
+    assert result.safe_alternative == (
+        "Part of #4532 (non-closing); #4532 remains open."
+    )
+
+
+def _batch_evidence(body, issue=123):
+    return BatchIssuePrimaryPrEvidence(
+        issue_number=issue, issue_open=True,
+        objective_ref="objective/one-focused-implementation",
+        changed_files=1, in_scope_changed_files=1,
+        proposed_title="t", proposed_body=body,
+    )
+
+
+def test_batch_packaging_blocks_unsafe_text_and_admits_safe_text():
+    unsafe = evaluate_batch_primary_pr_packaging(
+        issue_evidence=(_batch_evidence("Part of #123\n\ndoes not close #123"),),
+        evidence_current=True,
+    )
+    assert unsafe.packaging_admitted is False
+    assert unsafe.reason_codes == ("primary-pr.closing-reference-conflict",)
+    assert unsafe.per_issue_admissions[0][1].safe_alternative == SAFE_123
+
+    safe = evaluate_batch_primary_pr_packaging(
+        issue_evidence=(_batch_evidence(SAFE_123),),
+        evidence_current=True,
+    )
+    assert safe.packaging_admitted is True
+
+
+def test_batch_packaging_without_proposed_text_cannot_admit_creation():
+    result = evaluate_batch_primary_pr_packaging(
+        issue_evidence=(BatchIssuePrimaryPrEvidence(
+            issue_number=123, issue_open=True,
+            objective_ref="objective/one-focused-implementation",
+            changed_files=1, in_scope_changed_files=1,
+        ),),
+        evidence_current=True,
+    )
+    assert result.packaging_admitted is False
+    assert result.reason_codes == ("primary-pr.proposed-text-missing",)
+
+
+def test_bypassed_edit_is_still_caught_by_live_link_consumer():
+    """An edit published without admission cannot defeat the merge-time check."""
+    pull = _pull(BODY_4550, title="test(ckr2): cleanup (#4532)")
+    reader = _reader(pull, {"number": 4532, "state": "open"})
+    assert live_primary_issue_link_failure(4514, reader) == (
+        "primary-pr.closing-reference-conflict"
+    )
