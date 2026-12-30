@@ -419,7 +419,7 @@ def test_full_status_history_bound_refuses_unprovable_absence():
         calls.append(page)
         return [{"id": page * 100 + i, "context": "other"} for i in range(100)]
     client._call = fetch
-    with pytest.raises(GitHubTransportError, match="github-status-history-incomplete"):
+    with pytest.raises(GitHubTransportError, match="^github-status-history-incomplete$"):
         GitHubRestTransport.list_commit_statuses(client, A)
     assert calls == list(range(1, 21))
 
@@ -495,7 +495,10 @@ def test_parent_drift_after_evaluation_never_publishes_success(posts, capsys, li
     """A2: the final read compares the parent binding, not the SHA alone."""
     host = Host(live_parent=live_parent, link_error=link_error)
     assert cli._publish_verdict(host, ENABLED, gate.GateRun(ADMIT, PR, A, ISSUE)) == 1
-    assert _lines(capsys)[0]["reason"] == "ckr6-admission-binding-changed"
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-binding-changed",
+        "pr_number": PR, "head_sha": A, "issue_number": ISSUE,
+        "decision": ADMIT.as_dict()}]
     assert posts == []
 
 
@@ -601,7 +604,10 @@ def test_unconfirmed_publication_is_not_reported_as_published(posts, capsys, rec
     host = Host(recorded=recorded)
     host.read_admission_status = lambda head: recorded
     assert cli._publish_verdict(host, ENABLED, gate.GateRun(ADMIT, PR, A, ISSUE)) == 1
-    assert _lines(capsys)[0]["reason"] == "ckr6-admission-unconfirmed"
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-unconfirmed",
+        "pr_number": PR, "head_sha": A, "issue_number": ISSUE,
+        "decision": ADMIT.as_dict()}]
     assert posts == [(A, ADMIT)]  # exactly one post, never a blind retry
 
 
@@ -611,7 +617,10 @@ def test_readback_from_another_writer_is_unconfirmed(posts, capsys):
         raise GitHubTransportError("github-status-history-incomplete")
     host.read_admission_status = unknown
     assert cli._publish_verdict(host, ENABLED, gate.GateRun(ADMIT, PR, A, ISSUE)) == 1
-    assert _lines(capsys)[0]["reason"] == "ckr6-admission-unconfirmed"
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-unconfirmed",
+        "pr_number": PR, "head_sha": A, "issue_number": ISSUE,
+        "decision": ADMIT.as_dict()}]
     assert posts == [(A, ADMIT)]
 
 
@@ -636,7 +645,7 @@ def test_transport_confirms_the_echoed_status_record(record):
     from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
     client = _status_client({})
     client._call = lambda method, path, payload, expect: record
-    with pytest.raises(GitHubTransportError):
+    with pytest.raises(GitHubTransportError, match="^github-(status-unconfirmed|identifier-invalid)$"):
         GitHubRestTransport.create_commit_status(
             client, A, state="success", context=CONTEXT, description="d")
     client._call = lambda method, path, payload, expect: {
@@ -694,4 +703,74 @@ def test_writer_value_error_is_unconfirmed_not_published(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_admission_writer",
                         lambda env, *, head_sha: SimpleNamespace(publish=publish))
     assert cli._publish_verdict(Host(), ENABLED, gate.GateRun(ADMIT, PR, A, ISSUE)) == 1
-    assert _lines(capsys)[0]["reason"] == "ckr6-admission-unconfirmed"
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-unconfirmed",
+        "pr_number": PR, "head_sha": A, "issue_number": ISSUE,
+        "decision": ADMIT.as_dict()}]
+
+
+# --------------------------------- negative-lane survivor killers (run 52694578846)
+def test_live_binding_parent_equal_to_pr_is_ambiguous():
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = SimpleNamespace(read_pull=lambda pr: _pull(body=f"Part of #{PR}"))
+    assert service.read_live_binding(PR) == (A, None, gate.ISSUE_LINK_AMBIGUOUS)
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, "2", True, None])
+def test_newest_status_requires_positive_int_ids(bad_id):
+    rows = [{"id": bad_id, "context": CONTEXT, "state": "success", "description": "s",
+             "creator": {"login": WRITER, "type": "Bot", "id": 42}}]
+    service = SimpleNamespace(_writer_id=42, _writer=WRITER,
+                              _transport=SimpleNamespace(list_commit_statuses=lambda head: rows))
+    with pytest.raises(GitHubTransportError, match="^github-status-history-incomplete$"):
+        Ckr6AutonomyService._newest_written_status(service, A, CONTEXT)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"sha": 7}, {"sha": "xyz"}, {"state": "green"}, {"context": 7}, {"context": ""},
+    {"description": 7}, {"description": ""}, {"description": "x" * 141},
+])
+def test_create_commit_status_validates_every_field(kwargs):
+    from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+    client = _status_client({})
+    client._call = lambda *a, **k: pytest.fail("invalid status must not be posted")
+    call = {"sha": A, "state": "success", "context": CONTEXT, "description": "d", **kwargs}
+    with pytest.raises(GitHubTransportError, match="^github-status-invalid$"):
+        GitHubRestTransport.create_commit_status(client, **call)
+
+
+@pytest.mark.parametrize("description", ["x", "x" * 140])
+def test_create_commit_status_accepts_description_bounds(description):
+    from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+    client = _status_client({})
+    client._call = lambda method, path, payload, expect: {
+        "id": 7, "state": "success", "context": CONTEXT, "description": description}
+    assert GitHubRestTransport.create_commit_status(
+        client, A, state="success", context=CONTEXT, description=description) == 7
+
+
+@pytest.mark.parametrize("sha", [7, "xyz", A.upper()])
+def test_list_commit_statuses_validates_sha(sha):
+    from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+    with pytest.raises(GitHubTransportError, match="^github-identifier-invalid$"):
+        GitHubRestTransport.list_commit_statuses(_status_client({1: []}), sha)
+
+
+@pytest.mark.parametrize("batch", [
+    {"id": 1}, [{"id": i} for i in range(1, 102)], [{"id": 1}, "row"],
+])
+def test_list_commit_statuses_validates_batch_shape(batch):
+    from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+    with pytest.raises(GitHubTransportError, match="^github-response-invalid$"):
+        GitHubRestTransport.list_commit_statuses(_status_client({1: batch}), A)
+
+
+def test_admitted_link_reason_without_issue_never_publishes(posts, capsys):
+    decision = gate.GateDecision(True, gate.ISSUE_LINK_MISSING)
+    host = Host(live_parent=None)
+    assert cli._publish_verdict(host, ENABLED, gate.GateRun(decision, PR, A)) == 1
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-binding-changed",
+        "pr_number": PR, "head_sha": A, "issue_number": None,
+        "decision": decision.as_dict()}]
+    assert posts == []

@@ -309,14 +309,12 @@ def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: 
     if live_head != run.head_sha:
         _emit({"state": "not-published", "reason": "ckr6-admission-head-moved", **binding})
         return _EXIT_BLOCKED
+    bound = (run.issue_number is None and not run.decision.admitted
+             and run.decision.reason_code in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS)
+             and live_parent is None)
     if run.issue_number is not None:
         expected_parent = None if run.issue_number == run.pr_number else run.issue_number
         bound = link_error is None and live_parent == expected_parent
-    elif not run.decision.admitted and run.decision.reason_code in (
-            ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS):
-        bound = live_parent is None
-    else:
-        bound = False
     if not bound:
         _emit({"state": "not-published", "reason": "ckr6-admission-binding-changed", **binding})
         return _EXIT_BLOCKED
@@ -332,7 +330,7 @@ def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: 
     try:
         recorded = service.read_admission_status(run.head_sha)
     except Exception:
-        recorded = None
+        recorded = ()
     if recorded != admission_status(run.decision):
         _emit({"state": "not-published", "reason": "ckr6-admission-unconfirmed", **binding})
         return _EXIT_BLOCKED
