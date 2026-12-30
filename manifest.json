@@ -17,7 +17,7 @@
  "files": {
   "README.md": {
    "bytes": 2681,
-   "sha256": "627b1659a78587916831e82f2e54384b1bc7bb04287743da1b35763a372b3303"
+   "sha256": "1b3851e2bd1e1463509256c9979779d3ffee8add6d36cee3e3c1053db4c3c71f"
   },
   "architecture.c4": {
    "bytes": 122416,
@@ -1033,15 +1033,15 @@
   },
   "query/runtime-receipts.json": {
    "bytes": 55806,
-   "sha256": "a1cc97862481b02f9eecce9b060faf73983b628f140de80aefb56c9a9ef826c3"
+   "sha256": "7cd7c054235bb9027ca71e386e5a1cdf841c34005731560198de75143087eb78"
   },
   "query/symbols.json": {
    "bytes": 828953,
    "sha256": "c3f6c8f1e9465794b93a5c186730eea4c5f30b3e3e6521bd9d3e1408ccefac25"
   },
   "query/workflow-observations.json": {
-   "bytes": 43788,
-   "sha256": "ea67e1cb7d0848804d268fac526ef4af7e78db3bed4bd601e67bfd22fb0dd09a"
+   "bytes": 44090,
+   "sha256": "f52455c478bb90a0bbe7720de02db699027c1dc7cc8f9f53c8fa5469b411202d"
   },
   "query/workflows.json": {
    "bytes": 66208,
@@ -1053,7 +1053,7 @@
   "current_when": "source_commit equals the current commit of refs/heads/main",
   "max_age_hours": 30
  },
- "generated_at": "2026-12-30T06:34:23Z",
+ "generated_at": "2026-12-30T06:57:27Z",
  "graph_schema": "agent-os-linked-architecture/v1",
  "likec4": {
   "compiler": "likec4@1.61.1",
@@ -1061,8 +1061,8 @@
  },
  "producer": {
   "run_attempt": 1,
-  "run_id": 52695074889,
-  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52695074889",
+  "run_id": 52698315886,
+  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52698315886",
   "workflow": ".github/workflows/agent-os-architecture-live.yml"
  },
  "repository": "Blummer92/agent-os",

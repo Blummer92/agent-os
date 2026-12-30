@@ -1,12 +1,12 @@
 {
  "collection": {
-  "collected_at": "2026-12-30T06:31:19Z",
+  "collected_at": "2026-12-30T06:54:50Z",
   "malformed_dropped": 0,
   "refused": {
    "ckr6-producer-result-blocked": 17,
    "operation-not-receipted": 2,
    "request-invalid": 1,
-   "request-scope-mismatch": 1
+   "request-scope-mismatch": 2
   },
   "status": "collected"
  },
