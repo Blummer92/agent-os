@@ -22,6 +22,7 @@ from .parse_pr import (
     ISSUE_LINK_AMBIGUOUS,
     ISSUE_LINK_MISSING,
     closing_reference_conflicts,
+    detect_github_effective_closing_references,
     linked_issue_from_pr_body,
 )
 
@@ -326,10 +327,39 @@ def live_primary_issue_link_failure(
             exact_file_draft_route.verify(pr_number, get_json, check_git=False)
             return None
         issue = get_json(f"{api}/issues/{issue_number}")
+        if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
+            return LINK_TARGET_NOT_OPEN_ISSUE
+        # Commit messages close issues too once they reach the default
+        # branch, and a web-UI merge bypasses host merge authorization, so
+        # the required status scans them with the same rule. A closing
+        # reference in a commit is allowed only when the PR description
+        # itself carries the standalone closing directive for the issue.
+        body = pull.get("body") if type(pull.get("body")) is str else ""
+        body_closes = any(
+            ref.target == f"#{issue_number}"
+            for ref in detect_github_effective_closing_references(body)
+        )
+        page = 1
+        while True:
+            commits = get_json(f"{api}/pulls/{pr_number}/commits?per_page=100&page={page}")
+            if type(commits) is not list:
+                return CLOSING_REFERENCE_CONFLICT
+            for entry in commits:
+                message = ""
+                if isinstance(entry, Mapping) and isinstance(entry.get("commit"), Mapping):
+                    raw = entry["commit"].get("message")
+                    message = raw if type(raw) is str else ""
+                if not message:
+                    return CLOSING_REFERENCE_CONFLICT
+                if closing_reference_conflicts("", message, issue_number):
+                    return CLOSING_REFERENCE_CONFLICT
+                if not body_closes and detect_github_effective_closing_references(message):
+                    return CLOSING_REFERENCE_CONFLICT
+            if len(commits) < 100:
+                break
+            page += 1
     except ValueError as exc:  # includes the route's finite VerificationFailure
         return str(exc)
-    if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
-        return LINK_TARGET_NOT_OPEN_ISSUE
     return None
 
 
@@ -351,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
             "(fix, close, resolve, address) before an issue or PR number: GitHub treats that "
             "wording as a closing reference even when negated, including for the linked issue. "
             "Only a standalone 'Closes #<number>' line, with no 'Part of' line for that issue, "
-            "may carry closing wording."
+            "may carry closing wording. The same rule applies to every commit message in the PR."
             if failure in (ISSUE_LINK_AMBIGUOUS, CLOSING_REFERENCE_CONFLICT)
             else "Put 'Part of #<number>' on its own line in the description, naming one open issue."
         )

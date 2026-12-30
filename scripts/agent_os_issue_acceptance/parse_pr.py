@@ -404,9 +404,13 @@ def dual_implemented_issue_claims(
 # claim counts; generic mentions and "Non-closing" lists do not select an issue.
 ISSUE_LINK_MISSING = "ckr6-issue-link-missing"
 ISSUE_LINK_AMBIGUOUS = "ckr6-issue-link-ambiguous"
-_LOCAL_TARGET = rf"(?:{_URL_TARGET}|#(?P<number>\d+))\b"
+_LOCAL_TARGET = (
+    rf"(?:{_URL_TARGET}|{_CANONICAL_REPOSITORY}#(?P<qualified_number>\d+)"
+    rf"|#(?P<number>\d+))\b"
+)
 _CLOSING_CLAIM_RE = re.compile(
-    rf"^[ \t]*(?:{_SUPPORTED_KEYWORDS})(?:\s*:\s*|\s+){_LOCAL_TARGET}",
+    rf"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(?:{_SUPPORTED_KEYWORDS})"
+    rf"(?:\s*:\s*|\s+){_LOCAL_TARGET}",
     re.IGNORECASE | re.MULTILINE,
 )
 _PART_OF_CLAIM_RE = re.compile(
@@ -422,7 +426,7 @@ def _this_repo_number(match: re.Match[str]) -> int | None:
         if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
             return None  # a reference into another tracker binds nothing here
         return int(url_number)
-    return int(match.group("number"))
+    return int(match.group("qualified_number") or match.group("number"))
 
 
 def _linkage_claims(
@@ -517,7 +521,7 @@ def closing_reference_conflicts(title: object, body: object, issue: int) -> bool
     for _start, end in spans:
         line_end = masked.find("\n", end)
         trailing = masked[end:] if line_end == -1 else masked[end:line_end]
-        if not re.fullmatch(r"[ \t]*\.?[ \t]*\r?", trailing):
+        if not re.fullmatch(r"(?:\*\*)?[ \t]*\.?[ \t]*\r?", trailing):
             return True
     return any(
         not _overlaps(match.span(), spans)

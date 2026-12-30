@@ -340,11 +340,14 @@ def test_proposed_title_and_body_are_supplied_together():
         _create(proposed_title="t")
 
 
-def _reader(pull, issue=None):
+def _reader(pull, issue=None, commits=()):
     base = f"https://api.github.com/repos/{route.REPO}"
     records = {f"{base}/pulls/{pull['number']}": pull}
     if issue is not None:
         records[f"{base}/issues/{issue['number']}"] = issue
+    records[f"{base}/pulls/{pull['number']}/commits?per_page=100&page=1"] = [
+        {"commit": {"message": message}} for message in commits
+    ]
 
     def get(url):
         if url not in records:
@@ -481,6 +484,11 @@ def test_closing_wording_outside_the_standalone_directive_is_refused(title, body
     ("fix(x): thing (#4531)", "Part of #4531"),
     ("t", "Closes #4531."),
     ("t", "Part of #4531\nNon-closing: #4531."),
+    # F4: bullet, bold, and canonical-repo-qualified directive forms.
+    ("t", "- Closes #4531"),
+    ("t", "**Closes #4531**"),
+    ("t", "- **Closes #4531**"),
+    ("t", "Closes Blummer92/agent-os#4531"),
 ])
 def test_legitimate_linkage_and_standalone_closure_pass(title, body):
     pull = _pull(body, title=title)
@@ -496,3 +504,28 @@ def test_creation_is_refused_for_the_4550_body_shape():
     )
     assert result.creation_admitted is False
     assert result.reason_codes == ("primary-pr.closing-reference-conflict",)
+
+
+@pytest.mark.parametrize(("body", "commits"), [
+    # F2: commit messages close issues at merge; negated, prose, cross-repo,
+    # and standalone forms all conflict with a non-closing description.
+    ("Part of #4531", ["fix: thing\n\nThis does not close #4531."]),
+    ("Part of #4531", ["Closes #4531"]),
+    ("Part of #4531", ["fix: thing", "This fixes octo-org/octo-repo#100."]),
+    ("Closes #4531", ["This does not close #4531."]),
+    ("Closes #4531", ["Closes #999"]),
+])
+def test_commit_message_closing_wording_is_refused(body, commits):
+    pull = _pull(body, title="t")
+    reader = _reader(pull, OPEN_ISSUE, commits=commits)
+    assert live_primary_issue_link_failure(4514, reader) == "primary-pr.closing-reference-conflict"
+
+
+@pytest.mark.parametrize(("body", "commits"), [
+    ("Part of #4531", ["fix(linkage): require one valid primary issue (#4531)"]),
+    ("Closes #4531", ["Closes #4531"]),
+    ("Closes #4531", ["fix: thing (#4531)"]),
+])
+def test_commit_messages_without_stray_closing_wording_pass(body, commits):
+    pull = _pull(body, title="t")
+    assert live_primary_issue_link_failure(4514, _reader(pull, OPEN_ISSUE, commits=commits)) is None

@@ -907,9 +907,11 @@ def test_workflow_binds_linkage_to_the_required_status():
     assert names.index("Install validation dependencies") < names.index("Verify primary issue linkage")
     # Ready reuse must not be able to skip it.
     assert names.index("Verify primary issue linkage") < names.index("Reuse exact-head Draft aggregate evidence")
-    assert linkage["run"].split() == [
-        "python", "-m", "scripts.agent_os_issue_acceptance.primary_pr_creation_admission",
-        "--repository", '"$GITHUB_REPOSITORY"', "--pr-number", '"$PR_NUMBER"']
+    # The step asserts the linked:true verdict, not just exit 0, so a module
+    # without an entry point cannot pass vacuously.
+    assert "python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in linkage["run"]
+    assert '--repository "$GITHUB_REPOSITORY" --pr-number "$PR_NUMBER"' in linkage["run"]
+    assert """grep -q '"linked": true'""" in linkage["run"]
     assert linkage["env"]["PR_NUMBER"] == steps["Project exact-current main health"]["env"]["PR_NUMBER"]
     assert validate["permissions"]["issues"] == "read"
     assert validate["outputs"]["linkage_outcome"] == "${{ steps.linkage.outcome }}"

@@ -438,3 +438,12 @@ def test_withdrawal_check_runs_with_only_its_installed_dependency(tmp_path: Path
         env={"PATH": os.environ["PATH"], "PYTHONPATH": str(tmp_path)})
     assert done.returncode == 1, done.stderr
     assert json.loads(done.stdout)["reason_code"] == "repository-not-allowed"
+
+
+def test_withdrawal_verify_step_asserts_the_linked_verdict() -> None:
+    # F3: exit 0 alone is vacuous when the module on main has no entry
+    # point; the step must assert the linked:true JSON verdict.
+    verify = next(s for s in _withdrawal_job()["steps"]
+                  if s.get("name") == "Verify primary issue linkage")
+    assert "python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in verify["run"]
+    assert """grep -q '"linked": true'""" in verify["run"]
