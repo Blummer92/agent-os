@@ -1,5 +1,5 @@
 {
- "commit": "0b298805f8254498861b1b6122af75ab1fbd3915",
+ "commit": "931f112315723dac8631cdb45f9c841f44e69925",
  "counts": {
   "edges": 16596,
   "nodes": 9348,
@@ -1269,7 +1269,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-29T21:37:37Z",
+  "latest_verified_at": "2026-12-30T06:02:51Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
