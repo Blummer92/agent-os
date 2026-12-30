@@ -15,6 +15,7 @@ import ast
 import base64
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -26,6 +27,7 @@ from urllib.parse import quote
 from agent_memory_context_manager.pr_history_index import (
     _NAME,
     HistoricalPrEvidence,
+    _path as _indexable,
     evidence_digest,
 )
 from agent_memory_context_manager.pr_history_phase3 import (
@@ -43,9 +45,10 @@ from .ckr6_card_evidence import github_reader, observe_exact_head_technical_ci
 from .ckr6_github_bridge import _technical_ci_lines
 from .ckr6_production.config import GITHUB_REPOSITORY
 from .ckr6_repair_review import (
-    _API, _CODE_SUFFIXES, _SHA, _SUITE_JOBS, _WEB, _WORKFLOW_LABELS, ReviewRefused,
-    _change_lines, _code, _compare, _current_pull, _excerpt, _fence, _hunks, _is_path,
-    _is_test_path, _job_lines, _literal, _public, _review_line, _reviewed_lesson, _test_jobs,
+    _AGGREGATE_JOB, _API, _CODE_SUFFIXES, _SHA, _SUITE_JOBS, _WEB,
+    ReviewRefused, _all_observed, _change_lines, _code, _compare, _current_pull, _excerpt,
+    _fence, _hunks, _is_path, _is_test_path, _job_lines, _literal, _public, _review_line,
+    _reviewed_catalog, _reviewed_lesson, _test_jobs,
 )
 
 MARKER = "<!-- agent-os-pr-history:v1 head={head} -->"
@@ -106,18 +109,42 @@ def _added_block(patch: object, wanted: set[str]) -> tuple[int, int, str] | None
     return block[0][0], block[-1][0], "\n".join(row for _, row in block)
 
 
-def _definitions(github, path: str, ref: str, lines: set[int]) -> dict[str, tuple[int, int]]:
-    """Innermost Python definitions that contain any of these lines."""
-    if not lines or not path.endswith(".py"):
+def _patch_left_out(entry: Mapping) -> bool:
+    """GitHub returns no patch for a large edit; a rename without edits has none."""
+    return not entry.get("patch") and entry.get("changes") != 0
+
+
+def _spans(node: ast.AST, prefix: str = ""):
+    """(length, first line, last line, qualified name) of every definition."""
+    for child in ast.iter_child_nodes(node):
+        inner = prefix
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            end = child.end_lineno or child.lineno
+            yield end - child.lineno, child.lineno, end, prefix + child.name
+            inner = f"{prefix}{child.name}."
+        yield from _spans(child, inner)
+
+
+def _definitions(github, entry: Mapping, ref: str,
+                 lines: set[int]) -> dict[str, tuple[int, int]] | None:
+    """Innermost Python definitions that contain any of these lines.
+
+    None means the file could not be read, which is not the same as no match.
+    """
+    path = entry["filename"]
+    if not lines or not path.endswith(".py") or entry.get("status") == "removed":
         return {}
     try:
-        entry = github.read_json(f"{_API}/contents/{quote(path, safe='/')}", {"ref": ref})
-        tree = ast.parse(base64.b64decode(entry["content"]))
-    except (RuntimeError, KeyError, TypeError, ValueError, SyntaxError):
+        blob = github.read_json(f"{_API}/contents/{quote(path, safe='/')}", {"ref": ref})
+        if blob["encoding"] != "base64":  # GitHub leaves out the content of a large file.
+            return None
+        source = base64.b64decode(blob["content"])
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return None
+    try:
+        spans = list(_spans(ast.parse(source)))
+    except (SyntaxError, ValueError, RecursionError):
         return {}
-    spans = [(node.end_lineno - node.lineno, node.lineno, node.end_lineno, node.name)
-             for node in ast.walk(tree)
-             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
     found = {}
     for line in lines:
         inside = [span for span in spans if span[1] <= line <= span[2]]
@@ -163,12 +190,13 @@ def _collect(github, rows: list[dict], head: str):
     """Read every file of each candidate with the resumable history collector.
 
     Its pull request listing is answered with the candidates; its file requests
-    go to GitHub, and their patches are kept for comparison.
+    go to GitHub, and their entries are kept for comparison. A pull request the
+    request budget does not reach has no record.
     """
     keys = ("number", "updated_at", "merged_at", "merge_commit_sha")
     listing = sorted(({key: row[key] for key in keys} for row in rows),
                      key=lambda row: row["updated_at"], reverse=True)
-    patches: dict[int, dict[str, object]] = {}
+    entries: dict[int, dict[str, dict]] = {}
 
     def get_json(url: str) -> object:
         if url.startswith(f"{_API}/pulls?"):
@@ -176,18 +204,21 @@ def _collect(github, rows: list[dict], head: str):
         page = github.read_json(url, None)
         number = int(url[len(f"{_API}/pulls/"):].split("/", 1)[0])
         for entry in page:
-            patches.setdefault(number, {})[entry["filename"]] = entry.get("patch")
+            entries.setdefault(number, {})[entry["filename"]] = entry
         return page
 
     budget = BatchBudget(max_requests=64, pr_page_size=50, file_page_size=30)
     batch = collect_history_batch(
         get_json, budget=budget,
         checkpoint=start_history(GITHUB_REPOSITORY, head, _SINCE, budget=budget))
-    return batch.records, patches
+    return batch.records, entries
 
 
 def _ranked(records, head: str, paths: tuple[str, ...], symbols: Mapping[int, tuple]) -> list[int]:
     """Order the pull requests with the history index, which requires exact overlap."""
+    if not all(map(_indexable, paths)):  # The index refuses long paths: newest first.
+        return sorted((record.pr_number for record in records if set(record.paths) & set(paths)),
+                      reverse=True)
     rows = []
     for record in records:
         overlap = tuple(path for path in record.paths if path in paths)
@@ -217,26 +248,36 @@ def _ranked(records, head: str, paths: tuple[str, ...], symbols: Mapping[int, tu
 
 
 def find_history(github, *, pr: int, base: str, head: str, files: list[dict]) -> dict:
-    """Code-level evidence from earlier pull requests, or "unavailable"."""
-    result = {"state": "read", "findings": [], "file_only": [], "examined": 0}
+    """Code-level evidence from earlier pull requests, or "unavailable".
+
+    ``uncompared`` lists candidates whose code could not all be read and that show
+    no evidence, so they are never described as unrelated.
+    """
+    result = {"state": "read", "findings": [], "file_only": [], "uncompared": [], "examined": 0}
     paths = _code_paths(files)
     if not paths:
         return result
     try:
         rows = _candidates(github, paths, base, pr)
-        records, patches = _collect(github, rows, head) if rows else ((), {})
+        records, entries = _collect(github, rows, head) if rows else ((), {})
     except (RuntimeError, OSError, KeyError, TypeError, ValueError) as exc:
         # Finite reader and collector codes; never file or comment content.
         print(f"pr-history: read failed ({type(exc).__name__}: {str(exc)[:80]})", file=sys.stderr)
         return {**result, "state": "unavailable"}
     current = {}
+    # A line this change also adds, here or in another file, was moved and not removed.
+    readded = {line for row in files for line in _edits(row.get("patch"))[1]}
     for row in files:
         old = row.get("previous_filename", row["filename"])
         if old in paths:
             removed, _, touched = _edits(row.get("patch"))
-            current[old] = (row["filename"], removed, touched,
-                            _definitions(github, row["filename"], head, touched))
+            current[old] = (
+                row["filename"],
+                {line: number for line, number in removed.items() if line not in readded},
+                touched,
+                None if _patch_left_out(row) else _definitions(github, row, head, touched))
     by_number = {row["number"]: row for row in rows}
+    unread = by_number.keys() - {record.pr_number for record in records}
     evidence, symbols = {}, {}
     for record in records:
         item = by_number[record.pr_number]
@@ -245,9 +286,12 @@ def find_history(github, *, pr: int, base: str, head: str, files: list[dict]) ->
                  "merged_at": str(item["merged_at"]), "lines": [], "definitions": [],
                  "links": {}, "excerpt": None, "focus": None}
         for path, (filename, removed, touched, definitions) in current.items():
-            patch = patches.get(record.pr_number, {}).get(path)
-            if patch is None:
+            entry = entries.get(record.pr_number, {}).get(path)
+            if entry is None:
                 continue
+            if definitions is None or _patch_left_out(entry):
+                unread.add(record.pr_number)
+            patch = entry.get("patch")
             _, added, their_touched = _edits(patch)
             shared = [line for line in removed if line in added]
             if shared:
@@ -258,7 +302,10 @@ def find_history(github, *, pr: int, base: str, head: str, files: list[dict]) ->
                                             path=path, sha=theirs_head)
                     found["focus"] = {"path": filename, "line": removed[shared[0]]}
             if definitions:
-                theirs = _definitions(github, path, theirs_head, their_touched)
+                theirs = _definitions(github, entry, theirs_head, their_touched)
+                if theirs is None:
+                    unread.add(record.pr_number)
+                    theirs = {}
                 for name in sorted(definitions.keys() & theirs.keys()):
                     start, end = theirs[name]
                     found["links"][name] = f"{_WEB}/blob/{theirs_head}/{quote(path)}#L{start}-L{end}"
@@ -267,16 +314,20 @@ def find_history(github, *, pr: int, base: str, head: str, files: list[dict]) ->
                     found["focus"] = found["focus"] or {"path": filename, "line": min(inside)}
         found["definitions"] = sorted(found["links"])
         evidence[record.pr_number] = found
-        symbols[record.pr_number] = tuple(
-            name for name in found["definitions"] if _NAME.fullmatch(name))[:_MAX_SYMBOLS]
+        # The index holds plain names; the comparison above used qualified ones.
+        symbols[record.pr_number] = tuple(dict.fromkeys(
+            name for name in (full.rsplit(".", 1)[-1] for full in found["definitions"])
+            if _NAME.fullmatch(name)))[:_MAX_SYMBOLS]
     ordered = [evidence[number]
                for number in _ranked(records, head, tuple(sorted(current)), symbols)]
     strong = [row for row in ordered if row["lines"] or row["definitions"]]
     # Stable, so the index order breaks ties.
     strong.sort(key=lambda row: (-len(row["lines"]), -len(row["definitions"])))
-    return {**result, "findings": strong, "examined": len(records),
+    uncompared = sorted(unread - {row["number"] for row in strong}, reverse=True)
+    return {**result, "findings": strong, "uncompared": uncompared,
+            "examined": len(by_number) - len(uncompared),
             "file_only": [row["number"] for row in ordered
-                          if not row["lines"] and not row["definitions"]]}
+                          if row not in strong and row["number"] not in unread]}
 
 
 def _title(value: str) -> str:
@@ -289,6 +340,8 @@ def _title(value: str) -> str:
 def _earlier_lines(excerpt: Mapping) -> list[str]:
     try:
         text = _public(excerpt["text"])
+        if re.search(r"\r(?!\n|\Z)", text):  # Markdown ends a line here, leaving the indent.
+            raise ReviewRefused("excerpt-line-unsafe")
     except ReviewRefused:
         return ["    (excerpt withheld)"]
     fence = _fence(text)
@@ -310,7 +363,8 @@ def history_lines(history: Mapping, catalog: Mapping) -> list[str]:
     if history["state"] != "read":
         return ["**Earlier pull requests:** history could not be read, so none is listed."]
     findings, file_only = history["findings"], history["file_only"]
-    if not findings and not file_only:
+    uncompared = history["uncompared"]
+    if not findings and not file_only and not uncompared:
         return ["**Earlier pull requests:** No earlier merged pull request changed these files."]
     lines = ["**What earlier pull requests show**", ""]
     for position, row in enumerate(findings[:_MAX_SHOWN]):
@@ -334,19 +388,29 @@ def history_lines(history: Mapping, catalog: Mapping) -> list[str]:
     if file_only:
         links = ", ".join(f"[#{number}]({_WEB}/pull/{number})" for number in file_only)
         lines.append(f"- Also changed these files, with no shared lines or functions: {links}.")
-        lines += [f"- {lesson}" for lesson in
-                  (_lesson_line(catalog, number) for number in file_only) if lesson]
+    if uncompared:
+        links = ", ".join(f"[#{number}]({_WEB}/pull/{number})" for number in uncompared)
+        lines.append("- Also changed these files, but could not be compared because not all "
+                     f"of the code was available: {links}.")
+    lines += [f"- {lesson}" for lesson in
+              (_lesson_line(catalog, number) for number in (*file_only, *uncompared)) if lesson]
     return lines
 
 
-def _test_headline(jobs: list) -> str:
+def _test_headline(jobs: list, snapshot: Mapping) -> str:
     conclusions = [row.get("conclusion") for _, row in jobs]
     if any(value not in (None, "success") for value in conclusions):
-        return "Tests failed on this head."
+        return "A test job failed on this head."
     if None in conclusions:
         return "Tests on this head have not finished."
-    if not {row["name"] for _, row in jobs} & set(_SUITE_JOBS):
+    if not _all_observed(snapshot):
+        return "Not every test workflow could be read for this head."
+    names = {row["name"] for _, row in jobs}
+    if not names & set(_SUITE_JOBS):
         return "No test suite result is recorded for this head."
+    if _AGGREGATE_JOB not in names:
+        return ("No new execution-service test failures on this exact head; "
+                "the full test suite has not run.")
     return "Tests passed on this exact head."
 
 
@@ -366,8 +430,7 @@ def _build(github, pr: int, head: str, catalog: Mapping | None) -> tuple[str | N
     history = find_history(github, pr=pr, base=base, head=head, files=files)
     if not history["findings"]:  # Say nothing rather than list filenames.
         return None, history
-    if catalog is None:
-        from scripts.agent_os_notion_lessons_write.catalog import LESSONS as catalog
+    catalog = _reviewed_catalog(files, catalog)
     jobs, snapshot = _test_jobs(github, pr, head)
     added = sum(row.get("additions", 0) for row in files)
     removed = sum(row.get("deletions", 0) for row in files)
@@ -378,11 +441,11 @@ def _build(github, pr: int, head: str, catalog: Mapping | None) -> tuple[str | N
         f"[Full PR diff at this head]({_WEB}/compare/{base}...{head}) · "
         f"{len(files)} files, +{added} −{removed}", "",
         *history_lines(history, catalog), "",
-        f"**{_test_headline(jobs)}**", *_job_lines(jobs), "",
+        f"**{_test_headline(jobs, snapshot)}**", *_job_lines(jobs), "",
         _review_line(github, pull, head), "",
         "<details>", "<summary>All workflow results</summary>", "",
         *_technical_ci_lines(snapshot, expected_head=head, expected_pr=pr), "", "</details>", "",
-        f"<sub>Advisory. Compared {history['examined']} earlier merged pull requests that "
+        f"<sub>Advisory. Compared {history['examined']} recent merged pull requests that "
         "changed these files. A shared line or function does not show that an earlier change "
         "or lesson applies here. It selects no lesson and changes no CKR6 authorization.</sub>",
     ]) + "\n"
@@ -395,11 +458,23 @@ def build_history_review(github, *, pr: int, head: str,
     return _build(github, pr, head, catalog)[0]
 
 
+def _no_evidence(history: Mapping) -> str:
+    if history["uncompared"]:
+        return ("No shared line or function was found, but some earlier pull requests that "
+                "changed these files could not be compared.")
+    return "No earlier pull request that was compared shares a line or function with this change."
+
+
 def publish_history_review(github, write: Callable[[str, str, str], object], *, pr: int,
                            head: str, catalog: Mapping | None = None) -> dict:
-    """Keep one bot comment per pull request current with its head."""
+    """Keep one bot comment per pull request current with its head.
+
+    A failed history read writes nothing, so it cannot replace a good comment.
+    """
     try:
         body, history = _build(github, pr, head, catalog)
+        if history["state"] != "read":
+            return {"action": "none", "history": history["state"]}
         existing = next((
             row for row in github.list_issue_comments(GITHUB_REPOSITORY, pr)
             if str(row.get("body", "")).startswith(_MARKER_PREFIX)
@@ -407,9 +482,8 @@ def publish_history_review(github, write: Callable[[str, str, str], object], *, 
         if body is None:
             if existing is None:
                 return {"action": "none", "history": history["state"],
-                        "examined": history["examined"]}
-            why = ("History could not be read." if history["state"] != "read" else
-                   "No earlier pull request shares a line or function with this change.")
+                        "examined": history["examined"], "uncompared": history["uncompared"]}
+            why = _no_evidence(history)
             body = f"{MARKER.format(head=head)}\n### Related history · `{head[:12]}`\n\n{why}\n"
         if existing is not None and existing["body"] == body:
             return {"action": "unchanged", "comment_id": existing["id"]}
@@ -432,8 +506,8 @@ def wait_for_tests(github, pr: int, head: str, *, minutes: int,
     deadline = clock() + minutes * 60
     while True:
         snapshot = observe_exact_head_technical_ci(github, GITHUB_REPOSITORY, pr, head)
-        runs = [run for run in snapshot["runs"] if run["workflow"] in _WORKFLOW_LABELS]
-        if runs and all(run["status"] == "completed" for run in runs):
+        if _all_observed(snapshot) and all(
+                run["status"] == "completed" for run in snapshot["runs"]):
             return True
         if clock() >= deadline:
             return False
@@ -477,7 +551,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.publish:
             body, history = _build(github, args.pr, args.head, None)
             _require_read(parser, history["state"])
-            sys.stdout.write(body or "No earlier pull request shares code with this change.\n")
+            sys.stdout.write(body or _no_evidence(history) + "\n")
             return 0
         write = _writer(token)
         first = publish_history_review(github, write, pr=args.pr, head=args.head)
@@ -485,8 +559,9 @@ def main(argv: list[str] | None = None) -> int:
         _require_read(parser, first.get("history", "read"))
         if (args.wait_minutes and first["action"] in ("created", "updated", "unchanged")
                 and wait_for_tests(github, args.pr, args.head, minutes=args.wait_minutes)):
-            print(json.dumps(publish_history_review(github, write, pr=args.pr, head=args.head),
-                             sort_keys=True))
+            final = publish_history_review(github, write, pr=args.pr, head=args.head)
+            print(json.dumps(final, sort_keys=True), flush=True)
+            _require_read(parser, final.get("history", "read"))
     except (ValueError, OSError, RuntimeError) as exc:
         parser.exit(1, f"No review: {exc}\n")
     return 0

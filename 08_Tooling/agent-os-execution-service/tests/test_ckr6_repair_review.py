@@ -30,6 +30,9 @@ PATCH = """@@ -10,6 +10,8 @@ def admit(result):
 TEST_SOURCE = "import pytest\n\n\ndef test_not_needed_is_admitted():\n    assert True\n"
 EXACT_ID = "CKR6 exact-ID full-suite baseline comparison"
 FOCUSED = "CKR6 focused independent QA (exact head)"
+PLAN = "Run validation plan"
+AGGREGATE = "Run aggregate validation"
+GATE_FILE, VALIDATION_FILE = "agent-os-ckr6-mutation-gate.yml", "agent-os-validation.yml"
 
 
 def old_pull(number, head="1" * 40, title="fix: admit sufficient results",
@@ -57,6 +60,9 @@ class World:
         self.jobs = [job(1, EXACT_ID), job(2, FOCUSED),
                      job(3, "CKR6 full-suite (candidate shard 0)"),
                      job(4, "CKR6 full-suite (candidate shard 1)")]
+        # A Draft PR: the plan runs and the aggregate job is skipped.
+        self.validation_jobs = [job(20, PLAN), job(21, "aggregate-name-expression", "skipped")]
+        self.unreadable_workflows = set()
         self.history = {SOURCE: [{"sha": "e" * 40}]}
         self.commit_pulls = {"e" * 40: [old_pull(OLD_PR)]}
         self.previous_files = {OLD_PR: [
@@ -64,7 +70,7 @@ class World:
         self.sources = {}
         self.reviews, self.comments, self.reads = [], [], []
         self.history_error = False
-        self.contents = {TEST: TEST_SOURCE}
+        self.contents = {TEST: TEST_SOURCE, SOURCE: "status = 1\n"}
 
     def read_pull(self, number):
         assert number == PR
@@ -105,12 +111,15 @@ class World:
         return list(self.reviews)
 
     def list_workflow_runs(self, filename, params):
-        if filename != "agent-os-ckr6-mutation-gate.yml":
-            return {"workflow_runs": []}
-        return {"workflow_runs": [self._run()]}
+        if filename in self.unreadable_workflows:
+            raise RuntimeError("github-timeout")
+        return {"workflow_runs": [self._run() if filename == GATE_FILE else self._validation_run()]}
 
     def read_workflow_run(self, run_id):
-        return self._run()
+        return self._run() if run_id == "81" else self._validation_run()
+
+    def _validation_run(self):
+        return {**self._run(), "id": 82, "path": f".github/workflows/{VALIDATION_FILE}"}
 
     def _run(self):
         return {"id": 81, "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml",
@@ -119,7 +128,9 @@ class World:
                 "pull_requests": [{"number": PR, "head": {"sha": HEAD}}]}
 
     def list_run_jobs(self, run_id):
-        return [dict(row) for row in self.jobs]
+        if run_id == "81":
+            return [dict(row) for row in self.jobs]
+        return [{**row, "run_id": 82} for row in self.validation_jobs]
 
     def list_issue_comments(self, repository, number):
         return list(self.comments)
@@ -168,6 +179,28 @@ def test_large_change_is_cut_to_a_small_verbatim_window_around_the_focus():
     assert f"{SOURCE}#L" in body and "+line 1\n" not in body
 
 
+@pytest.mark.parametrize("status,patch,header", [
+    ("added", "@@ -0,0 +1,2 @@\n+first = 1\n+second = 2", "@@ -0,0 +1,2 @@"),
+    ("removed", "@@ -1,2 +0,0 @@\n-first = 1\n-second = 2", "@@ -1,2 +0,0 @@"),
+    # Without context an empty side names the line before the change.
+    ("modified", "@@ -4,0 +5,1 @@\n+first = 1", "@@ -4,0 +5,1 @@"),
+    ("modified", "@@ -5,1 +4,0 @@\n-first = 1", "@@ -5,1 +4,0 @@"),
+])
+def test_the_hunk_header_is_the_one_github_returned(status, patch, header):
+    world = World()
+    world.files = [{"filename": SOURCE, "status": status, "patch": patch,
+                    "additions": 1, "deletions": 1, "changes": 2}]
+    assert diff_block(build(world)) == header + "\n" + patch.split("\n", 1)[1]
+
+
+def test_a_window_inside_a_long_addition_names_the_line_before_it():
+    world = World()
+    added = "\n".join(f"+line {n}" for n in range(1, 41))
+    world.files[0].update(patch=f"@@ -10,2 +10,42 @@\n before\n{added}\n after")
+    header = diff_block(build(world, focus={"path": SOURCE, "line": 40})).split("\n")[0]
+    assert re.fullmatch(r"@@ -10,0 \+\d+,\d+ @@", header)
+
+
 def test_focus_outside_the_diff_is_refused():
     with pytest.raises(review.ReviewRefused, match="focus-not-in-diff"):
         build(focus={"path": SOURCE, "line": 500})
@@ -187,6 +220,36 @@ def test_repair_without_passing_exact_head_suite_is_not_published(jobs):
     assert world.comments == []
 
 
+@pytest.mark.parametrize("failing", [PLAN, "Run frontend checks"])
+@pytest.mark.parametrize("conclusion", ["failure", None])
+def test_a_repair_is_not_verified_until_every_validation_job_passes(failing, conclusion):
+    world = World()
+    status = "completed" if conclusion else "in_progress"
+    world.validation_jobs = [{**job(20, failing, conclusion), "status": status}]
+    with pytest.raises(review.ReviewRefused, match="repair-not-verified"):
+        review.publish_review(world, finding(), catalog={})
+    assert world.comments == []
+
+
+@pytest.mark.parametrize("workflow", [GATE_FILE, VALIDATION_FILE])
+def test_a_repair_is_not_verified_when_a_test_workflow_cannot_be_read(workflow):
+    world = World()
+    world.validation_jobs = [job(5, AGGREGATE)]
+    build(world)  # Readable, this head is verified.
+    world.unreadable_workflows = {workflow}
+    with pytest.raises(review.ReviewRefused, match="repair-not-verified"):
+        review.publish_review(world, finding(), catalog={})
+    assert world.comments == []
+
+
+def test_a_baseline_comparison_is_not_presented_as_proof_that_a_named_test_passed():
+    limit = "does not prove that each named test passed"
+    assert limit in build()
+    world = World()
+    world.validation_jobs = [job(5, AGGREGATE)]
+    assert limit not in build(world)
+
+
 def test_test_results_name_the_jobs_and_link_them():
     body = build()
     assert f"[{EXACT_ID}]({BASE_URL}/actions/runs/81/job/1): success" in body
@@ -202,7 +265,7 @@ def test_a_test_outside_the_suite_that_ran_is_not_called_verified():
     named = [{"path": outside, "name": "test_not_needed_is_admitted"}]
     with pytest.raises(review.ReviewRefused, match="tests-not-covered-on-this-head"):
         build(world, tests=named)
-    world.jobs.append(job(5, "Run aggregate validation"))
+    world.validation_jobs = [job(5, AGGREGATE)]
     assert "test_scripts.py" in build(world, tests=named)
 
 
@@ -219,6 +282,11 @@ def test_a_named_test_that_is_not_in_the_file_is_refused():
 @pytest.mark.parametrize("secret", [
     "owner@example.com", "/Users/someone/project", "https://www.notion.so/abc",
     "ghp_" + "A" * 30, "<!-- agent-os-ckr6-result:v1 -->",
+    "https://team.notion" + ".site/Private-Page-abc123", "https://notion" + ".so/abc",
+    "https://docs.google" + ".com/document/d/1AbCdEfGhIjKl/edit",
+    "https://docs.google" + ".com/spreadsheets/u/0/d/1AbCdEfGhIjKl",
+    "https://drive.google" + ".com/drive/folders/1AbCdEfGhIjKl",
+    "C:\\Users\\someone\\project", "AIza" + "A" * 35,
 ])
 def test_private_or_machine_text_in_the_change_is_never_published(secret):
     world = World()
@@ -232,6 +300,9 @@ def test_private_or_machine_text_in_the_change_is_never_published(secret):
     "task-start-connector-calls-are-bounded",
     "https://api.notion.com/v1/pages",
     "/home/runner/work/agent-os",
+    "https://www.notion.so",
+    "mynotion.site/page",
+    "https://docs.google.com/document/create",
     "<!-- rendered by the docs build -->",
 ])
 def test_ordinary_code_is_not_mistaken_for_private_text(ordinary):
@@ -271,6 +342,29 @@ def test_history_quotes_a_reviewed_lesson_that_cites_the_pr():
     assert "Reviewed lesson citing" in body
 
 
+def test_a_lesson_is_not_called_reviewed_when_this_pr_changes_the_catalogue():
+    catalog = {"entry": {"properties": {
+        "Source Link": f"{BASE_URL}/pull/{OLD_PR}",
+        "What To Do Next Time": "Admit only statuses the contract names."}}}
+    world = World()
+    world.files.append({"filename": "scripts/agent_os_notion_lessons_write/catalog.py",
+                        "status": "modified", "patch": "@@ -1 +1,2 @@\n a\n+b",
+                        "additions": 1, "deletions": 0, "changes": 1})
+    assert "Reviewed lesson" not in build(world, catalog=catalog,
+                                          focus={"path": SOURCE, "line": 13})
+
+
+def test_a_catalogue_change_before_the_repair_commit_still_counts():
+    catalog = {"entry": {"properties": {
+        "Source Link": f"{BASE_URL}/pull/{OLD_PR}",
+        "What To Do Next Time": "Admit only statuses the contract names."}}}
+    world = World()
+    whole = [*world.files, {"filename": "scripts/agent_os_notion_lessons_write/catalog.py"}]
+    world.read_base_comparison = lambda before, head: {
+        "files": whole if before == BASE else world.files}
+    assert "Reviewed lesson" not in build(world, catalog=catalog, before_sha=EARLIER)
+
+
 def test_unreadable_history_is_reported_as_unread_not_as_none():
     world = World()
     world.history_error = True
@@ -279,13 +373,17 @@ def test_unreadable_history_is_reported_as_unread_not_as_none():
     assert "No earlier merged pull request" not in body
 
 
-def approval(login, state, commit=HEAD, number=1):
-    return {"id": number, "user": {"login": login}, "state": state, "commit_id": commit}
+def approval(login, state, commit=HEAD, number=1, association="COLLABORATOR", kind="User"):
+    return {"id": number, "user": {"login": login, "type": kind}, "state": state,
+            "commit_id": commit, "author_association": association}
 
 
 @pytest.mark.parametrize("reviews", [
     [], [approval("reviewer", "APPROVED", EARLIER)], [approval("author", "APPROVED")],
     [approval("reviewer", "COMMENTED")],
+    [approval("passer-by", "APPROVED", association="NONE")],
+    [approval("passer-by", "APPROVED", association="CONTRIBUTOR")],
+    [approval("checker[bot]", "APPROVED", kind="Bot")],
     [approval("reviewer", "APPROVED", number=1), approval("reviewer", "DISMISSED", number=2)],
 ])
 def test_no_independent_review_is_claimed_without_one_at_this_head(reviews):
@@ -364,6 +462,37 @@ def test_rerunning_for_the_same_head_posts_one_comment():
     again = review.publish_review(world, finding(), catalog={})
     assert len(world.comments) == 1
     assert again == {"comment_id": first["comment_id"], "deduplicated": True}
+
+
+def test_two_simultaneous_publishers_are_reported_as_a_duplicate():
+    world = World()
+    listed = world.list_issue_comments
+
+    def racing(repository, number):
+        rows = listed(repository, number)
+        world.list_issue_comments = listed
+        review.publish_review(world, finding(), catalog={})  # The other publisher wins.
+        return rows
+
+    world.list_issue_comments = racing
+    result = review.publish_review(world, finding(), catalog={})
+    assert result == {"comment_id": 901, "deduplicated": False, "duplicate_of": 900}
+
+
+def test_a_posted_comment_is_reported_even_if_the_duplicate_check_fails():
+    world = World()
+    listed = world.list_issue_comments
+
+    def once(repository, number):
+        world.list_issue_comments = unavailable
+        return listed(repository, number)
+
+    def unavailable(repository, number):
+        raise RuntimeError("github-timeout")
+
+    world.list_issue_comments = once
+    assert review.publish_review(world, finding(), catalog={}) == {
+        "comment_id": 900, "deduplicated": False}
 
 
 def test_a_head_that_moves_before_posting_is_not_published():

@@ -11,10 +11,17 @@ PR is opened, pushed to, reopened or marked Ready. It skips forks, whose token
 cannot comment. It posts first, then waits up to 35 minutes for the test
 workflows and updates the same comment with their results.
 
-Run it by hand, printing only:
+To run it by hand, printing only: from the repository root, with Python 3.11 or
+later:
 
 ```bash
-export PYTHONPATH="08_Tooling/agent-os-execution-service/src:08_Tooling/agent-memory-context-manager/src:."
+python -m pip install \
+  -e 08_Tooling/reusable-capability-registry \
+  -e 08_Tooling/agent-memory-context-manager \
+  -e 08_Tooling/workflow-scheduler \
+  -e src \
+  -e . \
+  -e 08_Tooling/agent-os-execution-service
 GITHUB_TOKEN=... python -m agent_os_execution_service.pr_history_review --pr N --head FULL_SHA
 ```
 
@@ -30,11 +37,18 @@ GITHUB_TOKEN=... python -m agent_os_execution_service.pr_history_review --pr N -
 A PR is described only when there is code evidence:
 
 - this change removes or rewrites a line that PR added (lines shorter than 24
-  characters, imports, comments and decorators do not count), or
-- both change the same Python function or class.
+  characters, imports, comments and decorators do not count, nor do lines this
+  change adds back elsewhere), or
+- both change the same Python function or class, by qualified name.
 
-PRs that only share a file are listed by number. With no code evidence no comment
+PRs that only share a file are listed by number. A PR is listed separately as not
+compared when its code could not all be read: GitHub left out a large patch, a
+file read failed, or the request budget ran out. With no code evidence no comment
 is posted; an existing one is updated to say so.
+
+"Tests passed" is stated only when aggregate validation succeeded. When only the
+baseline comparison ran, as on a Draft PR, the comment says there are no new
+execution-service failures and that the full suite has not run.
 
 ## Limits
 
@@ -43,7 +57,8 @@ is posted; an existing one is updated to say so.
 - Only the most recent commits to each file are searched, so older history can be
   missed. A line moved between files is not traced.
 - Definitions are found for Python only.
-- A failed history read fails the job; it is never reported as "no history".
+- A failed history read fails the job and leaves any earlier comment as it was;
+  it is never reported as "no history".
 - The job runs the reviewed head's own code, as other `pull_request` jobs do.
 
 ## Rollback

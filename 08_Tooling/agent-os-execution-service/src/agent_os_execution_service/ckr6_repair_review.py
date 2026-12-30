@@ -38,19 +38,25 @@ _AGGREGATE_JOB = "Run aggregate validation"
 _COMPARISON_JOB = "CKR6 exact-ID full-suite baseline comparison"
 _COMPARED_SUITE = "08_Tooling/agent-os-execution-service/tests/"
 _SUITE_JOBS = (_COMPARISON_JOB, _AGGREGATE_JOB)
-_TEST_JOBS = _SUITE_JOBS + ("CKR6 focused independent QA (exact head)",)
+_TEST_JOBS = _SUITE_JOBS + (
+    "CKR6 focused independent QA (exact head)", "Run validation plan", "Run frontend checks")
 _SHARD_JOB = "CKR6 full-suite (candidate shard "
 _WORKFLOW_LABELS = ("Agent OS validation", "CKR6 mutation gate")
+_CATALOG_PATH = "scripts/agent_os_notion_lessons_write/catalog.py"
 
 # The repository is public: refuse rather than redact, so nothing shown is altered.
 _UNSAFE = re.compile(
     # An address, not a decorator: the local part starts a word.
     r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
     r"|/(?:Users|home)/(?!runner\b)[A-Za-z0-9._-]+"
-    r"|(?<![A-Za-z0-9.-])(?:www\.)?notion\.(?:so|site)/|app\.notion\.com/"
+    r"|[A-Za-z]:\\+Users\\+[A-Za-z0-9._-]+"
+    # Workspace pages live on a subdomain, so a leading dot still matches.
+    r"|(?<![A-Za-z0-9-])notion\.(?:so|site)/|app\.notion\.com/"
+    r"|docs\.google\.com/[a-z]+/(?:u/[0-9]+/)?d/[A-Za-z0-9_-]+"
+    r"|drive\.google\.com/(?:file/|drive/|open\?)"
     r"|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}"
     r"|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}"
-    r"|AKIA[0-9A-Z]{16}|ntn_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{35}|ntn_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
     r"|<!--\s*agent-os"  # machine-readable Agent OS markers
 )
@@ -143,6 +149,11 @@ def _test_jobs(github, pr: int, head: str) -> tuple[list, dict]:
     return jobs, snapshot
 
 
+def _all_observed(snapshot: Mapping) -> bool:
+    """The observer drops a workflow it cannot read, so absence is never success."""
+    return {run["workflow"] for run in snapshot["runs"]} == set(_WORKFLOW_LABELS)
+
+
 def _job_lines(jobs: list) -> list[str]:
     lines = []
     for run_id, row in jobs:
@@ -165,22 +176,29 @@ def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list
     jobs, snapshot = _test_jobs(github, pr, head)
     failed = [row for _, row in jobs if row.get("conclusion") != "success"]
     names = {row["name"] for _, row in jobs}
-    if failed or not names & set(_SUITE_JOBS):
+    if failed or not names & set(_SUITE_JOBS) or not _all_observed(snapshot):
         raise ReviewRefused("repair-not-verified")
-    if _AGGREGATE_JOB not in names and not all(
-            row["path"].startswith(_COMPARED_SUITE) for row in tests):
-        raise ReviewRefused("tests-not-covered-on-this-head")
-    return _job_lines(jobs), snapshot
+    lines = _job_lines(jobs)
+    if _AGGREGATE_JOB not in names:
+        if not all(row["path"].startswith(_COMPARED_SUITE) for row in tests):
+            raise ReviewRefused("tests-not-covered-on-this-head")
+        # A test that is skipped, or that already fails on the base, is not a new failure.
+        lines.append("- The baseline comparison finds new failures only. It does not prove that "
+                     "each named test passed.")
+    return lines, snapshot
 
 
 def _hunks(patch: object) -> list[tuple[int, int, list[str]]]:
+    """(old line, new line, rows) per hunk, each the number its next line would have."""
     hunks: list[tuple[int, int, list[str]]] = []
     for line in patch.split("\n") if type(patch) is str else ():
         if line.startswith("@@"):
             match = _HUNK.fullmatch(line)
             if match is None:
                 raise ReviewRefused("patch-unreadable")
-            hunks.append((int(match.group(1)), int(match.group(3)), []))
+            # An empty side is written as the line before the change.
+            hunks.append((int(match.group(1)) + (match.group(2) == "0"),
+                          int(match.group(3)) + (match.group(4) == "0"), []))
         elif hunks and line[:1] in (" ", "+", "-"):
             hunks[-1][2].append(line)
     return hunks
@@ -292,6 +310,16 @@ def _test_links(github, head: str, tests: list[dict]) -> list[str]:
     return lines
 
 
+def _reviewed_catalog(files: list[dict], catalog: Mapping | None) -> Mapping:
+    """The lesson catalogue, or nothing when this pull request itself changes it."""
+    if any(_CATALOG_PATH in (row["filename"], row.get("previous_filename")) for row in files):
+        return {}
+    if catalog is None:
+        from scripts.agent_os_notion_lessons_write.catalog import LESSONS
+        return LESSONS
+    return catalog
+
+
 def _reviewed_lesson(catalog: Mapping, number: int) -> str | None:
     """The next-time text of a reviewed catalogue entry that cites this PR."""
     url = f"{_WEB}/pull/{number}"
@@ -303,14 +331,24 @@ def _reviewed_lesson(catalog: Mapping, number: int) -> str | None:
     return None
 
 
+def _is_independent(row: Mapping, author: str) -> bool:
+    """A person with access to this repository, other than the author.
+
+    Anyone can approve a pull request in a public repository, and a bot's
+    approval is an automated result.
+    """
+    user = row.get("user") or {}
+    return (bool(user.get("login")) and user["login"] != author and user.get("type") == "User"
+            and row.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR"))
+
+
 def _review_line(github, pull: Mapping, head: str) -> str:
     latest: dict[str, str] = {}
     author = pull["user"]["login"]
     for row in sorted(github.list_pull_reviews(pull["number"]), key=lambda r: r["id"]):
-        login = (row.get("user") or {}).get("login")
-        if login and login != author and row.get("commit_id") == head and row.get("state") in (
+        if _is_independent(row, author) and row.get("commit_id") == head and row.get("state") in (
                 "APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            latest[login] = row["state"]
+            latest[row["user"]["login"]] = row["state"]
     verdicts = [f"{'approved' if state == 'APPROVED' else 'changes requested'} by {_code(login)}"
                 for login, state in sorted(latest.items()) if state != "DISMISSED"]
     if not verdicts:
@@ -362,8 +400,7 @@ def build_review(github, finding: object, *, catalog: Mapping | None = None) -> 
     excerpt = _excerpt(files, finding.get("focus"))
     from .pr_history_review import find_history, history_lines
 
-    if catalog is None:
-        from scripts.agent_os_notion_lessons_write.catalog import LESSONS as catalog
+    catalog = _reviewed_catalog(files if before == base else _compare(github, base, head), catalog)
     added = sum(row.get("additions", 0) for row in files)
     removed = sum(row.get("deletions", 0) for row in files)
     full = f"[Full PR diff at this head]({_WEB}/compare/{base}...{head})"
@@ -385,18 +422,32 @@ def build_review(github, finding: object, *, catalog: Mapping | None = None) -> 
     ]).rstrip() + "\n"
 
 
+def _posted_ids(github, pr: int, marker: str) -> list[int]:
+    return sorted(comment["id"] for comment in github.list_issue_comments(GITHUB_REPOSITORY, pr)
+                  if str(comment.get("body", "")).startswith(marker)
+                  and (comment.get("user") or {}).get("login") == DEFAULT_ALLOWED_ACTOR)
+
+
 def publish_review(github, finding: object, *, catalog: Mapping | None = None) -> dict:
-    """Post once per verified head. A rerun returns the existing comment."""
+    """Post once per verified head. A rerun returns the existing comment.
+
+    GitHub has no conditional create, so two simultaneous runs can both post. The
+    later one reports the comment it duplicates.
+    """
     body = build_review(github, finding, catalog=catalog)
     pr, head = finding["pr"], finding["head_sha"]
     marker = MARKER.format(head=head)
-    for comment in github.list_issue_comments(GITHUB_REPOSITORY, pr):
-        if (str(comment.get("body", "")).startswith(marker)
-                and (comment.get("user") or {}).get("login") == DEFAULT_ALLOWED_ACTOR):
-            return {"comment_id": comment["id"], "deduplicated": True}
+    existing = _posted_ids(github, pr, marker)
+    if existing:
+        return {"comment_id": existing[0], "deduplicated": True}
     _current_pull(github, pr, head)
-    return {"comment_id": github.post_issue_comment(GITHUB_REPOSITORY, pr, body),
-            "deduplicated": False}
+    posted = github.post_issue_comment(GITHUB_REPOSITORY, pr, body)
+    result = {"comment_id": posted, "deduplicated": False}
+    try:
+        first = min(_posted_ids(github, pr, marker), default=posted)
+    except RuntimeError:  # The comment exists; only the duplicate check is missing.
+        return result
+    return result if first >= posted else {**result, "duplicate_of": first}
 
 
 def main(argv: list[str] | None = None) -> int:
