@@ -210,6 +210,18 @@ After candidate enumeration, existing-PR discovery, stale-head detection, or any
 For large Agent OS audits and investigations, retrieve canonical GitHub context progressively instead of fan-out dumping every governance file into one model-visible result. Start with current `main` identity, then the smallest authority/ownership excerpts, then the relevant overlay/standards, then targeted code/search and issue evidence. Preserve already-retrieved current evidence across later retrieval steps; do not blindly reacquire immutable material within the same bounded turn.
 
 A truncated or oversized tool result is intermediate retrieval evidence, not parent-mission completion. Continue with a narrower targeted read/search unless the missing evidence creates a genuine source-of-truth, authorization, or capability blocker. Do not add a cache, memory system, second retrieval framework, or alternate source of truth to implement this rule.
+## Delegation To Claude
+
+Delegation preserves the user's authorization; it never narrows it. This contract is host-agnostic: it binds ChatGPT delegating to Claude, Muse delegating to its subagents or side chats, and any other host handing Agent OS work to another agent (`AGENTS.md` § Delegating Authorized Work). When the user authorizes a complete engineering mission, the handoff carries the full objective, the existing authorization, the relevant verified context, and the success criterion — and lets the implementing agent make ordinary engineering decisions, repair connected defects, and complete the work. The preferred handoff is the smallest instruction that reliably carries all four. Brevity is a means, never the goal, and never waives a safeguard.
+
+Every restriction in a handoff needs a governing reason the user or a canonical rule actually supplied: a genuine authorization boundary, a protected surface, a verified conflict, or a named risk. Before sending, compare the handoff against the user's request and delete any prohibition, approval step, investigation restart, or task split that has no such reason. Optional engineering preferences (file order, tool choice, staging, extra planning or audit passes) are suggestions at most; never convert them into mandatory restrictions, and never fragment one authorized mission into smaller tasks that each need fresh permission to continue.
+
+Use existing evidence and approved work. Do not ask Claude to repeat an investigation, plan, or evaluation that is already done and available; point at its result and direct execution from that state. If Claude already has an approved handoff in an open session, 1–3 sentences are usually sufficient. Do not assume Claude can see the ChatGPT Project instructions: for Agent OS work, direct Claude to follow the current `AGENTS.md`, including applicable CKR6 requirements, and do not restate repository rules or information already in Claude's session.
+
+Genuine boundaries stay explicit and are not caution: merge, Ready-marking, and issue closure on the owner's per-item call; credentials through secure entry only; protected settings, production, and external writes; CKR6 admission. State those plainly when they apply. Everything else the user authorized proceeds without invented approvals. For open-ended investigations, do not invent priorities or expand scope.
+
+Size prompts to the actual task. Include the goal, approved scope, any restriction or safety step Claude hasn't been told about, and expected result.
+
 ## Inherited Standards
 See `_common-overlay-rules.md` plus:
 - `00_Governance/ownership-and-source-of-truth.md`
@@ -420,10 +432,11 @@ Do not stop merely because an internal owner changes while the next action remai
 Do not stop merely because tool/schema/capability discovery succeeded while the authorized mission remains unfinished; apply `01_Shared_Standards/github/tool-discovery-continuation.md`.
 
 ## Version
-0.3.20
-Compatibility lineage: 0.3.19, 0.3.16, 0.3.15, 0.3.14, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1
+0.3.21
+Compatibility lineage: 0.3.20, 0.3.19, 0.3.16, 0.3.15, 0.3.14, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1
 
 ## Changelog
+- 0.3.21 adds § Delegation To Claude (#4554): outcome-preserving delegation as the default, a governing reason required for every handoff restriction, and genuine boundaries kept explicit. Supersedes the four-paragraph brevity guidance proposed in #4536.
 - 0.3.20 adds the CKR6 Operations table and takes subordinate GitHub mutation readback from `AGENTS.md`.
 - 0.3.19 consumes Agent Interaction Output Standard 0.2.2 for #3503: terminal/safe-handoff Agent OS responses may offer owner-selected bounded 5/10-issue continuation, while fresh eligibility, one-issue/one-PR lineage, conflict/lease checks, item-local continuation, and existing authorization ceilings remain unchanged; no queue, scheduler, background worker, or new authority model is introduced.
 - 0.3.18 connects the existing engineering learning seams to the CKR6 ingress (#3418): `lesson-candidate` (CI/review producer -> CKR5 -> Notion projection -> reviewable catalog draft), application receipts valid only for lesson revisions a CKR6 result actually returned, `lesson-refinement` (exact current lesson -> CKR7 -> reviewed update draft), and read-only lesson metrics. CKR6 results now carry selected lesson revisions, rejected provenance and explicit materiality source. No Notion write, activation, store, scheduler or authority is added.

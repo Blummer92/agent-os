@@ -91,7 +91,7 @@ def test_regression_fixtures_cover_selection_and_item_local_continuation() -> No
 
 def test_versions_are_synchronized() -> None:
     assert section(STANDARD, "Version").strip() == "0.2.2"
-    assert section(ORCHESTRATOR, "Version").splitlines()[0].strip() == "0.3.20"
+    assert section(ORCHESTRATOR, "Version").splitlines()[0].strip() == "0.3.21"
     version_map = read(VERSION_MAP)
     assert "| Agent Interaction Output Standard | 0.2.2 |" in version_map
-    assert "| ChatGPT Orchestrator | 0.3.20 |" in version_map
+    assert "| ChatGPT Orchestrator | 0.3.21 |" in version_map
