@@ -23,6 +23,7 @@ from scripts.agent_os_issue_acceptance.primary_pr_creation_admission import (
     BatchIssuePrimaryPrEvidence,
     evaluate_batch_primary_pr_packaging,
     evaluate_primary_pr_creation_admission,
+    evaluate_primary_pr_text_admission,
 )
 from scripts.agent_os_issue_acceptance.lifecycle_mutation_guard import (
     IssueClosureAdmission,
@@ -393,6 +394,30 @@ def admit_agent_os_primary_pr_creation_tool(issue_number: int, pull_request_titl
         "creation_admitted": result.creation_admitted,
         "existing_pull_request_number": result.existing_pull_request_number,
         "reason_codes": list(result.reason_codes),
+        "safe_alternative": result.safe_alternative,
+        "github_writes_authorized": result.github_writes_authorized,
+    }
+
+
+@mcp.tool()
+def admit_agent_os_primary_pr_edit_tool(issue_number: int, pull_request_title: str, pull_request_body: str) -> dict[str, object]:
+    """Admit the exact title/body proposed for a PR edit before publishing it.
+
+    Run this before any title/body edit: negated closing wording is refused
+    with a safe alternative, because GitHub would act on it at merge (#3722).
+    """
+    _github_target_entry_guard(
+        repository=None, issue_number=issue_number, operation="read-issue"
+    )
+    result = evaluate_primary_pr_text_admission(
+        issue_number=issue_number,
+        proposed_title=pull_request_title,
+        proposed_body=pull_request_body,
+    )
+    return {
+        "admitted": result.admitted,
+        "reason_codes": list(result.reason_codes),
+        "safe_alternative": result.safe_alternative,
         "github_writes_authorized": result.github_writes_authorized,
     }
 
@@ -415,6 +440,8 @@ def admit_agent_os_batch_pr_packaging_tool(issue_evidence: list[dict[str, object
             in_scope_changed_files=item["in_scope_changed_files"],
             branch_exists=item.get("branch_exists", False),
             canonical_no_diff_permitted=item.get("canonical_no_diff_permitted", False),
+            proposed_title=item.get("proposed_title"),
+            proposed_body=item.get("proposed_body"),
             active_primary_prs=tuple(
                 ActivePrimaryPr(
                     pull_request_number=claim["pull_request_number"],
@@ -437,6 +464,7 @@ def admit_agent_os_batch_pr_packaging_tool(issue_evidence: list[dict[str, object
                 "creation_admitted": admission.creation_admitted,
                 "existing_pull_request_number": admission.existing_pull_request_number,
                 "reason_codes": list(admission.reason_codes),
+                "safe_alternative": admission.safe_alternative,
             }
             for number, admission in result.per_issue_admissions
         ],

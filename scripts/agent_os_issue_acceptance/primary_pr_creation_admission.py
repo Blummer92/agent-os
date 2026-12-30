@@ -5,8 +5,8 @@ materializing a Draft PR. The evaluators perform no GitHub reads or writes and
 grant no repository or lifecycle authority.
 
 The same primary-issue linkage rule serves both ends (#3722): the exact text
-proposed before creation, and, through the read-only command below, the live PR
-text that the required validation status depends on.
+proposed before creation or editing, and, through the read-only command below,
+the live PR text that the required validation status depends on.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from .parse_pr import (
 LINK_TARGET_MISMATCH = "primary-pr.link-target-mismatch"
 LINK_TARGET_NOT_OPEN_ISSUE = "primary-pr.link-target-not-open-issue"
 CLOSING_REFERENCE_CONFLICT = "primary-pr.closing-reference-conflict"
+PROPOSED_TEXT_MISSING = "primary-pr.proposed-text-missing"
 # GitHub's own Dependabot account, as the API reports a PR's author.
 _DEPENDABOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
 
@@ -62,6 +63,7 @@ class PrimaryPrCreationAdmission:
     action: PrimaryPrCreationAction
     existing_pull_request_number: int | None
     reason_codes: tuple[str, ...]
+    safe_alternative: str | None = None
     github_writes_authorized: bool = False
 
     @property
@@ -84,6 +86,54 @@ def _linked_issue(title: object, body: object) -> int:
     return issue
 
 
+def _safe_alternative(issue_number: int) -> str:
+    """Detector-clean wording that keeps the author's non-closing intent."""
+    return f"Part of #{issue_number} (non-closing); #{issue_number} remains open."
+
+
+@dataclass(frozen=True, slots=True)
+class PrimaryPrTextAdmission:
+    admitted: bool
+    reason_codes: tuple[str, ...]
+    safe_alternative: str | None = None
+    github_writes_authorized: bool = False
+
+
+def evaluate_primary_pr_text_admission(
+    *,
+    issue_number: int,
+    proposed_title: str,
+    proposed_body: str,
+) -> PrimaryPrTextAdmission:
+    """Admit the exact title/body proposed for creation or editing (#3722).
+
+    The same linkage rule as creation and the live check, applied before the
+    text is published: negated closing prose is refused here, with wording
+    that preserves the non-closing intent, instead of closing the issue at
+    merge. A standalone closing directive for ``issue_number`` still passes.
+    """
+    if type(issue_number) is not int or issue_number < 1:
+        raise TypeError("issue_number must be a positive built-in integer")
+    if type(proposed_title) is not str or type(proposed_body) is not str:
+        raise TypeError("proposed_title and proposed_body must be strings")
+    try:
+        linked = _linked_issue(proposed_title, proposed_body)
+    except ValueError as exc:
+        failure = str(exc)
+    else:
+        failure = None if linked == issue_number else LINK_TARGET_MISMATCH
+    if failure is not None:
+        return PrimaryPrTextAdmission(
+            admitted=False,
+            reason_codes=(failure,),
+            safe_alternative=_safe_alternative(issue_number),
+        )
+    return PrimaryPrTextAdmission(
+        admitted=True,
+        reason_codes=("primary-pr.text-links-issue",),
+    )
+
+
 def evaluate_primary_pr_creation_admission(
     *,
     issue_number: int,
@@ -99,8 +149,9 @@ def evaluate_primary_pr_creation_admission(
 ) -> PrimaryPrCreationAdmission:
     """Classify create/reuse/conflict from fresh canonical primary-PR evidence.
 
-    With the exact proposed title and body, creation is admitted only when that
-    text links ``issue_number`` and nothing else (#3722).
+    Creation is admitted only with the exact proposed title and body, and
+    only when that text links ``issue_number`` and nothing else (#3722):
+    omitting the text never admits creation.
     """
     if (proposed_title is None) != (proposed_body is None):
         raise TypeError("proposed_title and proposed_body must be supplied together")
@@ -158,17 +209,25 @@ def evaluate_primary_pr_creation_admission(
             existing_pull_request_number=None,
             reason_codes=("primary-pr.no-in-scope-diff",),
         )
-    if not ordered and proposed_body is not None:
-        try:
-            linked = _linked_issue(proposed_title, proposed_body)
-            failure = None if linked == issue_number else LINK_TARGET_MISMATCH
-        except ValueError as exc:
-            failure = str(exc)
-        if failure is not None:
+    if not ordered and proposed_body is None:
+        return PrimaryPrCreationAdmission(
+            action=PrimaryPrCreationAction.MANUAL_RECONCILIATION,
+            existing_pull_request_number=None,
+            reason_codes=(PROPOSED_TEXT_MISSING,),
+            safe_alternative=_safe_alternative(issue_number),
+        )
+    if not ordered:
+        text = evaluate_primary_pr_text_admission(
+            issue_number=issue_number,
+            proposed_title=proposed_title,
+            proposed_body=proposed_body,
+        )
+        if not text.admitted:
             return PrimaryPrCreationAdmission(
                 action=PrimaryPrCreationAction.MANUAL_RECONCILIATION,
                 existing_pull_request_number=None,
-                reason_codes=(failure,),
+                reason_codes=text.reason_codes,
+                safe_alternative=text.safe_alternative,
             )
     if not ordered:
         return PrimaryPrCreationAdmission(
@@ -201,8 +260,16 @@ class BatchIssuePrimaryPrEvidence:
     active_primary_prs: tuple[ActivePrimaryPr, ...] = ()
     branch_exists: bool = False
     canonical_no_diff_permitted: bool = False
+    proposed_title: str | None = None
+    proposed_body: str | None = None
 
     def __post_init__(self) -> None:
+        if (self.proposed_title is None) != (self.proposed_body is None):
+            raise TypeError("proposed_title and proposed_body must be supplied together")
+        if self.proposed_title is not None and (
+            type(self.proposed_title) is not str or type(self.proposed_body) is not str
+        ):
+            raise TypeError("proposed_title and proposed_body must be strings")
         if type(self.issue_number) is not int or self.issue_number < 1:
             raise TypeError("issue_number must be a positive built-in integer")
         if (
@@ -271,6 +338,8 @@ def evaluate_batch_primary_pr_packaging(
                 in_scope_changed_files=item.in_scope_changed_files,
                 branch_exists=item.branch_exists,
                 canonical_no_diff_permitted=item.canonical_no_diff_permitted,
+                proposed_title=item.proposed_title,
+                proposed_body=item.proposed_body,
             ),
         )
         for item in ordered

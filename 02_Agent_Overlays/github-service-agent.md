@@ -80,6 +80,8 @@ non-protected branch name is acceptable and must be reported as used.
 
 Immediately before Draft PR creation, use the approved route. For a Draft claiming primary implementation of an issue, reacquire the canonical issue and active primary-PR evidence and consume the existing primary-PR creation admission contract: create only when fresh evidence proves no active primary PR, reuse the single existing primary PR when one exists, and fail closed for multiple active primary claims. For an owner-authorized exact-file GitHub Change Request with no primary issue claim, follow the exact-file Draft checks in `03_Templates/prompts/github-change-request.md`; do not substitute a coordination issue for a primary issue or create an issue to satisfy the primary-PR guard.
 
+Before creating or editing a pull request title or body, run the admission tool on the exact proposed text (`admit_agent_os_primary_pr_creation_tool` for creation, `admit_agent_os_primary_pr_edit_tool` for edits) and publish only when admitted; on rejection, use the returned `safe_alternative` wording instead of negated closing prose, which GitHub acts on at merge. A direct native create or edit without admission is non-conformant; the merge-time linkage check remains the backstop, not a substitute.
+
 Primary-PR creation admission is implemented by `scripts/agent_os_issue_acceptance/primary_pr_creation_admission.py`. The approved Draft routes are the issue-primary route (`01_Shared_Standards/github/safe-implementation-lane.md`) and the owner-authorized exact-file GitHub Change Request.
 
 ## Draft-PR Post-Create Verification

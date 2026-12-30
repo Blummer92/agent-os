@@ -70,6 +70,7 @@ EXPECTED_TOOLS = frozenset(
         "reconcile_agent_os_proposed_work_tool",
         "plan_agent_os_continuation_tool",
         "admit_agent_os_primary_pr_creation_tool",
+        "admit_agent_os_primary_pr_edit_tool",
         "admit_agent_os_batch_pr_packaging_tool",
         "activate_agent_os_issue_start_lessons_tool",
         "activate_agent_os_failed_repair_tool",
@@ -563,6 +564,8 @@ def test_2447_batch_packaging_tool_rejects_a_second_execution_wave() -> None:
                 "changed_files": 1,
                 "in_scope_changed_files": 1,
                 "active_primary_prs": [],
+                "proposed_title": "Fixture change",
+                "proposed_body": "Part of #2688",
             }
         ],
         evidence_current=True,
@@ -605,6 +608,8 @@ def test_2447_batch_packaging_tool_keeps_independent_issues_on_separate_prs() ->
                 "changed_files": 1,
                 "in_scope_changed_files": 1,
                 "active_primary_prs": [],
+                "proposed_title": "Fixture change",
+                "proposed_body": "Part of #2442",
             },
             {
                 "issue_number": 2443,
@@ -613,6 +618,8 @@ def test_2447_batch_packaging_tool_keeps_independent_issues_on_separate_prs() ->
                 "changed_files": 1,
                 "in_scope_changed_files": 1,
                 "active_primary_prs": [],
+                "proposed_title": "Fixture change",
+                "proposed_body": "Part of #2443",
             },
         ],
         evidence_current=True,
@@ -835,3 +842,58 @@ def test_sdk_lists_and_dispatches_agent_os_tools_in_process() -> None:
                 assert refused.structured_content["execution_authorized"] is False
 
     anyio.run(probe)
+
+
+def test_primary_pr_edit_tool_rejects_negated_closing_wording_with_safe_alternative() -> None:
+    result = mcp_server.admit_agent_os_primary_pr_edit_tool(
+        issue_number=123,
+        pull_request_title="t",
+        pull_request_body="Part of #123\n\ndoes not close #123",
+    )
+    assert result["admitted"] is False
+    assert result["reason_codes"] == ["primary-pr.closing-reference-conflict"]
+    assert result["safe_alternative"] == "Part of #123 (non-closing); #123 remains open."
+    assert result["github_writes_authorized"] is False
+
+
+@pytest.mark.parametrize("body", [
+    "Closes #123\n\nSummary.",
+    "Part of #123 (non-closing); #123 remains open.",
+])
+def test_primary_pr_edit_tool_admits_legitimate_and_safe_text(body: str) -> None:
+    result = mcp_server.admit_agent_os_primary_pr_edit_tool(
+        issue_number=123, pull_request_title="t", pull_request_body=body,
+    )
+    assert result["admitted"] is True
+    assert result["safe_alternative"] is None
+    assert result["github_writes_authorized"] is False
+
+
+def test_primary_pr_creation_tool_rejection_carries_safe_alternative() -> None:
+    result = _admit_3722("t", "Part of #4531\n\ndoes not close #4531")
+    assert result["creation_admitted"] is False
+    assert result["reason_codes"] == ["primary-pr.closing-reference-conflict"]
+    assert result["safe_alternative"] == (
+        "Part of #4531 (non-closing); #4531 remains open."
+    )
+
+
+def test_batch_packaging_tool_blocks_unsafe_proposed_text() -> None:
+    result = mcp_server.admit_agent_os_batch_pr_packaging_tool(
+        issue_evidence=[{
+            "issue_number": 123,
+            "issue_open": True,
+            "objective_ref": "objective/one-focused-implementation",
+            "changed_files": 1,
+            "in_scope_changed_files": 1,
+            "active_primary_prs": [],
+            "proposed_title": "t",
+            "proposed_body": "Part of #123\n\ndoes not close #123",
+        }],
+        evidence_current=True,
+    )
+    assert result["packaging_admitted"] is False
+    assert result["reason_codes"] == ["primary-pr.closing-reference-conflict"]
+    assert result["per_issue"][0]["safe_alternative"] == (
+        "Part of #123 (non-closing); #123 remains open."
+    )
