@@ -782,6 +782,7 @@ def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expect
             attempt_id=expected_attempt_id,
             reason_code="ckr6-request-not-returned",
             host_read_path_available=True,
+            pending=True,
         )
     # The GitHub timestamp is meaningful only for a real pending CKR6
     # request, not for an arbitrary comment with a matching id. Reuse the
@@ -883,8 +884,26 @@ def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expect
             reason_code="github-api-failure",
             host_read_path_available=True,
         )
-    admits = ckr6_result_admits_boundary(consumed)
     reason_codes = consumed.get("reason_codes")
+    if (
+        type(reason_codes) is not list
+        or len(reason_codes) > 32
+        or any(type(code) is not str or not code or len(code) > 256
+               for code in reason_codes)
+    ):
+        # The canonical continuation payload carries reason_codes as a
+        # strict string list; a consumed result that cannot project
+        # strictly is malformed evidence, never an admission.
+        return _ckr6_stop(
+            repository=repository,
+            issue_number=issue_number,
+            operation=expected_operation,
+            request_comment_id=expected_request_comment_id,
+            attempt_id=expected_attempt_id,
+            reason_code="ckr6-result-malformed",
+            host_read_path_available=True,
+        )
+    admits = ckr6_result_admits_boundary(consumed)
     selected = consumed.get("selected_lesson_ids")
     # A consumed-but-not-admitted result is STOP, full stop: project it as
     # one. Echoing the payload's own status (e.g. "sufficient" for a

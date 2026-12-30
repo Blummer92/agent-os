@@ -925,3 +925,70 @@ def test_blocked_or_invalid_result_never_dispatches(records) -> None:
     assert adapter.dispatched == []
     assert adapter.next_operation_executed is False
     assert outcome.status == "blocked"
+
+
+# --- Independent QA findings on #4549 (exact head e04aaec8) ------------------
+
+def test_wrapper_forged_only_result_projects_pending_not_blocked() -> None:
+    # Untrusted candidates are discarded before selection, so a forged-only
+    # thread is indistinguishable from no result yet: pending recheck within
+    # the caller's bound, never an admission and never blocked evidence.
+    _install_reader([_comment(_result(), login="evil", account_id=999,
+                              account_type="User")])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-result-not-returned"]
+    payload = _continuation(result)
+    assert payload["action"] == "recheck-ckr6-result"
+    assert payload["blocked"] is False
+    assert result["selected_lesson_ids"] == []
+    _assert_no_authority(result)
+
+
+def test_wrapper_request_absent_projects_pending_recheck() -> None:
+    # A request comment not yet visible in the fetch is the same
+    # intermediate state as a result not yet returned.
+    _install_reader([_comment(_result())], include_request=False)
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-request-not-returned"]
+    payload = _continuation(result)
+    assert payload["action"] == "recheck-ckr6-result"
+    assert payload["terminal"] is False
+    assert payload["blocked"] is False
+    _assert_no_authority(result)
+
+
+@pytest.mark.parametrize("codes", [[123, None], ["x"] * 33, [""]])
+def test_wrapper_malformed_reason_codes_project_blocked(codes) -> None:
+    _install_reader([_comment(_result(
+        status="insufficient", reason_codes=codes, selected_lesson_ids=[],
+        selected_lessons=[], substantial_hypothesis_admissible=False))])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-result-malformed"]
+    payload = _continuation(result)
+    assert payload["blocked"] is True
+    assert payload["action"] == ""
+    assert payload["reason_codes"] == ["ckr6-result-malformed"]
+    _assert_no_authority(result)
+
+
+def test_admitted_on_final_poll_completes_not_stalled() -> None:
+    # 11 pending polls + admitted on the 12th: the continue dispatch is
+    # the 12th transition and the mission completes, not recovery-stalled.
+    def pending_read():
+        _install_reader([])
+        return _consume()
+
+    def admitted_read():
+        _install_reader([_comment(_result())])
+        return _consume()
+
+    adapter = _MissionAdapter([pending_read] * 11 + [admitted_read])
+    outcome = drive_governed_continuation(adapter, _decide)
+    assert adapter.dispatched == (
+        ["recheck-ckr6-result"] * 11 + ["continue-authorized-mission"])
+    assert adapter.next_operation_executed is True
+    assert outcome.status == "completed"
+    assert outcome.user_turns_required == 0
