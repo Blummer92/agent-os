@@ -95,6 +95,12 @@ and retry outcome must match exactly: `sufficient -> consumed`,
 `unavailable-safe-fallback -> unavailable-or-failed`. Only the first two
 pairs can admit retry mutation; a blocked early `manual-review` with no
 retry outcome remains valid STOP evidence when bound to the exact attempt.
+A failed-repair search that completes and finds no applicable lesson is a
+verified no-match (`not-needed -> not-material`, disposition
+`no-relevant-lesson`, basis `independent-assessment-complete`) and admits
+the retry boundary whatever the caller declared (#2142); unavailable,
+incomplete or failed retrieval and unsatisfied explicit lesson/library
+requirements still block as `unavailable-or-failed`.
 Failed-repair results must not claim first-hypothesis admission. A valid
 blocked result is returned as STOP evidence. The bounded
 `unknown`/`ckr6-result-unavailable` infrastructure fallback is STOP evidence

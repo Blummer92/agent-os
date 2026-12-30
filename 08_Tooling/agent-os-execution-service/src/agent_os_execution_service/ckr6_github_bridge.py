@@ -2256,7 +2256,9 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     if operation == "failed-repair":
         return (
             payload.get("materiality_source") == FAILED_REPAIR_ASSESSMENT_COMPLETE
-            and payload.get("lesson_disposition") == "not-material"
+            # Verified no-match keeps its own disposition (#2142); older
+            # complete-assessment records carry not-material. Both admit.
+            and payload.get("lesson_disposition") in ("not-material", "no-relevant-lesson")
             and payload.get("retry_reentry_outcome") == "not-material"
         )
     return False

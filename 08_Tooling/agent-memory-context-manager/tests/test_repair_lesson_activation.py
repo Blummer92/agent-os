@@ -116,7 +116,7 @@ def test_explicit_opt_out_still_requires_a_completed_read():
     assert len(calls) == 1
     assert result.lesson_result.lesson_retrieval_status is LessonRetrievalStatus.NOT_NEEDED
     assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.NOT_MATERIAL
-    assert result.lesson_disposition is RepairLessonDisposition.NOT_MATERIAL
+    assert result.lesson_disposition is RepairLessonDisposition.NO_RELEVANT_LESSON
     assert result.boundary.mutation_admissible is True
 
 
@@ -134,14 +134,43 @@ def test_activation_is_retry_specific_and_rejects_already_satisfied_attempt():
         assert "already has" in str(exc)
 
 
-def test_no_relevant_lesson_is_distinct_from_capability_failure():
+def test_verified_no_match_admits_retry_even_when_specialized_declared():
+    # #2142: a completed search finding nothing applicable is a verified
+    # no-match, distinct from capability failure, and does not block repair.
     result = activate_repair_retry_lessons(
         request(specialized_knowledge_required=True),
         failed(),
         execute_read=lambda _: {"results": [], "has_more": False},
     )
-    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
+    assert result.lesson_result.lesson_retrieval_status is LessonRetrievalStatus.NOT_NEEDED
+    assert result.lesson_result.selection_reason_codes == (
+        "no-applicable-lesson-after-complete-snapshot",
+    )
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.NOT_MATERIAL
     assert result.lesson_disposition is RepairLessonDisposition.NO_RELEVANT_LESSON
+    assert result.boundary.mutation_admissible is True
+
+
+def test_unsatisfied_explicit_lesson_requirement_still_blocks_retry():
+    result = activate_repair_retry_lessons(
+        request(
+            specialized_knowledge_required=True,
+            known_knowledge_refs=("LL-51",),
+        ),
+        failed(),
+        execute_read=lambda _: {"results": [], "has_more": False},
+    )
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
+    assert result.boundary.mutation_admissible is False
+
+
+def test_unreadable_row_in_snapshot_still_blocks_retry():
+    result = activate_repair_retry_lessons(
+        request(specialized_knowledge_required=True),
+        failed(),
+        execute_read=lambda _: {"results": [{"object": "page"}], "has_more": False},
+    )
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
     assert result.boundary.mutation_admissible is False
 
 
@@ -175,7 +204,7 @@ def test_sparse_repair_forces_retrieval_and_records_only_the_current_attempt():
     assert previous.retry_reentry_outcome is None
     assert query.specialized_knowledge_required is None
     assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.NOT_MATERIAL
-    assert result.lesson_disposition is RepairLessonDisposition.NOT_MATERIAL
+    assert result.lesson_disposition is RepairLessonDisposition.NO_RELEVANT_LESSON
     assert result.boundary.mutation_admissible is True
 
 

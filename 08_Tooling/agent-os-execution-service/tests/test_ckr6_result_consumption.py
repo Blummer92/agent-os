@@ -849,6 +849,13 @@ def test_p1_failed_repair_not_material_outcome_admits_mutation_only():
     assert payload["execution_authorized"] is False and payload["merge_authorized"] is False
 
 
+def test_2142_failed_repair_verified_no_match_disposition_admits():
+    payload = _failed_repair_result(
+        **{**COMPLETE_FAILED_REPAIR, "lesson_disposition": "no-relevant-lesson"}
+    )
+    assert bridge.ckr6_result_admits_boundary(payload) is True
+
+
 def test_4539_issue_start_verified_no_match_admits_caller_declared_material():
     payload = _result(**{**COMPLETE_ISSUE_START, "materiality_source": "caller-asserted-material"})
     assert bridge.ckr6_result_admits_boundary(payload) is True
@@ -869,7 +876,7 @@ def test_4539_caller_declared_no_match_still_needs_complete_evidence(changes):
 @pytest.mark.parametrize("changes", [
     {"materiality_source": "independent-assessment-required"},
     {"materiality_source": "caller-asserted-material"},
-    {"lesson_disposition": "no-relevant-lesson"},
+    {"lesson_disposition": "capability-unavailable"},
     {"selected_lesson_ids": ["LL-87"]},
     {"notion_read_performed": False},
 ], ids=["incomplete", "caller-material", "disposition", "selection", "denies-read"])
