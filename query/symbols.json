@@ -1,5 +1,5 @@
 {
- "commit": "18e7d2f2fbb9cf70c26ff3c3ec76037447b32ed4",
+ "commit": "f41128fe992c3f0d3a20544c3a65faec5a1b3ca8",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -281,6 +281,13 @@
    [
     "agent_os_execution_service.lesson_publication_review.CandidateLesson",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_publication_review.py.json",
+    "class"
+   ]
+  ],
+  "ChallengeWiringInvalid": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
     "class"
    ]
   ],
@@ -5127,6 +5134,27 @@
     "function"
    ]
   ],
+  "_challenge_entry": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._challenge_entry",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "staticmethod"
+   ]
+  ],
+  "_challenge_slot": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._challenge_slot",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "staticmethod"
+   ]
+  ],
+  "_challenge_update_slot": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._challenge_update_slot",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "staticmethod"
+   ]
+  ],
   "_changed_definitions": [
    [
     "agent_os_execution_service.ckr6_card_evidence._changed_definitions",
@@ -7268,6 +7296,13 @@
     "method"
    ]
   ],
+  "_journal": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
+   ]
+  ],
   "_journal_state": [
    [
     "agent_os_execution_service.ckr6_production.host.TrustedCoderHost._journal_state",
@@ -9167,6 +9202,13 @@
     "agent_os_execution_service.ckr6_actions_protected_host._read_bounded_json",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_protected_host.py.json",
     "function"
+   ]
+  ],
+  "_read_challenge_locked": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._read_challenge_locked",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
    ]
   ],
   "_read_criteria": [
@@ -13424,11 +13466,32 @@
     "function"
    ]
   ],
+  "challenge_mode": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
+   ]
+  ],
   "challenge_proposals": [
    [
     "agent_os_execution_service.coding_worker_lesson_session.LessonSession.challenge_proposals",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_lesson_session.py.json",
     "method"
+   ]
+  ],
+  "challenge_sink_from_env": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
+   ]
+  ],
+  "challenge_wiring": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "module"
    ]
   ],
   "check_all_stop_conditions": [
@@ -13793,6 +13856,13 @@
    [
     "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__invocation_completion_receipt.py.json",
+    "method"
+   ]
+  ],
+  "claim_challenge_update_once": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.claim_challenge_update_once",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
    ]
   ],
@@ -14508,6 +14578,13 @@
     "module"
    ]
   ],
+  "decide_lesson_challenge": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.decide_lesson_challenge",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
   "decide_qa_verdict": [
    [
     "agent_os_execution_service.ckr6_production.qa_status_publisher.decide_qa_verdict",
@@ -14657,6 +14734,13 @@
    [
     "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_composition.py.json",
+    "function"
+   ]
+  ],
+  "dispatch_owner_comment": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
     "function"
    ]
   ],
@@ -15919,6 +16003,13 @@
     "module"
    ]
   ],
+  "host_challenge_settings": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
+   ]
+  ],
   "host_local_lease_adapter": [
    [
     "workflow_scheduler.execution.host_local_lease_adapter",
@@ -16386,6 +16477,13 @@
     "module"
    ]
   ],
+  "lesson_challenge_page": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.lesson_challenge_page",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
   "lesson_content_sha256": [
    [
     "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
@@ -16480,6 +16578,13 @@
     "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.list_issue_comments",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
     "method"
+   ]
+  ],
+  "list_lesson_challenges": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
    ]
   ],
   "list_pull_reviews": [
@@ -18363,6 +18468,13 @@
     "function"
    ]
   ],
+  "read_challenge_update": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.read_challenge_update",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
   "read_ci_repair": [
    [
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.read_ci_repair",
@@ -18464,6 +18576,13 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher.read_latest_completed_receipt",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_dispatch.py.json",
+    "method"
+   ]
+  ],
+  "read_lesson_challenge": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.read_lesson_challenge",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
    ]
   ],
@@ -18884,6 +19003,13 @@
     "method"
    ]
   ],
+  "record_challenge_update": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_challenge_update",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
   "record_ci_repair_once": [
    [
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_ci_repair_once",
@@ -19135,6 +19261,13 @@
    [
     "workflow_scheduler.execution.single_issue_pilot.LeaseAdapter.release",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_pilot.py.json",
+    "method"
+   ]
+  ],
+  "release_challenge_update_claim": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.release_challenge_update_claim",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
    ]
   ],
@@ -20490,6 +20623,13 @@
     "module"
    ]
   ],
+  "sink": [
+   [
+    "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+    "function"
+   ]
+  ],
   "size": [
    [
     "workflow_scheduler.queue.job_queue.JobQueue.size",
@@ -20573,6 +20713,13 @@
   "stage_learning_once": [
    [
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.stage_learning_once",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
+  "stage_lesson_challenges": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.stage_lesson_challenges",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
    ]

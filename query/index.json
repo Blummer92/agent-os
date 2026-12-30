@@ -1,9 +1,9 @@
 {
- "commit": "18e7d2f2fbb9cf70c26ff3c3ec76037447b32ed4",
+ "commit": "f41128fe992c3f0d3a20544c3a65faec5a1b3ca8",
  "counts": {
-  "edges": 16596,
-  "nodes": 9348,
-  "source_files": 241
+  "edges": 16724,
+  "nodes": 9409,
+  "source_files": 242
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -252,6 +252,11 @@
    "symbols": 6
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json",
+   "symbols": 9
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__ci_failure_source.py.json",
    "symbols": 9
@@ -314,7 +319,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
-   "symbols": 44
+   "symbols": 56
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
@@ -1269,7 +1274,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-30T14:06:19Z",
+  "latest_verified_at": "2026-12-30T15:34:12Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
