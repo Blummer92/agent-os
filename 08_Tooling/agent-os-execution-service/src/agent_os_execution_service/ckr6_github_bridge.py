@@ -2232,8 +2232,8 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
 
     Issue start: the canonical complete-snapshot reason as the only reason
     code. Failed repair (whose reason_codes are retry-boundary codes): the
-    finite ``independent-assessment-complete`` basis and a not-material
-    disposition. Both: an empty selection, no caller-asserted materiality,
+    finite ``independent-assessment-complete`` basis, a not-material
+    disposition and no caller-asserted materiality. Both: an empty selection
     and no claim that the required read did not happen.
     """
     operation = payload.get("operation")
@@ -2244,7 +2244,10 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
         or payload.get("selected_lessons") not in ([], None)
         or payload.get("retrieval_required") is not True
         or payload.get("notion_read_performed") is not True
-        or payload.get("materiality_source") == "caller-asserted-material"
+        # Issue start reports a verified empty search whatever the caller
+        # declared (#4539); a failed repair keeps the stricter rule.
+        or (operation != "issue-start"
+            and payload.get("materiality_source") == "caller-asserted-material")
     ):
         return False
     if operation == "issue-start":
