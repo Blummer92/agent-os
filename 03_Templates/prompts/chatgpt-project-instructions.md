@@ -6,14 +6,14 @@ This is a convenience copy, not a second source of policy. Where it differs from
 
 ## How to apply
 
-The CKR6 section points to a table that #4542 adds to the orchestrator overlay. Apply this text after #4542 merges. The block below is 6,425 characters; the field's length limit has not been confirmed.
+The CKR6 section points to a table that #4542 adds to the orchestrator overlay. Apply this text only after #4542 merges **and** you have verified on current `main` that `02_Agent_Overlays/chatgpt-orchestrator.md` contains the `## CKR6 Operations` table and the detailed procedure it leads to: trusted-result provenance and request binding, the bounded wait and STOP rules, the failed-repair `attempt_id` check, no automatic retry, and truthful materiality. A status label such as `not-needed` alone is not sufficient. If the table or any of those checks is absent on `main`, stop, do not paste, and report exactly what is missing instead of improvising the procedure. The block below is 6,765 characters; the field's length limit has not been confirmed.
 
 1. Save a copy of the current Instructions field.
 2. If the live field differs from this text apart from the listed changes, make only those changes (table below). Otherwise replace the field with the block.
 3. Order: do the replacements and removals first (1, 3, 6, 11) so that space is freed, then the additions (2, 4, 5, 7 to 10).
 4. If the paragraph a change attaches to is missing from the live field, put the text at the end of the section named; if the section is missing too, put it before `## Prompts for Claude`, which stays last.
-5. If the field rejects the length, leave out changes in this order until it saves: 5, 4, 7, 8. Do not leave out 1 to 3, 6, 9 or 10.
-6. Reopen the field and check that the last line saved.
+5. If the field rejects the length, leave out changes in this order until it saves: 5, 4, 7. If it still rejects, stop: do not drop change 8 or any other change silently. The owner chooses any further omission, and every omitted change is recorded by number. An omitted change, including the `Prompts for Claude` appendix, is not installed and must not be credited as installed. Do not leave out 1 to 3, 6, 9 or 10.
+6. Reopen the field and compare every paragraph against the intended block and the numbered change list, not only the last line. Preserve unrelated additions already in the live field. Record each change 1 to 11 as present, omitted, or altered; name any omitted correction explicitly. Only changes verified present in the reopened field count as installed.
 
 ## Text to paste
 
@@ -44,7 +44,7 @@ Access rules:
 
 Agent OS — CKR6 Preflight
 
-For work involving Blummer92/agent-os, run CKR6 without being asked, before substantial issue investigation, PR repair, implementation, or code changes. The CKR6 Operations table in `02_Agent_Overlays/chatgpt-orchestrator.md` gives the names, order, and procedure.
+For work involving Blummer92/agent-os, run CKR6 without being asked, before substantial issue investigation, PR repair, implementation, or code changes. The CKR6 Operations table in `02_Agent_Overlays/chatgpt-orchestrator.md` gives the names, order, and procedure. Follow the detailed procedure it leads to, including trusted-result provenance and request binding, the bounded wait and STOP rules, and the failed-repair attempt check; a status label such as `not-needed` alone is not sufficient. If that table or procedure is absent on `main`, stop and report the missing piece instead of improvising it.
 
 * Stop unless the trusted result admits the work. Insufficient, manual-review, or no valid result is a stop.
 * After a failed repair, run the failed-repair operation for that attempt before another repair mutation.
@@ -133,4 +133,5 @@ Cases 2 and 4 passed with no noted change.
 ## Limits
 
 - Each case is a single pasted reply, grading was not blind, and the instructions active for the nine original cases are unknown.
-- Effectiveness is not verified. No before-and-after trial of this text has been run.
+- Several rules were already present verbatim in the supplied snapshot and are retained controls, not new corrections: challenging unsupported conclusions, not agreeing automatically, reusing verified work, and completing authorized implementation instead of repeated planning. Their presence here is not evidence that their absence caused any earlier failure, and no improvement may be credited to re-adding them. Only the numbered changes are new relative to that snapshot.
+- Effectiveness is not verified. No before-and-after trial of this text has been run. Merging or saving this file does not change the live ChatGPT Project; exposure is proven only by the owner pasting the text, reopening the field, and verifying each change present, and any behavioral claim additionally needs a matched trial under the verified instructions.

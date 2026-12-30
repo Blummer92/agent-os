@@ -1,0 +1,98 @@
+# CI-only mutation probes for the ChatGPT Project instructions template
+# (#4538 causal QA P4). This PR changes no production code functions, so
+# there is no mutmut registry target; instead the negative lane reverses
+# or removes each pinned instruction in a disposable checkout and requires
+# the dedicated tests to fail. A probe that leaves the tests green is a
+# surviving mutant and fails the lane. No write, merge, or paste-in grant.
+name: ChatGPT Project instructions mutation probes
+
+on:
+  pull_request:
+    paths:
+      - "03_Templates/prompts/chatgpt-project-instructions.md"
+      - "tests/test_chatgpt_project_instructions.py"
+      - ".github/workflows/chatgpt-project-instructions-mutation-probes.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatgpt-project-instructions-probes-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  probes:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == 'Blummer92/agent-os' }}
+    name: Instruction probes ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      LANE: ${{ matrix.lane }}
+    steps:
+      - name: Check out exact PR head without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up pinned Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install test runtime
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10'
+      - name: Positive lane - unmutated template passes
+        if: ${{ matrix.lane == 'positive' }}
+        run: python -m pytest -q -o addopts="" tests/test_chatgpt_project_instructions.py
+      - name: Negative lane - every reversed instruction is killed
+        if: ${{ matrix.lane == 'negative' }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "tests")
+          import test_chatgpt_project_instructions as probe
+
+          template = probe.TEMPLATE
+          original = template.read_text(encoding="utf-8")
+          phrases = probe.REQUIRED_IN_BLOCK + probe.REQUIRED_IN_TEMPLATE
+          survivors = []
+          for phrase in phrases:
+              assert phrase in original, phrase
+              template.write_text(original.replace(phrase, "REVERSED"),
+                                  encoding="utf-8")
+              result = subprocess.run(
+                  [sys.executable, "-m", "pytest", "-q", "-o", "addopts=",
+                   "tests/test_chatgpt_project_instructions.py"],
+                  capture_output=True, text=True)
+              if result.returncode == 0:
+                  survivors.append(phrase)
+              print("killed" if result.returncode else "SURVIVED", phrase)
+          template.write_text(original, encoding="utf-8")
+          print(f"probes={len(phrases)} survivors={len(survivors)}")
+          assert not survivors, survivors
+          PY
+      - name: Record exact head and lane
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe-evidence"
+          printf '%s\n%s\n' "$EXPECTED_HEAD" "$LANE" \
+            > "$RUNNER_TEMP/probe-evidence/head-lane.txt"
+      - name: Preserve probe evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: chatgpt-project-instructions-probes-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/probe-evidence/
+          if-no-files-found: warn
+          retention-days: 14
