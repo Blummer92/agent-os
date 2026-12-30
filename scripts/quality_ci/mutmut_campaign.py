@@ -306,6 +306,20 @@ def _pr4379_campaign(scope):
     }
 
 
+def _verified_two_lane_campaign(tests, positive, negative):
+    """Both lanes of a verify-killed campaign sharing one test list.
+
+    Each lane is a ``(targets, intent)`` pair; lane dicts keep the
+    hand-written verify_killed/targets/tests/intent key order.
+    """
+    return {
+        lane: {"verify_killed": True, "targets": targets,
+               "tests": tests, "intent": intent}
+        for lane, (targets, intent) in
+        (("positive", positive), ("negative", negative))
+    }
+
+
 # PR #4467 mutation scope completeness (F6). Every top-level function and
 # class method in these modules must be targeted by the ckr6-pr4467 lanes
 # or appear here with a specific reason. The AST test in
@@ -1044,6 +1058,53 @@ CAMPAIGNS["ckr2-agent-native"] = {
     },
 }
 
+# PR #4519 lesson-challenge F1-F7 corrections. Narrow corrected-behavior
+# functions only (not whole journal/writer files); lanes are disjoint.
+_CHALLENGE_TESTS = [
+    # Kill modules first: replay runs -x, so mutants fail fast.
+    SERVICE + "/tests/test_ckr2_challenge_kill_neg.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pos.py",
+    SERVICE + "/tests/test_ckr2_challenge_kill_pub.py",
+    SERVICE + "/tests/test_ckr2_challenge_journal.py",
+    SERVICE + "/tests/test_ckr2_challenge_revision.py",
+    SERVICE + "/tests/test_ckr2_challenge_wiring.py",
+    SERVICE + "/tests/test_ckr2_challenge_mutation_regressions.py",
+    "tests/agent_os_notion_lessons_write/test_sanitize_receipt.py",
+]
+CAMPAIGNS["ckr6-pr4519"] = _verified_two_lane_campaign(
+    _CHALLENGE_TESTS,
+    positive=({
+        PACKAGE + ".ckr6_production.journal": [
+            "FileTaskRequestJournal.stage_lesson_challenges",
+            "FileTaskRequestJournal.lesson_challenge_page",
+            "FileTaskRequestJournal.claim_challenge_update_once",
+        ],
+        PACKAGE + ".ckr6_production.challenge_wiring": [
+            "challenge_sink_from_env", "list_lesson_challenges",
+            "dispatch_owner_comment",
+        ],
+        "scripts.agent_os_notion_lessons_write.challenge_revision": [
+            "publish_approved_challenge", "_recorded_replay",
+            "_reconcile_claimed", "_independent_client",
+        ],
+    }, "valid challenge stages atomically, is discoverable, publishes once, replays/reconciles read-only"),
+    negative=({
+        PACKAGE + ".ckr6_production.journal": [
+            "FileTaskRequestJournal._challenge_entry",
+            "FileTaskRequestJournal.release_challenge_update_claim",
+        ],
+        "scripts.agent_os_notion_lessons_write.challenge_revision": [
+            "_owner_grant", "verify_review_comment", "_proposal_valid",
+        ],
+        "scripts.agent_os_notion_lessons_write.challenge_review_runner": [
+            "main",
+        ],
+        "scripts.agent_os_notion_lessons_write.sanitize_receipt": [
+            "_enum",
+        ],
+    }, "forged/expired/wrong-issue grants, unknown proposal keys, burned ambiguous claims and unknown reason codes fail closed"),
+)
+
 # PR #4374 verified CI debugging re-entry. Registered here (not inline in its
 # workflow) so the campaign stays runnable after merge and shares the harness
 # tests. The two lanes have disjoint function targets.
@@ -1199,7 +1260,10 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
                           "agent_memory_context_manager.repair_lesson_activation",
                           "agent_memory_context_manager.agent_native_lesson_relevance",
                           "agent_memory_context_manager.agent_native_session_adapter",
-                          "scripts.agent_os_architecture_receipts"}
+                          "scripts.agent_os_architecture_receipts",
+                          "scripts.agent_os_notion_lessons_write.challenge_revision",
+                          "scripts.agent_os_notion_lessons_write.challenge_review_runner",
+                          "scripts.agent_os_notion_lessons_write.sanitize_receipt"}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -1783,6 +1847,7 @@ def replay(directory: Path, scratch: Path) -> None:
             raise ValueError("Kill inventory count mismatch")
         scoped_findings += killed
     for scope, mutant in scoped_findings:
+        print(f"replay {scope} {mutant}", flush=True)
         # The scope field is additive only for diagnostic lanes; a lane
         # without diagnostic targets keeps its historical row shape.
         # A confirmed kill is audited separately and must never be
