@@ -487,79 +487,75 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
     from .autonomous_service import VALIDATION_WORKFLOW_FILE
     from .ci_failure_source import TrustedCIFailureSource
 
-    def provision() -> dict[str, object]:
-        from workflow_scheduler.models import TaskStatus
-
-        with _scheduler() as repository:
-            installed = _required_assignment()
-            claim = installed.scheduler_claim
-            pr, assignment_id = claim["pr_number"], claim["assignment_id"]
-            previous = repository.get_task(installed.worker_request.task_id)
-            _require(previous is not None, "ckr6-assignment-previous-unknown")
-            waiting = (installed.worker_request.operation is CodingWorkerOperation.REPAIR
-                       and previous.status is TaskStatus.DRAFT)
-            if not waiting:
-                settled = (TaskStatus.COMPLETED, TaskStatus.FAILED,
-                           TaskStatus.GOVERNANCE_BLOCKED, TaskStatus.CANCELLED)
-                for row in repository.list_workflows():
-                    _require(all(task.status in settled
-                                 for task in repository.list_workflow_tasks(row["workflow_id"])),
-                             "ckr6-assignment-other-active")
-            approval = service._approval(claim["repository"], pr)
-            _require(task_approval_identity(approval) == installed.task_approval_id,
-                     "ckr6-assignment-approval-conflict")
-            service._intake.require_current(approval)
-            head = service._transport.read_pull(pr)["head"]["sha"]
-            # A settled output that never reached the branch would be dropped unnoticed.
-            _require(waiting or previous.status is not TaskStatus.COMPLETED
-                     or head != claim["head_sha"], "ckr6-repair-previous-unpublished")
-            service.verify_coding_head(pr, head)
-            latest = service._latest_run(service._transport.read_pull(pr), VALIDATION_WORKFLOW_FILE)
-            _require(latest is not None and str(latest.get("id")) == run_id,
-                     "ckr6-repair-run-not-current")
-            connection_metadata = replace(installed.metadata(), task_id=assignment_id)
-            failure = TrustedCIFailureSource(service._transport).register(
-                connection_metadata, pr, run_id)
-            _require(failure is not None and failure.head_sha == head,
-                     "ckr6-repair-failure-not-verified")
-            request = replace(
-                installed.worker_request, request_id="", operation=CodingWorkerOperation.REPAIR,
-                task_id="ckr6-repair-" + failure.attempt_id, base_sha=head,
-                normalized_failure_evidence_id_or_none=failure.attempt_id,
-                validation_command_plan_id_or_none=None, checkpoint_id_or_none=None)
-            _require(set(request.allowed_paths) <= set(approval.allowed_paths),
-                     "ckr6-assignment-request-mismatch")
-            digest = request.request_id.rsplit(":", 1)[-1]
-            planned = replace(installed, worker_request=request, scheduler_claim={
-                **claim, "workflow_id": "ckr6-assignment-" + digest, "task_id": request.task_id,
-                "request_id": request.request_id, "head_sha": head})
-            identity = "ckr6-repair-approval:" + hashlib.sha256(json.dumps(
-                [installed.task_approval_id, failure.attempt_id, head, request.request_id]
-            ).encode("utf-8")).hexdigest()
-            answer = {
-                "pr_number": pr, "issue_number": claim["issue_number"],
-                "failed_run_id": run_id, "failed_attempt": failure.attempt_id,
-                "failed_head_sha": head, "failure": failure.result_summary,
-                "allowed_paths": list(request.allowed_paths), "repair_approval_id": identity,
-                "task_id": request.task_id, "request_id": request.request_id,
-                "execution_authorized": False}
-            try:
-                changed = planned.workspace()(request).changed_paths
-            except (OSError, ValueError, subprocess.SubprocessError):
-                raise AssignmentRefused("ckr6-repair-checkout-not-at-failed-head") from None
-            _require(changed == (), "ckr6-assignment-checkout-not-clean")
-            if confirm is None:
-                return {"state": "repair-awaiting-confirmation", **answer}
-            _require(confirm == identity, "ckr6-repair-confirmation-mismatch")
-            task = repository.get_task(request.task_id)
-            _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
-            _register(repository, planned, service._clock(), identity)
-            _write_assignment(planned)
-            return {"state": "already-prepared" if waiting else "repair-prepared", **answer}
+    from workflow_scheduler.models import TaskStatus
 
     _require(type(run_id) is str and run_id.isdigit(), "ckr6-repair-run-invalid")
-    with _provisioning_lock():
-        return provision()
+    with _provisioning_lock(), _scheduler() as repository:
+        installed = _required_assignment()
+        claim = installed.scheduler_claim
+        pr, assignment_id = claim["pr_number"], claim["assignment_id"]
+        previous = repository.get_task(installed.worker_request.task_id)
+        _require(previous is not None, "ckr6-assignment-previous-unknown")
+        waiting = (installed.worker_request.operation is CodingWorkerOperation.REPAIR
+                   and previous.status is TaskStatus.DRAFT)
+        if not waiting:
+            settled = (TaskStatus.COMPLETED, TaskStatus.FAILED,
+                       TaskStatus.GOVERNANCE_BLOCKED, TaskStatus.CANCELLED)
+            for row in repository.list_workflows():
+                _require(all(task.status in settled
+                             for task in repository.list_workflow_tasks(row["workflow_id"])),
+                         "ckr6-assignment-other-active")
+        approval = service._approval(claim["repository"], pr)
+        _require(task_approval_identity(approval) == installed.task_approval_id,
+                 "ckr6-assignment-approval-conflict")
+        service._intake.require_current(approval)
+        head = service._transport.read_pull(pr)["head"]["sha"]
+        # A settled output that never reached the branch would be dropped unnoticed.
+        _require(waiting or previous.status is not TaskStatus.COMPLETED
+                 or head != claim["head_sha"], "ckr6-repair-previous-unpublished")
+        service.verify_coding_head(pr, head)
+        latest = service._latest_run(service._transport.read_pull(pr), VALIDATION_WORKFLOW_FILE)
+        _require(latest is not None and str(latest.get("id")) == run_id,
+                 "ckr6-repair-run-not-current")
+        connection_metadata = replace(installed.metadata(), task_id=assignment_id)
+        failure = TrustedCIFailureSource(service._transport).register(
+            connection_metadata, pr, run_id)
+        _require(failure is not None and failure.head_sha == head,
+                 "ckr6-repair-failure-not-verified")
+        request = replace(
+            installed.worker_request, request_id="", operation=CodingWorkerOperation.REPAIR,
+            task_id="ckr6-repair-" + failure.attempt_id, base_sha=head,
+            normalized_failure_evidence_id_or_none=failure.attempt_id,
+            validation_command_plan_id_or_none=None, checkpoint_id_or_none=None)
+        _require(set(request.allowed_paths) <= set(approval.allowed_paths),
+                 "ckr6-assignment-request-mismatch")
+        digest = request.request_id.rsplit(":", 1)[-1]
+        planned = replace(installed, worker_request=request, scheduler_claim={
+            **claim, "workflow_id": "ckr6-assignment-" + digest, "task_id": request.task_id,
+            "request_id": request.request_id, "head_sha": head})
+        identity = "ckr6-repair-approval:" + hashlib.sha256(json.dumps(
+            [installed.task_approval_id, failure.attempt_id, head, request.request_id]
+        ).encode("utf-8")).hexdigest()
+        answer = {
+            "pr_number": pr, "issue_number": claim["issue_number"],
+            "failed_run_id": run_id, "failed_attempt": failure.attempt_id,
+            "failed_head_sha": head, "failure": failure.result_summary,
+            "allowed_paths": list(request.allowed_paths), "repair_approval_id": identity,
+            "task_id": request.task_id, "request_id": request.request_id,
+            "execution_authorized": False}
+        try:
+            changed = planned.workspace()(request).changed_paths
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise AssignmentRefused("ckr6-repair-checkout-not-at-failed-head") from None
+        _require(changed == (), "ckr6-assignment-checkout-not-clean")
+        if confirm is None:
+            return {"state": "repair-awaiting-confirmation", **answer}
+        _require(confirm == identity, "ckr6-repair-confirmation-mismatch")
+        task = repository.get_task(request.task_id)
+        _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
+        _register(repository, planned, service._clock(), identity)
+        _write_assignment(planned)
+        return {"state": "already-prepared" if waiting else "repair-prepared", **answer}
 
 
 # ------------------------------------------------------------------ composition
