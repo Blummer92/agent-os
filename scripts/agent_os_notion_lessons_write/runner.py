@@ -71,20 +71,19 @@ def _unverified(reason: str) -> dict:
 from .admission import MAX_EVENT_BYTES, WriteBlocked, admit, verify_current_request
 
 
-def build_parser(description, arguments) -> argparse.ArgumentParser:
-    """One table-driven parser builder shared by the private runners."""
+def parse_table_args(description, arguments, argv):
+    """One table-driven argument parser shared by the private runners."""
     parser = argparse.ArgumentParser(description=description)
-    for flag, options in arguments:
-        parser.add_argument(flag, **options)
-    return parser
+    [parser.add_argument(flag, **options) for flag, options in arguments]
+    return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser(__doc__, (
+    args = parse_table_args(__doc__, (
         ("--phase", {"choices": ("admit", "execute"), "required": True}),
         ("--event", {"type": Path, "required": True}),
         ("--output", {"type": Path, "required": True}),
-    )).parse_args(argv)
+    ), argv)
     # No reason_code placeholder: every return path sets it explicitly
     # (admit success, provisional, candidate, or a handler below).
     result = {"request_id": None, "status": "blocked",

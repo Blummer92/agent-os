@@ -15,7 +15,7 @@ from .admission import MAX_EVENT_BYTES
 from .challenge_revision import (decide_from_owner_review_comment,
                                  private_review_preview, publish_approved_challenge)
 from .live import LessonsReadback, DATA_SOURCE_ENV
-from .runner import _save_receipt, build_parser
+from .runner import _save_receipt, parse_table_args
 
 class _PrivateChallengeReader(LessonsReadback):
     """Existing canonical read-only adapter; no PATCH, POST or NOTION_TOKEN."""
@@ -50,7 +50,7 @@ _ARGUMENTS = (
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser(__doc__, _ARGUMENTS).parse_args(argv)
+    args = parse_table_args(__doc__, _ARGUMENTS, argv)
 
     result: dict[str, object] = {"status": "blocked", "reason_code": "challenge-update-policy-off",
                                  "write_attempts": 0, "readback_verified": False}
