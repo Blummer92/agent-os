@@ -643,3 +643,55 @@ def test_transport_confirms_the_echoed_status_record(record):
         "id": 7, "state": "success", "context": CONTEXT, "description": "d"}
     assert GitHubRestTransport.create_commit_status(
         client, A, state="success", context=CONTEXT, description="d") == 7
+
+
+def test_writer_reads_the_exact_role_credential_keys():
+    """Kill env-key/default mutants: distinctness must consult GITHUB_TOKEN."""
+    calls = []
+
+    class RecordingEnv(dict):
+        def get(self, key, default=None):
+            calls.append((key, default))
+            return super().get(key, default)
+
+    env = RecordingEnv({"AGENT_OS_CKR6_STATUS_TOKEN": "write", "GITHUB_TOKEN": "read"})
+    assert cli._admission_writer(env, head_sha=A).head_sha == A
+    assert ("AGENT_OS_CKR6_STATUS_TOKEN", None) in calls
+    assert ("GITHUB_TOKEN", "") in calls
+    # A non-text read credential is not a distinctness match.
+    writer = cli._admission_writer(
+        {"AGENT_OS_CKR6_STATUS_TOKEN": "write", "GITHUB_TOKEN": 7}, head_sha=A)
+    assert writer.head_sha == A
+
+
+@pytest.mark.parametrize("creator", [
+    {"login": WRITER, "type": "User", "id": 42},
+    {"login": WRITER, "type": "Bot", "id": "42"},
+    {"login": WRITER, "type": "Bot"},
+    "mallory",
+])
+def test_newest_status_pins_the_full_writer_identity(creator):
+    rows = [{"id": 2, "context": CONTEXT, "state": "success", "description": "s",
+             "creator": creator}]
+    service = SimpleNamespace(_writer_id=42, _writer=WRITER,
+                              _transport=SimpleNamespace(list_commit_statuses=lambda head: rows))
+    with pytest.raises(GitHubTransportError, match="^github-status-history-incomplete$"):
+        Ckr6AutonomyService._newest_written_status(service, A, CONTEXT)
+
+
+def test_newest_status_requires_text_description():
+    rows = [{"id": 2, "context": CONTEXT, "state": "success", "description": 7,
+             "creator": {"login": WRITER, "type": "Bot", "id": 42}}]
+    service = SimpleNamespace(_writer_id=42, _writer=WRITER,
+                              _transport=SimpleNamespace(list_commit_statuses=lambda head: rows))
+    with pytest.raises(GitHubTransportError, match="^github-status-history-incomplete$"):
+        Ckr6AutonomyService._newest_written_status(service, A, CONTEXT)
+
+
+def test_writer_value_error_is_unconfirmed_not_published(monkeypatch, capsys):
+    def publish(_decision):
+        raise ValueError("ckr6-admission-unconfirmed")
+    monkeypatch.setattr(cli, "_admission_writer",
+                        lambda env, *, head_sha: SimpleNamespace(publish=publish))
+    assert cli._publish_verdict(Host(), ENABLED, gate.GateRun(ADMIT, PR, A, ISSUE)) == 1
+    assert _lines(capsys)[0]["reason"] == "ckr6-admission-unconfirmed"

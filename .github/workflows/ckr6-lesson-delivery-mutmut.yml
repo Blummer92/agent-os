@@ -15,7 +15,7 @@ jobs:
           contains(fromJSON('[4389,4393,4394,4395,4397,4409,4441,4537]'), github.event.pull_request.number) }}
     name: PR${{ github.event.pull_request.number }} ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
