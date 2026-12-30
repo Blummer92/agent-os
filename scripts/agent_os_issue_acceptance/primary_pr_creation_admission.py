@@ -363,6 +363,13 @@ def live_primary_issue_link_failure(
     return None
 
 
+def _live_reader(url: str):
+    """Object endpoints read as mappings; the commits endpoint as a list."""
+    if "/commits?" in url:
+        return exact_file_draft_route._get_json_list(url)
+    return exact_file_draft_route._get_json(url)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Exit 0 only when the live PR text links one open primary issue."""
     parser = argparse.ArgumentParser(description="Verify a live PR's primary issue linkage.")
@@ -371,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failure = (
         "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
-        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route._get_json)
+        else live_primary_issue_link_failure(args.pr_number, _live_reader)
     )
     print(json.dumps({"linked": failure is None, "pr_number": args.pr_number,
                       "reason_code": failure}, sort_keys=True))

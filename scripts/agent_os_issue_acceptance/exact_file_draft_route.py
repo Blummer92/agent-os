@@ -284,7 +284,7 @@ def verify(
     }
 
 
-def _get_json(url: str) -> Mapping[str, object]:
+def _fetch_json(url: str) -> object:
     _require(url.startswith(f"https://api.github.com/repos/{REPO}/"),
              "api-url-not-allowed")
     token = os.getenv("GITHUB_TOKEN")
@@ -302,7 +302,18 @@ def _get_json(url: str) -> Mapping[str, object]:
             obj = json.loads(body)
     except (OSError, ValueError, UnicodeError):
         raise VerificationFailure("api-read-unavailable") from None
+    return obj
+
+
+def _get_json(url: str) -> Mapping[str, object]:
+    obj = _fetch_json(url)
     _require(isinstance(obj, dict), "api-object-invalid")
+    return obj
+
+
+def _get_json_list(url: str) -> list:
+    obj = _fetch_json(url)
+    _require(isinstance(obj, list), "api-object-invalid")
     return obj
 
 

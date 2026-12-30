@@ -1117,7 +1117,7 @@ jobs:
         # an entry point exits 0 silently and must not pass vacuously.
         run: |
           out="$(python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission \
-            --repository "$GITHUB_REPOSITORY" --pr-number "$PR_NUMBER")"
+            --repository "$GITHUB_REPOSITORY" --pr-number "$PR_NUMBER")" || true
           echo "$out"
           grep -q '"linked": true' <<<"$out"
 

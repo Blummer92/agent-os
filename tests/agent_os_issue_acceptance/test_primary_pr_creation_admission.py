@@ -413,7 +413,9 @@ def test_exact_file_draft_without_a_verified_grant_is_refused():
 
 @pytest.mark.parametrize(("body", "code", "linked"), [(FILLED, 0, True), (TEMPLATE, 1, False)])
 def test_linkage_command_reads_the_live_text_and_sets_the_exit_code(monkeypatch, capsys, body, code, linked):
-    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json", _reader(_pull(body), OPEN_ISSUE))
+    reader = _reader(_pull(body), OPEN_ISSUE)
+    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json", reader)
+    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json_list", reader)
     assert admission.main(["--repository", route.REPO, "--pr-number", "4514"]) == code
     assert json.loads(capsys.readouterr().out)["linked"] is linked
 
@@ -529,3 +531,16 @@ def test_commit_message_closing_wording_is_refused(body, commits):
 def test_commit_messages_without_stray_closing_wording_pass(body, commits):
     pull = _pull(body, title="t")
     assert live_primary_issue_link_failure(4514, _reader(pull, OPEN_ISSUE, commits=commits)) is None
+
+
+def test_live_reader_reads_commits_as_a_list(monkeypatch):
+    # The commits endpoint returns a JSON array; the object reader refuses
+    # it, which is how the hosted linkage step failed on a valid PR.
+    route_module = admission.exact_file_draft_route
+    monkeypatch.setattr(route_module, "_fetch_json",
+                        lambda url: [{"commit": {"message": "x"}}] if "/commits?" in url else {"ok": True})
+    assert admission._live_reader("https://api.github.com/repos/Blummer92/agent-os/pulls/1/commits?per_page=100&page=1") == [{"commit": {"message": "x"}}]
+    assert admission._live_reader("https://api.github.com/repos/Blummer92/agent-os/pulls/1") == {"ok": True}
+    monkeypatch.setattr(route_module, "_fetch_json", lambda url: {"not": "a list"})
+    with pytest.raises(ValueError, match="api-object-invalid"):
+        route_module._get_json_list("https://api.github.com/repos/Blummer92/agent-os/pulls/1/commits?per_page=100&page=1")
