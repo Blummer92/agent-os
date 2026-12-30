@@ -297,11 +297,14 @@ def _planned(service: Any, proposal: ScopedTaskApproval, worker_request: object,
     try:
         planned.metadata().validate()
         _encoded(planned)
+        from .challenge_wiring import host_challenge_settings
+
         host = ProtectedClaudeCodingWorkerHost(
             request=request, workflow_id=planned.scheduler_claim["workflow_id"],
             expected_owner=TASK_OWNER, working_directory=str(ROOT / "workspaces" / "current"),
             receipt_writer=lambda *_: None, receipt_reader=lambda _: None,
-            workspace_reader=lambda _: None, environment={}, **planned.worker_settings())
+            workspace_reader=lambda _: None, environment={},
+            **{**host_challenge_settings(os.environ), **planned.worker_settings()})
     except AssignmentRefused:
         raise
     except (TypeError, ValueError):

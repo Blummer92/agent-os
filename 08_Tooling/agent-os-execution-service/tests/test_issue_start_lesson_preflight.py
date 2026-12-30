@@ -158,8 +158,11 @@ def test_2780_explicit_specialized_decision_remains_authoritative():
         specialized_knowledge_required=True,
         execute_read=lambda query: calls.append(query) or {"results": [_lesson()], "has_more": False},
     )
+    # The caller declaration still forces a real search (#2780). A verified
+    # empty one is then not-needed (#4539), never a zero-read bypass.
     assert calls
-    assert result["lesson_retrieval_status"] != "not-needed"
+    assert result["lesson_retrieval_status"] == "not-needed"
+    assert result["selection_reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
 
 
 _DIAGNOSTIC_KEYS = {
@@ -474,7 +477,7 @@ def test_github_result_does_not_attest_an_unselected_lesson(monkeypatch):
     result = _hosted_selection(
         monkeypatch, _lesson(), task_reference="Review Postgres query plan statistics.",
         capability_keywords=("postgres", "database", "query optimizer"),
-        expected_status="insufficient", expected_ids=(),
+        expected_status="not-needed", expected_ids=(),
     )
     comment = bridge.serialize_ckr6_result_comment(result, request_comment_id=1)
     assert result["selected_lessons"] == []

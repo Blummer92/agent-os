@@ -80,9 +80,11 @@ def test_agent_entrypoint_resolves_named_capability_before_unavailable() -> None
     text = AGENTS.read_text(encoding="utf-8")
 
     assert "`GitHub SSH`" in text
-    assert "resolve that path through the Navigation Alias Registry" in text
-    assert "before declaring the capability unavailable" in text
     assert "literal active tool/action list" in text
-    assert "Absence of a same-named local tool or command is surface evidence only" in text
-    assert "not proof that the registered Agent OS capability is unavailable" in text
-    assert "#1237 continuation/currentness rules" in text
+    assert "§ Resolving A Named Capability before declaring the capability unavailable" in text
+
+    rule = (ROOT / "04_Registry/navigation-alias-registry.md").read_text(encoding="utf-8")
+    assert "resolve that path through the Navigation Alias Registry" in rule
+    assert "Absence of a same-named local tool or command is surface evidence only" in rule
+    assert "not proof that the registered Agent OS capability is unavailable" in rule
+    assert "continuation and currentness rules in `02_Agent_Overlays/chatgpt-orchestrator.md`" in rule

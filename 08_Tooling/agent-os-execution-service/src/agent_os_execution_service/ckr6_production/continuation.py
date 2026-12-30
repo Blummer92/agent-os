@@ -16,6 +16,7 @@ one assignment; another assignment needs its own claim, checkout and connection.
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -30,6 +31,7 @@ from ..coding_worker_sandbox import require_installed
 from ..coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
 from ..lesson_reader_composition import SelectedLessonRowReader
 from .assignment_completion import AssignmentCompletion
+from .challenge_wiring import host_challenge_settings
 from .host import TrustedTaskMetadata
 from .journal import FileTaskRequestJournal
 
@@ -67,11 +69,14 @@ class AssignmentConnection:
         self._lesson_reader = lesson_reader
         self._receipts = WorkerOutputReceipts(output_journal, workspace)
         self._launcher = (worker_settings.get("executable_path"), workspace.work_tree)
+        # F3: lesson-challenge sink installed from host env, default off.
+        # Explicit worker_settings win; the worker never sees this config.
+        settings = {**host_challenge_settings(os.environ), **worker_settings}
         self._worker = ProtectedClaudeCodingWorkerHost(
             request=worker_request, workflow_id=self._claim["workflow_id"],
             expected_owner=self._claim["owner"], working_directory=workspace.work_tree,
             receipt_writer=self._receipts.write, receipt_reader=self._receipts.read,
-            workspace_reader=workspace, environment=worker_environment, **worker_settings)
+            workspace_reader=workspace, environment=worker_environment, **settings)
 
     def install(self, service: Any, *, trusted_coder_host: Any,
                 read_verified_qa: Callable[[str], Any], read_transport: Any,

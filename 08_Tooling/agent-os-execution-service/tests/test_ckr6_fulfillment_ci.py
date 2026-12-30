@@ -224,6 +224,21 @@ def test_b2_verified_not_needed_passes(tmp_path):
     assert (check.passed, check.reason) == (True, "verified-complete-no-match")
 
 
+def test_b2_verified_not_needed_passes_when_the_caller_declared_material(tmp_path):
+    result = copy.deepcopy(NOT_NEEDED) | {"materiality_source": "caller-asserted-material"}
+    check, _, _ = run(tmp_path, build_routes(result=result))
+    assert (check.passed, check.reason) == (True, "verified-complete-no-match")
+
+
+@pytest.mark.parametrize("changes", [
+    {"notion_read_performed": False}, {"retrieval_required": False},
+    {"notion_read_performed": None}, {"selected_lesson_ids": ["LL-1"]},
+], ids=["denies-read", "denies-requirement", "missing-read-proof", "selection"])
+def test_b2_caller_declared_not_needed_without_complete_evidence_is_red(tmp_path, changes):
+    result = copy.deepcopy(NOT_NEEDED) | {"materiality_source": "caller-asserted-material"} | changes
+    assert run(tmp_path, build_routes(result=result))[0].passed is False
+
+
 def test_b2_legacy_zero_read_not_needed_is_stale_and_red(tmp_path):
     check, _, _ = run(tmp_path, build_routes(result=copy.deepcopy(LEGACY_ZERO_READ_NOT_NEEDED)))
     assert (check.passed, check.reason) == (False, "lookup-unavailable")
@@ -691,8 +706,8 @@ def test_no_match_with_other_selection_basis_is_red(tmp_path):
 @pytest.mark.parametrize("changes", [
     {"notion_read_performed": False}, {"retrieval_required": False},
     {"notion_read_performed": None}, {"retrieval_required": None},
-    {"materiality_source": "caller-asserted-material"}, {"selected_lesson_ids": ["LL-1"]},
-], ids=["denies-read", "denies-requirement", "missing-read-proof", "missing-requirement-proof", "caller-material", "selection"])
+    {"selected_lesson_ids": ["LL-1"]},
+], ids=["denies-read", "denies-requirement", "missing-read-proof", "missing-requirement-proof", "selection"])
 def test_not_needed_without_complete_assessment_evidence_is_red(tmp_path, changes):
     result = copy.deepcopy(NOT_NEEDED) | changes
     assert run(tmp_path, build_routes(result=result))[0].passed is False

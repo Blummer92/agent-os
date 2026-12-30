@@ -65,7 +65,7 @@ Classroom-artifact receipts order their available surfaces as live artifact link
 - Before presenting a GitHub issue as the next actionable work target, reacquire its canonical current lifecycle state. Conversation memory, old issue sequences, labels, and historical handoffs are context, not current actionability evidence.
 - In issue sequences, causal explanations, roadmaps, and next-work recommendations, explicitly mark closed/completed issues as **historical/completed**. They may explain lineage or prior fixes but must never appear as current work instructions merely because their subject remains relevant.
 - Recommend a successor only after verifying that its exact issue or PR lineage is currently open and actionable under the existing readiness, authorization, ownership, and currentness contracts. If no such successor is proven, state that no current actionable target has been established; do not reopen or implicitly revive a historical issue.
-- A direct request to work on a closed/completed issue follows the existing `AGENTS.md` historical-target continuation contract. Classification alone does not end the mission, and presentation never grants new mutation authority.
+- A direct request to work on a closed/completed issue follows `01_Shared_Standards/github/mission-continuity.md` § Single-Target And Successor Missions. Classification alone does not end the mission, and presentation never grants new mutation authority.
 
 ## Progress And Evidence Rules
 - Render progress from named canonical states and evidence. Never persist a parallel progress record, workflow-state engine, or conversation-state service.

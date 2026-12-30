@@ -15,7 +15,6 @@ def test_agents_requires_lesson_preflight_before_first_substantial_hypothesis() 
     for phrase in (
         "Before forming the first substantial investigation, implementation, or repair hypothesis",
         "Coding Lessons Learned Preflight",
-        "smallest current `CodingKnowledgeRequest`",
         "Record the bounded CKR6 outcome",
         "investigation-only work does not bypass this entry condition",
     ):
@@ -38,8 +37,9 @@ def test_initial_preflight_preserves_authority_and_does_not_replace_failed_repai
     agents = normalized(AGENTS)
     orchestrator = normalized(ORCHESTRATOR)
     assert "GitHub remains authoritative and selected lessons remain advisory-only" in agents
-    assert "this initial/investigation preflight never substitutes for #1988 failed-repair re-entry" in agents
+    assert "This initial/investigation preflight never substitutes for failed-repair re-entry" in agents
     assert "## Coding Lessons Learned Preflight" in orchestrator
+    assert "derive the smallest current `CodingKnowledgeRequest`" in orchestrator
     assert "Call `plan_lesson_preflight(...)` first" in orchestrator
     assert "If it returns `retrieval_required=false`, perform zero Lessons Learned lookup" in orchestrator
     assert "orchestrate_lesson_activation(...)" in orchestrator
