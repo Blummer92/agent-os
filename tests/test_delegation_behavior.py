@@ -272,3 +272,8 @@ def test_canonical_surfaces_agree() -> None:
     agents = AGENTS.read_text(encoding="utf-8")
     assert "## Delegating Authorized Work" in agents
     assert "§ Delegation To Claude" in agents
+    # The contract binds Muse too, not only ChatGPT-to-Claude handoffs.
+    assert "Muse (including its subagents and side chats)" in agents
+    assert "restores the authorized scope" in agents
+    assert "host-agnostic" in overlay
+    assert "Muse delegating to its subagents" in overlay
