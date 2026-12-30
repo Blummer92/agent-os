@@ -550,7 +550,7 @@ def _staged_pointers(
 
 
 def _publish_public(thread: int, marker: str, result: dict, token: str) -> None:
-    body = marker + "\n" + _canonical(result).decode("utf-8")
+    body = marker + "\n" + _canonical(result).decode()
     if len(body.encode()) > _MAX_PUBLIC_REPLY:
         _stop("native-public-result-too-large")
     _validate_public(thread, marker, result)

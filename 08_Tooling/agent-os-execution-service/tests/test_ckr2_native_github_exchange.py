@@ -246,7 +246,7 @@ def test_no_public_result_can_carry_private_text(monkeypatch):
     assert not x.PREPARED_MARKER.startswith("/agent-os")
     assert not x.ASSESSED_MARKER.startswith("/agent-os")
     monkeypatch.setattr(x, "_request_json", lambda *a, **kw: {"id": 99})
-    with pytest.raises(x.NativeGithubExchangeRefused, match="native-public-result-too-large"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-result-too-large$"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {
             "private_text": "secret" * 1000,
         }, "public-test-token")
@@ -266,7 +266,7 @@ def test_source_workflow_reuses_existing_ckr6_not_new_dispatcher():
 
 def test_short_unexpected_public_field_is_refused(monkeypatch):
     monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {"private_text": "short"}, "token")
 
 
@@ -370,7 +370,9 @@ class GitHub:
         return row
 
     def rest(self, method, path, _token, data=None, *, listing=False):
+        assert _token == "public-test-token"
         if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
             if self.lose_public_post:
                 x._stop("native-github-http-unavailable")
             row = self.comment(data["body"], BOT)
@@ -385,7 +387,10 @@ class GitHub:
         if "/issues/comments/" in path:
             wanted = int(path.rsplit("/", 1)[1])
             return dict(next(row for row in self.rows if row["id"] == wanted))
-        assert listing
+        assert method == "GET" and listing
+        assert path == (
+            f"/repos/{REPO}/issues/{THREAD}/comments"
+            "?since=2026-12-27T04%3A00%3A00Z&per_page=100")
         return [dict(row) for row in self.rows]
 
     def private_api(self, method, path, _token, data=None):
@@ -702,7 +707,7 @@ def test_public_record_with_a_changed_field_is_not_posted(
     value, = staged.posted(marker)
     x._validate_public(THREAD, marker, value)
     monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._publish_public(THREAD, marker, {**value, **changed}, "token")
 
 
@@ -815,11 +820,15 @@ def test_five_maximal_challenges_still_fit_one_public_reply(monkeypatch):
     stored = {}
 
     def fake(method, path, _token, data=None, listing=False):
+        assert _token == "public-test-token"
         if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
             stored.update(id=99, body=data["body"], user=dict(BOT),
                           issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
             return {"id": 99}
-        assert path.endswith("/issues/comments/99")
+        assert method == "GET"
+        assert method == "GET"
+        assert path == f"/repos/{REPO}/issues/comments/99"
         return dict(stored)
 
     monkeypatch.setattr(x, "_request_json", fake)
@@ -849,7 +858,9 @@ def test_publication_readback_mismatch_is_unverified(monkeypatch, stored_change)
     stored = {}
 
     def fake(method, path, _token, data=None, listing=False):
+        assert _token == "public-test-token"
         if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
             stored.update(id=99, body=data["body"], user=dict(BOT),
                           issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
             if stored_change.get("body") == "lost":
@@ -860,12 +871,13 @@ def test_publication_readback_mismatch_is_unverified(monkeypatch, stored_change)
             else:
                 stored.update(stored_change)
             return {"id": 99}
+        assert method == "GET"
         assert path == f"/repos/{REPO}/issues/comments/99"
         return dict(stored)
 
     monkeypatch.setattr(x, "_request_json", fake)
     with pytest.raises(x.NativeGithubExchangeRefused,
-                       match="native-public-comment-unverified"):
+                       match="^native-public-comment-unverified$"):
         x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
 
 
@@ -879,7 +891,7 @@ def test_publication_readback_outage_is_uncertain_not_success(monkeypatch):
 
     monkeypatch.setattr(x, "_request_json", fake)
     with pytest.raises(x.NativeGithubExchangeRefused,
-                       match="native-github-http-unavailable"):
+                       match="^native-github-http-unavailable$"):
         x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
 
 
@@ -909,11 +921,11 @@ def test_stored_body_losing_challenges_fails_and_spends_packet(staged, capsys):
 def test_duplicate_challenge_or_selection_is_refused(monkeypatch):
     result = _challenge_result(monkeypatch)
     result["lesson_challenges"] = result["lesson_challenges"] * 2
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result = _challenge_result(monkeypatch)
     result["selected_lesson_ids"] = ["LL-10", "LL-10"]
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result["selected_lesson_ids"] = ["LL-10", "LL-11"]
     x._validate_public(THREAD, x.ASSESSED_MARKER, result)
@@ -1034,18 +1046,108 @@ def test_public_lesson_bounds_are_exact(monkeypatch):
     base = result["lesson_challenges"][0]
     result["lesson_challenges"] = [
         {**base, "lesson_id": f"LL-{20 + n}"} for n in range(6)]
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result["lesson_challenges"] = result["lesson_challenges"][:5]
     result["selected_lesson_ids"] = ["LL-10", "LL-11", "LL-12"]
     x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result["selected_lesson_ids"].append("LL-13")
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result["selected_lesson_ids"] = "LL-10"
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
     result["selected_lesson_ids"] = []
     result["lesson_challenges"] = {"lesson_id": "LL-10"}
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+# Mutant killers: exact transport, boundaries and history-scan skipping.
+
+@pytest.mark.parametrize("created_id", [0, -1, "99", None, True])
+def test_nonpositive_or_typed_public_id_is_unverified(monkeypatch, created_id):
+    result = _challenge_result(monkeypatch)
+    calls = []
+
+    def fake(method, path, _token, data=None, listing=False):
+        calls.append(method)
+        return {"id": created_id}
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-public-comment-unverified$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    assert calls == ["POST"]
+
+
+def test_public_id_one_and_exact_size_boundary_publish(monkeypatch):
+    result = _challenge_result(monkeypatch)
+    stored = {}
+
+    def fake(method, path, token, data=None, listing=False):
+        assert token == "public-test-token"
+        if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
+            stored.update(id=1, body=data["body"], user=dict(BOT),
+                          issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
+            return {"id": 1}
+        assert method == "GET" and path == f"/repos/{REPO}/issues/comments/1"
+        return dict(stored)
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    body = x.ASSESSED_MARKER + "\n" + x._canonical(result).decode()
+    monkeypatch.setattr(x, "_MAX_PUBLIC_REPLY", len(body.encode()))
+    x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    monkeypatch.setattr(x, "_MAX_PUBLIC_REPLY", len(body.encode()) - 1)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-public-result-too-large$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+
+
+def _history(monkeypatch, rows, original_id=REQUEST_ID):
+    monkeypatch.setattr(
+        x, "_request_json",
+        lambda method, path, token, data=None, listing=False: [dict(r) for r in rows])
+    return x._staged_pointers(
+        THREAD, {"id": original_id, "created_at": "2026-12-27T04:00:00Z"}, "tok")
+
+
+def _pointer_row(staged):
+    return next(row for row in staged.rows
+                if row["body"].startswith(x.PREPARED_MARKER))
+
+
+def test_history_scan_skips_unrelated_rows_before_pointer(staged, monkeypatch):
+    pointer = _pointer_row(staged)
+    other = json.loads(pointer["body"].split("\n", 1)[1])
+    other["request_comment_id"] = REQUEST_ID - 1
+    rows = [
+        {"id": 3000, "body": "hello", "user": {"login": "Mallory", "id": 7}},
+        {"id": 3001, "body": "hello", "user": "github-actions[bot]"},
+        {"id": 3002, "body": "unrelated", "user": dict(BOT)},
+        {"id": 3003, "body": x.PREPARED_MARKER + "\n[1]", "user": dict(BOT)},
+        {"id": 3004, "body": x.PREPARED_MARKER + "\n" + json.dumps(other),
+         "user": dict(BOT)},
+        {**pointer, "body": pointer["body"] + "\n"},
+    ]
+    pointers = _history(monkeypatch, rows)
+    assert len(pointers) == 1
+    assert pointers[0]["request_comment_id"] == REQUEST_ID
+
+
+def test_history_owner_row_without_id_does_not_spend(monkeypatch):
+    rows = [{"body": x.ASSESS_COMMAND + "{}", "user": dict(OWNER)}]
+    assert _history(monkeypatch, rows, original_id=0) == []
+
+
+@pytest.mark.parametrize("count,refused", [(99, False), (100, True)])
+def test_history_listing_bound_is_exact(monkeypatch, count, refused):
+    rows = [{"id": 4000 + n, "body": "unrelated", "user": dict(BOT)}
+            for n in range(count)]
+    if refused:
+        with pytest.raises(x.NativeGithubExchangeRefused,
+                           match="^native-stage-lookup-incomplete$"):
+            _history(monkeypatch, rows)
+    else:
+        assert _history(monkeypatch, rows) == []
