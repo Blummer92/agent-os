@@ -357,6 +357,9 @@ def test_unavailable_read_fails_closed():
     "Part of #2425\n\nCloses #2425",
     "fixed https://github.com/Blummer92/agent-os/issues/2425",
     "closes https://github.com/BLUMMER92/Agent-OS/issues/2425",
+    "Closes Blummer92/agent-os#2425",
+    "- Closes #2425",
+    "**Closes #2425**",
     "Closes #2425 twice: closes #2425",
     "Summary paragraph.\n\nResolves #2425\n\nAlso mentions #3000 non-closing.",
 ])
@@ -1013,7 +1016,6 @@ def test_head_observation_malformed_provider_evidence_fails_closed(record):
     "<!-- Closes #2425 -->",
     "> Closes #2425",
     "    Closes #2425",
-    "Closes Blummer92/agent-os#2425",
 ])
 def test_linked_issue_extraction_rejects_non_authoritative(body):
     with pytest.raises(ValueError, match=ISSUE_LINK_MISSING):
