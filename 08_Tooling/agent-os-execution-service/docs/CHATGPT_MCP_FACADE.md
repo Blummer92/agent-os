@@ -161,7 +161,15 @@ or an unknown profile value.
 `consume_agent_os_ckr6_result_tool` binds a pending CKR6 request to the
 GitHub Actions result comment answering it (`select_ckr6_result_comment` +
 `ckr6_result_admits_boundary` in `ckr6_github_bridge.py`) and returns a
-single admit/STOP decision. It accepts no comment body, record, or
+single admit/STOP decision. Every decision also carries the canonical
+`agent_os_continuation` payload (#3485): a result that has not returned
+yet is a non-terminal intermediate state (`action: recheck-ckr6-result`,
+`terminal: false`, `blocked: false`) so the host rechecks the same
+request within its existing finite poll bound instead of ending the
+mission; an admitted result projects `continue-authorized-mission`; a
+blocked, invalid, ambiguous, or unavailable result projects
+`blocked: true` with no action. The payload grants no authority, and a
+pending projection never admits anything by itself. It accepts no comment body, record, or
 caller-asserted producer identity: comment records come only from the
 server-installed read-only GitHub issue-comment reader
 (`ckr6_github_reader.py`), fed by an injectable GitHub App
