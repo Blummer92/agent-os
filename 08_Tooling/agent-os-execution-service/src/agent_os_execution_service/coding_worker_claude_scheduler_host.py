@@ -36,6 +36,14 @@ from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
 
 # A lesson launch prints every event, including the files the worker read.
 _MAX_LESSON_OUTPUT_BYTES = 8 * 1024 * 1024
+# The packet still states the original objective. Without this a worker sees it
+# already applied at the failed head and reports that no change is needed.
+_REPAIR_INSTRUCTION = (
+    "The objective was already applied at this head and validation then failed. Repair "
+    "that failure with further edits; finding the objective already present is not a "
+    "reason to report no-change-needed. Use the failed check and step names. Read and "
+    "change only allowed_paths; if the fix needs another file, or you cannot tell what "
+    "to change, report blocked and say why. No Git, shell, tests or external writes.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,9 +178,7 @@ class ProtectedClaudeCodingWorkerHost:
             # The canonical launch already carries verified CKR6 context,
             # approved paths and no-write rules. Avoid duplicating them.
             packet = self._repair_packet(
-                request, failure,
-                "Apply CKR6 guidance; diagnose CI, repair scoped files and "
-                "report evidence. No Git, shell, tests or external writes.")
+                request, failure, "Apply CKR6 guidance. " + _REPAIR_INSTRUCTION)
         # The same check runs again under the claim. Here a stray file costs nothing.
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
@@ -217,9 +223,7 @@ class ProtectedClaudeCodingWorkerHost:
         if request is not self.request:
             raise ValueError("unguided-Claude-repair-unbound")
         packet = self._repair_packet(
-            request, failure,
-            "CKR6 found no applicable lesson. Diagnose CI, repair scoped files and "
-            "report evidence. No Git, shell, tests or external writes.")
+            request, failure, "CKR6 found no applicable lesson. " + _REPAIR_INSTRUCTION)
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ValueError("coding-worker-checkout-not-clean")
