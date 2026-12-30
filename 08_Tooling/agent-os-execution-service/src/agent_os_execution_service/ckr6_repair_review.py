@@ -32,7 +32,6 @@ _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _CODE_SUFFIXES = (".py", ".js", ".ts", ".sh", ".gs", ".yml", ".yaml")
 _MAX_EXCERPT_LINES, _MAX_EXCERPT_CHARS = 15, 2000
 _MAX_EXPLANATION, _MAX_TESTS = 400, 4
-_MAX_HISTORY_PATHS, _MAX_HISTORY_LOOKUPS, _MAX_HISTORY_PRS = 3, 6, 3
 
 # The aggregate job runs every suite; the comparison runs the execution service's.
 _AGGREGATE_JOB = "Run aggregate validation"
@@ -128,8 +127,8 @@ def _compare(github, before: str, head: str) -> list[dict]:
     return files
 
 
-def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list[str], dict]:
-    """Test jobs that ran on this exact head, or refuse the repair as unverified."""
+def _test_jobs(github, pr: int, head: str) -> tuple[list, dict]:
+    """(run id, job) for every test job of this exact head, finished or not."""
     snapshot = observe_exact_head_technical_ci(github, GITHUB_REPOSITORY, pr, head)
     jobs = []
     for run in snapshot["runs"]:
@@ -141,6 +140,29 @@ def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list
                     name in _TEST_JOBS or name.startswith(_SHARD_JOB)):
                 if row.get("conclusion") != "skipped":
                     jobs.append((run["run_id"], row))
+    return jobs, snapshot
+
+
+def _job_lines(jobs: list) -> list[str]:
+    lines = []
+    for run_id, row in jobs:
+        if row["name"] in _TEST_JOBS:
+            url = f"{_WEB}/actions/runs/{run_id}/job/{int(row['id'])}"
+            state = row.get("conclusion") or "running"
+            note = (" (automated: execution-service suite, no new failures against the base)"
+                    if row["name"] == _COMPARISON_JOB and state == "success" else " (automated)")
+            lines.append(f"- [{row['name']}]({url}): {state}{note}")
+    shards = [row for _, row in jobs if row["name"].startswith(_SHARD_JOB)]
+    if shards:
+        # A shard succeeds even with failing tests; the comparison judges them.
+        done = sum(row.get("conclusion") == "success" for row in shards)
+        lines.append(f"- CKR6 full-suite candidate shards: {done} of {len(shards)} completed")
+    return lines
+
+
+def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list[str], dict]:
+    """Test jobs that ran on this exact head, or refuse the repair as unverified."""
+    jobs, snapshot = _test_jobs(github, pr, head)
     failed = [row for _, row in jobs if row.get("conclusion") != "success"]
     names = {row["name"] for _, row in jobs}
     if failed or not names & set(_SUITE_JOBS):
@@ -148,18 +170,7 @@ def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list
     if _AGGREGATE_JOB not in names and not all(
             row["path"].startswith(_COMPARED_SUITE) for row in tests):
         raise ReviewRefused("tests-not-covered-on-this-head")
-    lines = []
-    for run_id, row in jobs:
-        if row["name"] in _TEST_JOBS:
-            url = f"{_WEB}/actions/runs/{run_id}/job/{int(row['id'])}"
-            note = (" (automated: execution-service suite, no new failures against the base)"
-                    if row["name"] == _COMPARISON_JOB else " (automated)")
-            lines.append(f"- [{row['name']}]({url}): success{note}")
-    shards = sum(row["name"].startswith(_SHARD_JOB) for _, row in jobs)
-    if shards:
-        # A shard succeeds even with failing tests; the comparison judges them.
-        lines.append(f"- CKR6 full-suite candidate shards: {shards} of {shards} completed")
-    return lines, snapshot
+    return _job_lines(jobs), snapshot
 
 
 def _hunks(patch: object) -> list[tuple[int, int, list[str]]]:
@@ -281,32 +292,6 @@ def _test_links(github, head: str, tests: list[dict]) -> list[str]:
     return lines
 
 
-def _previous_prs(github, paths: list[str], before: str, pr: int) -> list[dict] | None:
-    """Merged PRs that changed these files before this repair; None when unreadable."""
-    found: dict[int, dict] = {}
-    seen: set[str] = set()
-    try:
-        for path in paths[:_MAX_HISTORY_PATHS]:
-            commits = github.read_json(
-                f"{_API}/commits", {"path": path, "sha": before, "per_page": "5"})
-            for commit in commits:
-                sha = commit["sha"]
-                if (len(found) >= _MAX_HISTORY_PRS or len(seen) >= _MAX_HISTORY_LOOKUPS
-                        or not _SHA.fullmatch(sha)):
-                    break
-                if sha in seen:
-                    continue
-                seen.add(sha)
-                for row in github.read_json(f"{_API}/commits/{sha}/pulls", None):
-                    number = row["number"]
-                    if (type(number) is int and number != pr and row.get("merged_at")
-                            and row["base"]["ref"] == "main" and len(found) < _MAX_HISTORY_PRS):
-                        found.setdefault(number, {**row, "path": path})
-    except (RuntimeError, OSError, KeyError, TypeError, ValueError):
-        return None
-    return list(found.values())
-
-
 def _reviewed_lesson(catalog: Mapping, number: int) -> str | None:
     """The next-time text of a reviewed catalogue entry that cites this PR."""
     url = f"{_WEB}/pull/{number}"
@@ -316,28 +301,6 @@ def _reviewed_lesson(catalog: Mapping, number: int) -> str | None:
         if url in (str(ref).rstrip(",;") for ref in cited) and values.get("What To Do Next Time"):
             return values["What To Do Next Time"]
     return None
-
-
-def _history_lines(previous: list[dict] | None, catalog: Mapping) -> list[str]:
-    if previous is None:
-        return ["**Earlier pull requests:** history could not be read, so none is listed."]
-    if not previous:
-        return ["**Earlier pull requests:** No earlier merged pull request changed these files."]
-    lines = ["<details>",
-             f"<summary>Earlier merged PRs that changed these files ({len(previous)})</summary>", ""]
-    for row in previous:
-        number = row["number"]
-        try:
-            title = _code(str(row.get("title", ""))[:120])
-        except ReviewRefused:
-            title = "(title withheld)"
-        lines.append(f"- [#{number}]({_WEB}/pull/{number}) {title}, merged "
-                     f"{str(row['merged_at'])[:10]}, changed {_code(row['path'])}.")
-        lesson = _reviewed_lesson(catalog, number)
-        lines.append(f"  - Reviewed lesson citing it: {_literal(lesson)}" if lesson else
-                     "  - No reviewed lesson cites it, so none is claimed.")
-    return lines + ["", "A shared file is not evidence that an earlier change applies here.",
-                    "", "</details>"]
 
 
 def _review_line(github, pull: Mapping, head: str) -> str:
@@ -397,11 +360,8 @@ def build_review(github, finding: object, *, catalog: Mapping | None = None) -> 
     test_jobs, snapshot = _verified_tests(github, pr, head, finding["tests"])
     files = _compare(github, before, head)
     excerpt = _excerpt(files, finding.get("focus"))
-    # Sharing a changelog or guide says little, so only code files widen history.
-    paths = [excerpt["old_path"]] + [
-        row["filename"] for row in files
-        if row.get("status") == "modified" and row["filename"] != excerpt["path"]
-        and row["filename"].endswith(_CODE_SUFFIXES) and not _is_test_path(row["filename"])]
+    from .pr_history_review import find_history, history_lines
+
     if catalog is None:
         from scripts.agent_os_notion_lessons_write.catalog import LESSONS as catalog
     added = sum(row.get("additions", 0) for row in files)
@@ -419,7 +379,8 @@ def build_review(github, finding: object, *, catalog: Mapping | None = None) -> 
         _review_line(github, pull, head), "",
         "<details>", "<summary>All workflow results</summary>", "",
         *_technical_ci_lines(snapshot, expected_head=head, expected_pr=pr), "", "</details>", "",
-        *_history_lines(_previous_prs(github, paths, before, pr), catalog), "",
+        *history_lines(find_history(github, pr=pr, base=before, head=head, files=files),
+                       catalog), "",
         *_lesson_lines(pr, head, finding.get("lesson")),
     ]).rstrip() + "\n"
 

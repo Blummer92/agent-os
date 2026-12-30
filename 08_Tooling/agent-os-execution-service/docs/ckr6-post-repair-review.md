@@ -38,9 +38,10 @@ Without `focus`, the first edit in the most-changed code file is shown.
   gate, are listed under all workflow results.
 - **Independent QA.** Only a GitHub approval or change request on this head by
   someone other than the PR author. Automated jobs are not reported as review.
-- **Earlier PRs.** At most three merged PRs found from the last commits to the
-  changed code files. A shared file is stated as exactly that. A lesson is quoted
-  only when a reviewed catalogue entry cites the PR.
+- **Earlier PRs.** The same code evidence as the
+  [related-history review](pr-history-review.md). A shared file is stated as
+  exactly that. A lesson is quoted only when a reviewed catalogue entry cites
+  the PR.
 - **Lesson candidate.** Shown as unapproved, and only when CKR5 finds a reusable
   rule. Approval stays with `lesson_approval` once the PR is Ready.
 
@@ -53,5 +54,5 @@ Agent OS marker. Choose another focus rather than editing the excerpt.
 
 ## Limits
 
-Nothing runs this automatically; a workflow trigger would need its own
-authorization.
+Nothing runs this command automatically. The
+[related-history review](pr-history-review.md) is the automatic one.

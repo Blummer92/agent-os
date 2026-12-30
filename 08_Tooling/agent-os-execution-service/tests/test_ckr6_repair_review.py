@@ -32,6 +32,13 @@ EXACT_ID = "CKR6 exact-ID full-suite baseline comparison"
 FOCUSED = "CKR6 focused independent QA (exact head)"
 
 
+def old_pull(number, head="1" * 40, title="fix: admit sufficient results",
+             merged_at="2026-11-02T10:00:00Z", base="main"):
+    """One row of GitHub's commit-to-pull-request listing."""
+    return {"number": number, "title": title, "merged_at": merged_at, "updated_at": "2026-11-02T10:00:00Z",
+            "merge_commit_sha": "2" * 40, "head": {"sha": head}, "base": {"ref": base}}
+
+
 def job(number, name, conclusion="success"):
     return {"id": number, "run_id": 81, "run_attempt": 1, "head_sha": HEAD,
             "status": "completed", "conclusion": conclusion, "name": name}
@@ -51,9 +58,10 @@ class World:
                      job(3, "CKR6 full-suite (candidate shard 0)"),
                      job(4, "CKR6 full-suite (candidate shard 1)")]
         self.history = {SOURCE: [{"sha": "e" * 40}]}
-        self.commit_pulls = {"e" * 40: [{
-            "number": OLD_PR, "title": "fix: admit sufficient results",
-            "merged_at": "2026-11-02T10:00:00Z", "base": {"ref": "main"}}]}
+        self.commit_pulls = {"e" * 40: [old_pull(OLD_PR)]}
+        self.previous_files = {OLD_PR: [
+            {"filename": SOURCE, "status": "modified", "patch": "@@ -1 +1,2 @@\n context\n+x"}]}
+        self.sources = {}
         self.reviews, self.comments, self.reads = [], [], []
         self.history_error = False
         self.contents = {TEST: TEST_SOURCE}
@@ -71,6 +79,15 @@ class World:
         root = f"/repos/{REPO}"
         if path == f"{root}/pulls/{PR}/commits":
             return [{"sha": EARLIER}, {"sha": HEAD}]
+        files = re.fullmatch(f"{root}/pulls/([0-9]+)/files\\?per_page=([0-9]+)&page=([0-9]+)", path)
+        if files:
+            number, size, page = map(int, files.groups())
+            return self.previous_files[number][(page - 1) * size:page * size]
+        if path.startswith(f"{root}/contents/"):
+            source = self.sources.get((path.split("/contents/")[1], (params or {}).get("ref")))
+            if source is not None:
+                return {"type": "file", "path": path.split("/contents/")[1], "encoding": "base64",
+                        "content": base64.b64encode(source.encode()).decode()}
         if path.startswith(f"{root}/contents/") and path.split("/contents/")[1] in self.contents:
             name = path.split("/contents/")[1]
             return {"type": "file", "path": name, "encoding": "base64",
@@ -241,7 +258,8 @@ def test_private_text_in_the_explanation_is_refused():
 def test_history_without_a_reviewed_lesson_claims_no_lesson():
     body = build()
     assert f"[#{OLD_PR}]({BASE_URL}/pull/{OLD_PR})" in body
-    assert "No reviewed lesson cites it, so none is claimed." in body
+    assert "no shared lines or functions" in body
+    assert "Reviewed lesson" not in body
 
 
 def test_history_quotes_a_reviewed_lesson_that_cites_the_pr():
@@ -250,32 +268,7 @@ def test_history_quotes_a_reviewed_lesson_that_cites_the_pr():
         "What To Do Next Time": "Admit only statuses the contract names."}}}
     body = build(catalog=catalog)
     assert "Admit only statuses the contract names." in body.replace("&#32;", " ")
-    assert "No reviewed lesson cites it" not in body
-
-
-def test_history_commit_lookups_are_bounded():
-    world = World()
-    paths = [SOURCE, "pkg/b.py", "pkg/c.py", "pkg/d.py"]
-    world.files += [{"filename": path, "status": "modified", "patch": PATCH,
-                     "additions": 1, "deletions": 1, "changes": 2} for path in paths[1:]]
-    # Commits with no merged PR never reach the listing cap, so only the lookup cap stops them.
-    world.history = {path: [{"sha": f"{n:040x}"} for n in range(i * 5, i * 5 + 5)]
-                     for i, path in enumerate(paths)}
-    world.commit_pulls = {}
-    build(world, focus={"path": SOURCE, "line": 13})
-    lookups = [r for r in world.reads if "/commits/" in str(r[0])]
-    listed = [r[1]["path"] for r in world.reads if str(r[0]).endswith("/commits") and "path" in r[1]]
-    assert len(lookups) == 6
-    assert listed == paths[:3]
-
-
-def test_history_lists_at_most_three_pull_requests():
-    world = World()
-    world.history = {SOURCE: [{"sha": f"{n:040x}"} for n in range(5)]}
-    world.commit_pulls = {f"{n:040x}": [{
-        "number": 100 + n, "title": "change", "merged_at": "2026-11-02T10:00:00Z",
-        "base": {"ref": "main"}}] for n in range(5)}
-    assert len(re.findall(r"^- \[#\d+\]", build(world), re.M)) == 3
+    assert "Reviewed lesson citing" in body
 
 
 def test_unreadable_history_is_reported_as_unread_not_as_none():
