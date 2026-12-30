@@ -2231,10 +2231,12 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     """Whether a ``not-needed`` result carries completed-assessment evidence (#4254).
 
     Issue start: the canonical complete-snapshot reason as the only reason
-    code. Failed repair (whose reason_codes are retry-boundary codes): the
-    finite ``independent-assessment-complete`` basis, a not-material
-    disposition and no caller-asserted materiality. Both: an empty selection
-    and no claim that the required read did not happen.
+    code; a caller-declared materiality claim does not change a verified
+    empty search (#4539). Failed repair (whose reason_codes are
+    retry-boundary codes): the finite ``independent-assessment-complete``
+    basis with a not-material or no-relevant-lesson disposition (#2142).
+    Both: an empty selection and no claim that the required read did not
+    happen.
     """
     operation = payload.get("operation")
     selected = payload.get("selected_lesson_ids")
@@ -2288,6 +2290,11 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     evidence and stays blocked.
     """
     if payload.get("status") == "unavailable-safe-fallback":
+        return False
+    # Only an admitting status may admit, whatever the flags claim: an
+    # insufficient or manual-review record is STOP evidence even if a
+    # forged admissible flag rides along (QA F2, #4543/#4544 review).
+    if payload.get("status") not in ("sufficient", "not-needed"):
         return False
     # A sufficient finding requires proof that the independent lesson read
     # was actually required and performed. A bot comment containing only a
