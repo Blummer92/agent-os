@@ -1,5 +1,5 @@
 {
- "commit": "3d96fec82717609fde40f9d40833b3eeaa9d0698",
+ "commit": "0475f2b1f265818515c4baa664c502a71195f0a7",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -8905,6 +8905,13 @@
     "function"
    ]
   ],
+  "_public_challenge": [
+   [
+    "agent_os_execution_service.ckr2_native_github_exchange._public_challenge",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_native_github_exchange.py.json",
+    "function"
+   ]
+  ],
   "_public_lesson_id": [
    [
     "agent_os_execution_service.ckr2_native_github_exchange._public_lesson_id",
@@ -11583,6 +11590,13 @@
    [
     "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_issue_comment_ingress.py.json",
+    "function"
+   ]
+  ],
+  "_valid_public_lessons": [
+   [
+    "agent_os_execution_service.ckr2_native_github_exchange._valid_public_lessons",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_native_github_exchange.py.json",
     "function"
    ]
   ],
