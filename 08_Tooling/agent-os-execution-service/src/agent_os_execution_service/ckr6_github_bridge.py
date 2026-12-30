@@ -2231,10 +2231,12 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     """Whether a ``not-needed`` result carries completed-assessment evidence (#4254).
 
     Issue start: the canonical complete-snapshot reason as the only reason
-    code. Failed repair (whose reason_codes are retry-boundary codes): the
-    finite ``independent-assessment-complete`` basis and a not-material
-    disposition. Both: an empty selection, no caller-asserted materiality,
-    and no claim that the required read did not happen.
+    code; a caller-declared materiality claim does not change a verified
+    empty search (#4539). Failed repair (whose reason_codes are
+    retry-boundary codes): the finite ``independent-assessment-complete``
+    basis with a not-material or no-relevant-lesson disposition (#2142).
+    Both: an empty selection and no claim that the required read did not
+    happen.
     """
     operation = payload.get("operation")
     selected = payload.get("selected_lesson_ids")
@@ -2244,8 +2246,11 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
         or payload.get("selected_lessons") not in ([], None)
         or payload.get("retrieval_required") is not True
         or payload.get("notion_read_performed") is not True
-        or payload.get("materiality_source") == "caller-asserted-material"
     ):
+        # Issue start reports a verified empty search whatever the caller
+        # declared (#4539). Failed repair keeps the stricter rule through
+        # the exact independent-assessment-complete basis required below,
+        # which a caller-asserted materiality claim can never satisfy.
         return False
     if operation == "issue-start":
         codes = payload.get("reason_codes")
@@ -2253,7 +2258,9 @@ def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     if operation == "failed-repair":
         return (
             payload.get("materiality_source") == FAILED_REPAIR_ASSESSMENT_COMPLETE
-            and payload.get("lesson_disposition") == "not-material"
+            # Verified no-match keeps its own disposition (#2142); older
+            # complete-assessment records carry not-material. Both admit.
+            and payload.get("lesson_disposition") in ("not-material", "no-relevant-lesson")
             and payload.get("retry_reentry_outcome") == "not-material"
         )
     return False
@@ -2282,7 +2289,11 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     A legacy zero-read or caller-opt-out ``not-needed`` record is stale
     evidence and stays blocked.
     """
-    if payload.get("status") == "unavailable-safe-fallback":
+    # Only an admitting status may admit, whatever the flags claim: an
+    # insufficient, manual-review or unavailable-safe-fallback record is
+    # STOP evidence even if a forged admissible flag rides along
+    # (QA F2, #4543/#4544 review).
+    if payload.get("status") not in ("sufficient", "not-needed"):
         return False
     # A sufficient finding requires proof that the independent lesson read
     # was actually required and performed. A bot comment containing only a
