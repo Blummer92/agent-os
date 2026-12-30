@@ -1,13 +1,13 @@
 from pathlib import Path
 
 
-AGENTS = Path("AGENTS.md")
+MISSION_CONTINUITY = Path("01_Shared_Standards/github/mission-continuity.md")
 
 
 def bounded_bug_rule() -> str:
-    text = AGENTS.read_text(encoding="utf-8")
-    start = text.index("7. For bounded bug-work requests")
-    end = text.index("\n8. When a process/tooling bug", start)
+    text = MISSION_CONTINUITY.read_text(encoding="utf-8")
+    start = text.index("## Bounded Bug-Work Missions")
+    end = text.index("\n## ", start + 3)
     return text[start:end]
 
 

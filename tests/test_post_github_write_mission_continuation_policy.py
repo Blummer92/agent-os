@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
+ORCHESTRATOR_OVERLAY = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 ORCHESTRATOR = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 
 
@@ -11,14 +12,14 @@ def normalized(path: Path) -> str:
 
 
 def test_successful_subordinate_github_write_is_not_parent_completion() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     assert "successful subordinate GitHub mutation during an unfinished finite mission" in workflow
     assert "provisional intermediate evidence" in workflow
     assert "never as parent-mission completion by itself" in workflow
 
 
 def test_post_write_readback_and_parent_reacquisition_are_required() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     for phrase in (
         "Read back the canonical mutated target",
         "reacquire the parent issue/PR/branch/head/CI checkpoint",
@@ -30,8 +31,8 @@ def test_post_write_readback_and_parent_reacquisition_are_required() -> None:
 def test_orchestrator_routes_post_write_continuation_in_same_lineage() -> None:
     orchestrator = normalized(ORCHESTRATOR)
     for phrase in (
-        "successful subordinate GitHub mutation during an unfinished finite mission is also intermediate evidence",
-        "Treat the mutation response as provisional",
+        "successful subordinate GitHub mutation during an unfinished finite mission",
+        "provisional intermediate evidence",
         "read back the canonical mutated target",
         "Continue to the next admitted operation in the same lineage",
         "Do not emit the parent mission's final report merely because the subordinate write succeeded",
@@ -40,7 +41,7 @@ def test_orchestrator_routes_post_write_continuation_in_same_lineage() -> None:
 
 
 def test_1640_2003_reproduction_shape_is_covered() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     for mutation_kind in (
         "issue/PR comment",
         "label mutation",
@@ -73,7 +74,7 @@ def test_existing_continuation_architecture_remains_canonical() -> None:
 
 
 def test_content_edit_requires_exact_head_semantic_readback() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     for phrase in (
         "bind the pre-edit content identity and intended transformation before mutation",
         "reread the exact file on the exact mutated head",
@@ -87,6 +88,6 @@ def test_content_edit_requires_exact_head_semantic_readback() -> None:
 
 
 def test_3065_noop_file_update_cannot_be_reported_as_applied() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     assert "do not report the edit as applied" in workflow
     assert "re-enter the existing failed-repair path before another mutation" in workflow

@@ -95,3 +95,22 @@ def test_3038_preserves_real_gates_and_existing_authority_ceiling() -> None:
         "only authority already present in the current parent mission",
     ):
         assert phrase in continuity
+
+
+def test_agents_router_triggers_resolve_to_existing_sections() -> None:
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    for path, heading in (
+        ("02_Agent_Overlays/chatgpt-orchestrator.md", "CKR6 Operations"),
+        ("02_Agent_Overlays/chatgpt-orchestrator.md", "Coding Lessons Learned Preflight"),
+        ("02_Agent_Overlays/chatgpt-orchestrator.md", "Subordinate GitHub Mutation Readback"),
+        ("02_Agent_Overlays/github-service-agent.md", "Draft Pull Request Admission"),
+        ("01_Shared_Standards/github/mission-continuity.md", "Single-Target And Successor Missions"),
+        ("01_Shared_Standards/github/mission-continuity.md", "Bounded Bug-Work Missions"),
+        ("01_Shared_Standards/github/side-mission-continuity.md", "Subordinate Bug Capture"),
+        ("01_Shared_Standards/github/safe-implementation-lane.md", "Reporting"),
+        ("04_Registry/navigation-alias-registry.md", "Resolving A Named Capability"),
+        ("docs/AGENT_OS_LINKED_ARCHITECTURE.md", "Retrieval contract"),
+    ):
+        assert path.rsplit("/", 1)[-1] in agents
+        assert f"§ {heading}" in agents
+        assert f"\n## {heading}\n" in (ROOT / path).read_text(encoding="utf-8")

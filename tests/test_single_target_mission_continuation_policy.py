@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
+MISSION_CONTINUITY = ROOT / "01_Shared_Standards/github/mission-continuity.md"
 ORCHESTRATOR = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 PREFLIGHT_TEST = ROOT / "tests/test_investigation_lesson_preflight_policy.py"
 
@@ -12,7 +13,7 @@ def normalized(path: Path) -> str:
 
 
 def test_single_target_historical_identity_is_routing_evidence_not_completion() -> None:
-    agents = normalized(AGENTS)
+    agents = normalized(MISSION_CONTINUITY)
     for phrase in (
         "direct single-target `Work on <number>` or `Fix <number>` mission",
         "identifier verification, diagnosis, and historical-state classification are routing evidence, not terminal outcomes",
@@ -24,7 +25,7 @@ def test_single_target_historical_identity_is_routing_evidence_not_completion() 
 
 
 def test_single_target_mission_requires_governed_terminal_disposition() -> None:
-    agents = normalized(AGENTS)
+    agents = normalized(MISSION_CONTINUITY)
     for phrase in (
         "current work completed or advanced",
         "an existing current PR resumed",
@@ -39,7 +40,7 @@ def test_single_target_mission_requires_governed_terminal_disposition() -> None:
 
 
 def test_historical_routing_does_not_widen_authority_or_create_new_state_model() -> None:
-    agents = normalized(AGENTS)
+    agents = normalized(MISSION_CONTINUITY)
     assert "Historical classification never reopens an issue, creates a successor, widens scope, or grants excluded-surface authority by itself" in agents
     assert "Reuse the finite-mission continuation semantics already used for bounded bug batches rather than creating another scheduler, queue, or state model" in agents
     assert "always emit the required final report for the terminal disposition" in agents

@@ -9,6 +9,10 @@ repeated manual searches.
 Aliases are lookup aids only. They do not change source-of-truth ownership, grant
 write authority, replace live verification, or create executable agents.
 
+## Resolving A Named Capability
+
+Do not preload this registry. When the user names or clearly refers to an Agent OS capability or path such as `GitHub SSH`, remote developer validation, the validation VM, GCE/IAP execution, or another registered or common route, resolve that path through the Navigation Alias Registry before declaring the capability unavailable from the literal active tool/action list. Absence of a same-named local tool or command is surface evidence only; it is not proof that the registered Agent OS capability is unavailable. After resolution, apply the owning capability and the continuation and currentness rules in `02_Agent_Overlays/chatgpt-orchestrator.md` § Preferred Execution Surface Unavailability rather than treating alias lookup itself as execution authority. Reuse unchanged same-lineage facts, but reacquire mutable authorization, issue, PR/head/base, validation, review, and execution/lease evidence when its canonical freshness contract requires it.
+
 ## Validation
 
 Every file path listed in an alias must exist. Missing paths block automatic alias
