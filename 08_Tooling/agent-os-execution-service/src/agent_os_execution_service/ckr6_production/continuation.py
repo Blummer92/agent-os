@@ -135,6 +135,9 @@ class AssignmentConnection:
                 scheduler_claim=self._claim, worker_request=self._request,
                 repository=self._repository,
                 **self._worker.trusted_scheduler_ports(self._lesson_reader, lesson_task=lesson_task))
+            if "adapter_blocked" in (getattr(outcome, "blockers", None) or ()):
+                # The task is now governance-blocked and later ticks cannot say why.
+                raise ValueError(f"ckr6-coding-worker-blocked: {outcome.error}")
             # Recovery of the original claim from its receipt returns True.
             return outcome is True or getattr(outcome, "status", None) == "pass"
 

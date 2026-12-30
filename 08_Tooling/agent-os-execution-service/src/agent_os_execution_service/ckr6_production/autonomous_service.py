@@ -58,6 +58,14 @@ _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
 _AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
+# The jobs that gate needs. Other jobs are advisory, and the gate itself can stay
+# closed for CKR6 alone, so neither says that validation of a head failed.
+_REQUIRED_VALIDATION_JOBS = frozenset({
+    "Run validation plan", "Run aggregate validation", "Run frontend checks",
+    "Block new production duplication",
+})
+# Completion states that report on a published head, which validation must not contradict.
+_PUBLISHED_HEAD_STATES = frozenset({"qa-pending", "learning-pending", "awaiting-governed-merge"})
 # Only the owner's own decision withdraws a published result. An unreadable or
 # incomplete source blocks new work without rewriting what was already verified.
 _WITHDRAWN = frozenset({
@@ -69,9 +77,10 @@ _WITHDRAWN = frozenset({
 
 
 def _continuation_reason(error: Exception) -> str:
-    """Name a launch refused before the claim; everything else stays unconfirmed."""
+    """Name a refused launch or a blocked worker; everything else stays unconfirmed."""
     text = str(error)
-    if isinstance(error, ValueError) and text.startswith("ckr6-guidance-launch-refused: "):
+    if isinstance(error, ValueError) and text.startswith(
+            ("ckr6-guidance-launch-refused: ", "ckr6-coding-worker-blocked: ")):
         return text
     return "ckr6-autonomy-coding-continuation-unconfirmed"
 
@@ -406,7 +415,35 @@ class Ckr6AutonomyService:
         step = self._completion.after_coding(self.assignment(GITHUB_REPOSITORY, pr_number), proof)
         if step is None:
             return None
-        return ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
+        outcome = ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
+        if step.state in _PUBLISHED_HEAD_STATES:
+            return self._unvalidated_head(pr_number, outcome) or outcome
+        return outcome
+
+    def _unvalidated_head(self, pr_number: int, outcome: ReconcileOutcome) -> ReconcileOutcome | None:
+        """Name failed or unfinished validation of the published head; None changes nothing.
+
+        QA is a separate signed verdict: it does not report a red test run, and
+        a QA pass must not present one as ready. No run is not a failure, because
+        validation does not run on every head. Nothing is rerun or repaired
+        here; a repair needs its own approval.
+        """
+        pull = self._transport.read_pull(pr_number)
+        if pull["head"]["sha"] != outcome.head_sha:
+            return None  # superseded; the newer head is reported on its own
+        run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
+        if run is None or run.get("conclusion") == "success":
+            return None
+        if run.get("status") != "completed":
+            return (ReconcileOutcome(pr_number, "validation-pending", outcome.head_sha)
+                    if outcome.state == "awaiting-governed-merge" else None)
+        jobs = self._transport.list_run_jobs(str(run["id"]))
+        # A run that failed without any job, such as a broken workflow file, checked nothing.
+        if jobs and all(job.get("conclusion") in ("success", "skipped") for job in jobs
+                        if job.get("name") in _REQUIRED_VALIDATION_JOBS):
+            return None
+        return ReconcileOutcome(pr_number, "validation-failed", outcome.head_sha,
+                                f"ckr6-validation-run-failed: {run['id']}")
 
     def _current_binding(self, pr_number: int, head: str) -> VerifiedTaskHead:
         """Recheck the protected approval and exact-current issue, PR and scope."""

@@ -1195,3 +1195,105 @@ def test_a_person_can_still_review_on_the_shipped_host(host, tmp_path, monkeypat
     (record,) = run.staged().values()
     assert record["rule_review"]["reviewer"] == "manual" and record["publication_authorized"] is False
     assert asked == []
+
+
+# --------------------------------------------- what reconcile says about results
+def _job(name, conclusion):
+    return {"name": name, "conclusion": conclusion}
+
+
+GREEN = (_job("Run validation plan", "success"), _job("Run aggregate validation", "success"))
+
+
+def _published(host, conclusion="failure", jobs=()):
+    """One published head B with this validation run, before QA answers."""
+    run = host()
+    run.publish_b()
+    check = run.world.gh.check("agent-os-validation.yml", B, conclusion)
+    run.world.gh.jobs[check["id"]] = list(jobs)
+    return run, check
+
+
+@pytest.mark.parametrize("jobs", [
+    (_job("Run aggregate validation", "failure"), _job("Agent OS aggregate gate", "failure")),
+    (*GREEN, _job("Block new production duplication", "failure"), _job("Agent OS aggregate gate", "failure")),
+    (_job("Run validation plan", "failure"), _job("Run aggregate validation", "skipped")),
+    (),
+], ids=["tests", "duplication", "plan", "no-job-ran"])
+def test_failed_validation_is_never_reported_as_waiting_or_ready(host, jobs):
+    run, check = _published(host, jobs=jobs)
+    expected = ("validation-failed", f"ckr6-validation-run-failed: {check['id']}")
+    assert run.reconcile() == expected, "QA has not answered; the failure is already known"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    run.world.tick()
+    assert run.reconcile() == expected, "a QA pass does not turn red tests into a ready change"
+    assert len(run.launches()) == 1, "a repair needs its own approval"
+
+
+@pytest.mark.parametrize("jobs", [
+    (*GREEN, _job("Agent OS aggregate gate", "failure")),
+    (*GREEN, _job("pyan3 call-graph advisory", "failure")),
+], ids=["gate-only", "advisory-only"])
+def test_a_failure_that_is_not_validation_changes_nothing(host, jobs):
+    run, _ = _published(host, jobs=jobs)
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    run.world.tick()
+    assert run.reconcile()[0] == "awaiting-governed-merge"
+
+
+def test_unfinished_validation_is_not_reported_as_ready(host):
+    run = host()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending", "the new head's status is published first"
+    check = run.world.gh.check("agent-os-validation.yml", B, "failure")
+    check.update(status="in_progress", conclusion=None)
+    run.world.tick()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    run.world.tick()
+    assert run.reconcile() == ("validation-pending", None)
+    check.update(status="completed", conclusion="success")
+    run.world.tick()
+    assert run.reconcile()[0] == "awaiting-governed-merge"
+
+
+def test_the_required_validation_jobs_are_the_ones_the_gate_needs():
+    """A renamed or added job would otherwise be read as advisory."""
+    import yaml
+
+    from agent_os_execution_service.ckr6_production import autonomous_service as lifecycle
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github/workflows/agent-os-validation.yml").read_text())["jobs"]
+    gate = jobs["aggregate-gate"]
+    assert gate["name"] == lifecycle._AGGREGATE_GATE_JOB
+    # The aggregate job is renamed only on a scheduled run, which no pull request has.
+    names = {jobs[need]["name"] for need in gate["needs"] if need != "validate"}
+    assert "'Run aggregate validation'" in jobs["validate"]["name"]
+    assert names | {"Run aggregate validation"} == lifecycle._REQUIRED_VALIDATION_JOBS
+
+
+def test_a_blocked_worker_says_why(host, monkeypatch):
+    """Later ticks only know the task is blocked, so the launching one must say why."""
+    blocked = base.WORKER.replace("status=CodingWorkerStatus.COMPLETED", "status=CodingWorkerStatus.BLOCKED")
+    blocked = blocked.replace("blocked_reason_or_none=None", "blocked_reason_or_none='needs-context-file'")
+    monkeypatch.setattr(base, "WORKER", blocked)
+    run = host(edit="pass", changed=())
+    assert run.reconcile()[0] == "producer-dispatched"
+    run.world.run_producer()
+    run.world.tick()
+    assert run.reconcile() == ("coding-continuation-pending",
+                               "ckr6-coding-worker-blocked: needs-context-file")
+    assert run.task().status is TaskStatus.GOVERNANCE_BLOCKED
+
+    # The same approval carries a fresh request once the cause is fixed.
+    Path(run.binary).write_text(Path(run.binary).read_text()
+                                .replace("status=CodingWorkerStatus.BLOCKED", "status=CodingWorkerStatus.COMPLETED")
+                                .replace("blocked_reason_or_none='needs-context-file'", "blocked_reason_or_none=None"))
+    run.log.write_text("")
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+    run.request = replace(run.request, request_id="", task_id="stage-b-2")
+    run.world.tick()
+    run.reconcile()
+    assert run.task().status is TaskStatus.COMPLETED and len(run.launches()) == 1
