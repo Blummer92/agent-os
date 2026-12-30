@@ -2289,11 +2289,10 @@ def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool:
     A legacy zero-read or caller-opt-out ``not-needed`` record is stale
     evidence and stays blocked.
     """
-    if payload.get("status") == "unavailable-safe-fallback":
-        return False
     # Only an admitting status may admit, whatever the flags claim: an
-    # insufficient or manual-review record is STOP evidence even if a
-    # forged admissible flag rides along (QA F2, #4543/#4544 review).
+    # insufficient, manual-review or unavailable-safe-fallback record is
+    # STOP evidence even if a forged admissible flag rides along
+    # (QA F2, #4543/#4544 review).
     if payload.get("status") not in ("sufficient", "not-needed"):
         return False
     # A sufficient finding requires proof that the independent lesson read
