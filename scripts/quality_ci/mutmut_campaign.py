@@ -372,6 +372,37 @@ CAMPAIGNS = {
     "pilot": LANES,
     # PR #4544 (#2142): verified no-match admits failed repair; retrieval
     # failure classes keep blocking. Changed functions only, both lanes gate.
+    # Independent QA findings campaign (#4543/#4544 QA F2): admission
+    # predicate status/flag consistency. Changed-function scope only.
+    "ckr6-qa4544-findings": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "ckr6_result_admits_boundary",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_result_consumption.py",
+                SERVICE + "/tests/test_ckr6_completed_assessment_admission.py",
+            ],
+            "intent": "sufficient and verified no-match results admit their boundary",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "ckr6_result_admits_boundary",
+                    "_check_admission_semantics",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_result_consumption.py",
+                SERVICE + "/tests/test_ckr6_completed_assessment_admission.py",
+            ],
+            "intent": "insufficient, manual-review, fallback and forged shapes never admit",
+        },
+    },
     "ckr6-pr4544": {
         "positive": {
             "verify_killed": True,
