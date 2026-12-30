@@ -922,34 +922,51 @@ def _load_event(path: str) -> Mapping[str, object]:
     return event
 
 
-def main(
+@dataclass(frozen=True, slots=True)
+class GateRun:
+    """One gate evaluation and the exact PR/head it judged.
+
+    ``pr_number`` and ``head_sha`` are ``None`` when the event could not be
+    read, so a caller never binds a verdict to a guessed head.
+    """
+
+    decision: GateDecision
+    pr_number: int | None = None
+    head_sha: str | None = None
+
+
+def decide(
     argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
     protected_completion: Callable[[str, int, int, str], str] | None = None,
-) -> int:
+    event_payload: Mapping[str, object] | None = None,
+) -> GateRun:
+    """Evaluate the gate without printing; ``main`` is the CLI wrapper."""
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(
         description="Fail-closed CKR6 mutation-boundary gate (landing only)."
     )
-    parser.add_argument("--event", required=True, help="Path to the GitHub event payload JSON")
+    parser.add_argument("--event", required=event_payload is None,
+                        help="Path to the GitHub event payload JSON")
     parser.add_argument("--repository", required=True)
     parser.add_argument(
         "--issue-number",
         type=int,
-        default=None,
         help="Explicit request thread. The trusted workflow may use the PR "
         "thread only after verifying the exact-file Draft grant. Without an "
         "override, one authoritative linked issue is required.",
     )
-    parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
+    parser.add_argument("--allowed-actor", default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
 
     try:
-        event = _load_event(args.event)
+        event = _load_event(args.event) if event_payload is None else event_payload
+        if not isinstance(event, Mapping):
+            raise ValueError("event payload must be a mapping")
         pull_request = event.get("pull_request")
         if not isinstance(pull_request, Mapping):
             raise ValueError("event carries no pull_request record")
         pr_number = pull_request.get("number")
-        if type(pr_number) is not int or isinstance(pr_number, bool) or pr_number < 1:
+        if type(pr_number) is not int or pr_number < 1:
             raise ValueError("event pull_request number must be a positive integer")
         head = pull_request.get("head")
         if not isinstance(head, Mapping):
@@ -965,21 +982,19 @@ def main(
         if type(head_repository) is not str or not _REPOSITORY_RE.match(head_repository):
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
-        if issue_number is None:
+        if issue_number == pr_number and pull_request.get("draft") is not True:
+            raise ValueError("PR-thread override requires a Draft")
+        if issue_number in (None, pr_number):
             parent = _pr_parent_issue(pull_request, pr_number)
-            if parent is None:
-                raise ValueError(ISSUE_LINK_MISSING)
-            issue_number = parent
-        elif issue_number == pr_number:
-            if pull_request.get("draft") is not True:
-                raise ValueError("PR-thread override requires a Draft")
-            if _pr_parent_issue(pull_request, pr_number) is not None:
+            if issue_number is None:
+                if parent is None:
+                    raise ValueError(ISSUE_LINK_MISSING)
+                issue_number = parent
+            elif parent is not None:
                 raise ValueError(ISSUE_LINK_AMBIGUOUS)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
-        decision = GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else "")
-        print(json.dumps(decision.as_dict(), sort_keys=True))
-        return 1
+        return GateRun(GateDecision(False, code, detail=str(exc) if code == EVENT_INVALID else ""))
 
     reader = PaginatedIssueCommentReader(token_provider=_EnvTokenProvider(env))
     decision = run_gate(
@@ -997,6 +1012,14 @@ def main(
             decision, env=env, repository=args.repository, pr_number=pr_number,
             issue_number=issue_number, head_sha=head_sha,
             protected_completion=protected_completion)
+    return GateRun(decision, pr_number=pr_number, head_sha=head_sha)
+
+
+def main(
+    argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
+    protected_completion: Callable[[str, int, int, str], str] | None = None,
+) -> int:
+    decision = decide(argv, env=env, protected_completion=protected_completion).decision
     print(json.dumps(decision.as_dict(), sort_keys=True))
     return 0 if decision.admitted else 1
 

@@ -52,6 +52,7 @@ _ARTIFACT_HOST_SUFFIXES = (".blob.core.windows.net", ".actions.githubusercontent
 _STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _REVIEW_PAGE_SIZE = 100
 _MAX_REVIEW_PAGES = 20  # 2000 reviews; beyond that completeness is unprovable
+_MAX_STATUS_PAGES = 20  # >2000 status events are not proof of absence
 
 
 class GitHubTransportError(RuntimeError):
@@ -420,13 +421,36 @@ class GitHubRestTransport:
                                 expect=201))
 
     def list_commit_statuses(self, sha: str) -> list[dict[str, Any]]:
-        """Newest-first statuses for an exact commit (first page only)."""
+        """Read complete bounded newest-first status history; never infer absence from page one.
+
+        The admission reconciler uses absence to decide whether to post a
+        revoked/denied verdict. A truncated status history cannot be treated
+        as an empty history: that could leave a stale successful status live.
+        """
         if type(sha) is not str or not _SHA40.fullmatch(sha):
             raise GitHubTransportError("github-identifier-invalid")
-        rows = self._call("GET", f"/repos/{self._repository}/commits/{sha}/statuses?per_page=100")
-        if type(rows) is not list or any(not isinstance(r, dict) for r in rows):
-            raise GitHubTransportError("github-response-invalid")
-        return rows
+        rows: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        for page in range(1, _MAX_STATUS_PAGES + 1):
+            batch = self._call(
+                "GET", f"/repos/{self._repository}/commits/{sha}/statuses?per_page=100&page={page}")
+            if (type(batch) is not list or len(batch) > 100
+                    or any(type(r) is not dict for r in batch)):
+                raise GitHubTransportError("github-response-invalid")
+            # On a short final page keep the historical transport shape:
+            # downstream verifiers may refuse malformed synthetic rows.
+            # Full pages, however, must have reliable identities before
+            # pagination can demonstrate that a read is complete.
+            if len(batch) < 100:
+                return [*rows, *batch]
+            ids = [r.get("id") for r in batch]
+            if (any(type(value) is not int or value <= 0 for value in ids)
+                    or len(set(ids)) != len(ids)
+                    or any(value in seen for value in ids)):
+                raise GitHubTransportError("github-status-history-incomplete")
+            seen.update(ids)
+            rows.extend(batch)
+        raise GitHubTransportError("github-status-history-incomplete")
 
     def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:
         if (type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file)

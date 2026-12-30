@@ -37,6 +37,7 @@ from ..ckr6_gate_revalidate import (
     select_run,
 )
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from .admission_status import CONTEXT as ADMISSION_CONTEXT
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
@@ -640,6 +641,21 @@ class Ckr6AutonomyService:
             approval_key=self._approval_key, receipt_key=self._receipt_key,
             clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
+    def read_live_head(self, pr_number: int) -> str:
+        """Fresh read (read credential) of an open PR's current head SHA.
+
+        Used just before an admission status is written, so a verdict for a
+        head that has since moved is never published.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull.get("head") if isinstance(pull, Mapping) else None
+        sha = head.get("sha") if isinstance(head, Mapping) else None
+        if (not isinstance(pull, Mapping) or pull.get("number") != pr_number
+                or pull.get("state") != "open" or type(sha) is not str
+                or _SHA.fullmatch(sha) is None):
+            raise ValueError("ckr6-admission-live-head-unavailable")
+        return sha
+
     def verify_coding_head(self, pr_number: int, head_sha: str
                            ) -> tuple[AggregateReceipt, ScopedTaskApproval]:
         """Protected current-head coding input, never an execution grant.
@@ -733,24 +749,33 @@ class Ckr6AutonomyService:
 
     def read_status(self, head: str, context: str, state: str, digest: str) -> bool:
         """Fresh read (read credential) of the newest status for head/context."""
-        if self._writer_id is None or not self._valid_status_binding(head, context, state, digest):
+        if not self._valid_status_binding(head, context, state, digest):
             return False
+        return self._newest_written_status(head, context) == (state, _STATUS_PREFIX + digest)
+
+    def read_admission_status(self, head: str) -> tuple[object, object] | None:
+        """The admission (state, description) this host's writer last posted on a head."""
+        return self._newest_written_status(head, ADMISSION_CONTEXT)
+
+    def _newest_written_status(self, head: str, context: str) -> tuple[object, object] | None:
+        """Newest status for head/context, only when the dedicated writer posted it."""
+        if self._writer_id is None:
+            return None
         received = self._transport.list_commit_statuses(head)
         if type(received) not in (tuple, list) or any(not isinstance(r, Mapping) for r in received):
-            return False
+            return None
         rows = [r for r in received if r.get("context") == context]
         ids = [row.get("id") for row in rows]
         if (not rows or any(type(value) is not int or value <= 0 for value in ids)
                 or len(set(ids)) != len(ids)):
-            return False
+            return None
         latest = max(rows, key=lambda row: row["id"])
         creator = latest.get("creator")
-        return (
-            latest.get("state") == state and latest.get("description") == _STATUS_PREFIX + digest
-            and isinstance(creator, Mapping) and creator.get("login") == self._writer
-            and creator.get("type") == "Bot" and type(creator.get("id")) is int
-            and creator["id"] == self._writer_id
-        )
+        if not (isinstance(creator, Mapping) and creator.get("login") == self._writer
+                and creator.get("type") == "Bot" and type(creator.get("id")) is int
+                and creator["id"] == self._writer_id):
+            return None
+        return latest.get("state"), latest.get("description")
 
 
 def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadata, int, str], bool]:
