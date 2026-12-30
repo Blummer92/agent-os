@@ -18,6 +18,10 @@ At the side mission's bounded terminal point:
 
 Explicit phrases such as `switch to`, `stop`, or `work on this instead` replace the suspended primary mission. A quick conceptual question, evidence-capture action, or duplicate-bug disposition does not.
 
+## Subordinate Bug Capture
+
+When a process/tooling bug is discovered and logged during an unfinished authorized mission, treat bug capture as subordinate bookkeeping rather than a terminal outcome. After the bounded bug write or alternate canonical persistence route completes, reacquire the parent issue/PR/branch/head checkpoint and continue the still-authorized parent mission without requiring another user prompt. Stop only when the discovered bug creates a genuine shared authorization, source-of-truth, bounded-scope, excluded-surface, capability, or material-decision blocker.
+
 ## Composition
 
 This contract is narrower than cross-chat mission continuity. It composes with the canonical owners for tool-discovery continuation, bug-evidence capture, and terminal reconciliation rather than redefining them.
@@ -32,4 +36,8 @@ Side-mission continuity grants no new implementation, merge, closure, workflow, 
 
 ## Version
 
-0.1.0
+0.2.0
+
+## Changelog
+
+- 0.2.0 receives the subordinate bug-capture rule from `AGENTS.md`, which now triggers it.

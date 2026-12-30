@@ -2,9 +2,11 @@ from pathlib import Path
 
 from scripts.agent_os_execution_interface.finite_batch_admission import evaluate_finite_batch_admission
 
+MISSION_CONTINUITY = Path("01_Shared_Standards/github/mission-continuity.md")
+
 
 def test_bounded_bug_work_reconciles_open_candidates_before_exclusion():
-    text = Path("AGENTS.md").read_text(encoding="utf-8").lower()
+    text = MISSION_CONTINUITY.read_text(encoding="utf-8").lower()
     assert "reconcile that existing open bug backlog" in text
     assert "exclude stale, duplicate, already-fixed" in text
     assert "use eligible existing bugs first" in text

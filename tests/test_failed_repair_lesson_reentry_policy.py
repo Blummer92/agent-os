@@ -24,13 +24,10 @@ def test_agents_entrypoint_triggers_retry_specific_reentry_after_each_failure() 
     agents = normalized(AGENTS)
     for phrase in (
         "implementation or PR repair attempt remains red or otherwise fails",
-        "next repair hypothesis or repository mutation is gated by `01_Shared_Standards/global-engineering/failed-repair-lesson-reentry.md`",
+        "read `01_Shared_Standards/global-engineering/failed-repair-lesson-reentry.md` before the next repair hypothesis or repository mutation",
         "Preserve the failed attempt",
-        "increase diagnostic resolution",
         "reacquire mutable GitHub state before continuing",
         "Every newly failed attempt re-triggers this step",
-        "an earlier lesson outcome cannot satisfy a later failed attempt",
-        "Do not substitute the ordinary one-time coding preflight for this retry transition",
     ):
         assert phrase in agents
 
@@ -45,6 +42,8 @@ def test_failed_repair_requires_existing_ckr6_activation_before_mutation() -> No
         "`RepairRetryBoundaryPlan` to admit mutation",
         "reacquire mutable GitHub issue/PR/head/check state",
         "Every newly failed attempt creates a new CKR6 retry obligation",
+        "An outcome recorded for an earlier attempt cannot satisfy the current attempt",
+        "Do not substitute a one-time initial `plan_lesson_preflight(...)` call for this retry transition",
     ):
         assert phrase in text
 
