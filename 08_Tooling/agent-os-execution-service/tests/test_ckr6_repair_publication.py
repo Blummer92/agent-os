@@ -14,7 +14,9 @@ from agent_os_execution_service.ckr6_scoped_publisher import (
 )
 from agent_os_execution_service import ckr6_scoped_publisher as publisher
 from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
-from agent_os_execution_service.ckr_guidance_delivery import LAUNCH_BOUND
+from agent_os_execution_service.ckr_guidance_delivery import (
+    LAUNCH_BOUND, NO_APPLICABLE_LESSON, guidance_identity_sha256,
+)
 from _scheduler_coding_worker_fixtures import worker_request, verified_result
 from workflow_scheduler.models import TaskMode, TaskStatus
 from test_ckr6_autonomous_e2e import A, B, ISSUE, PR, REPO, registered, world  # noqa: F401
@@ -331,6 +333,21 @@ def test_repair_publisher_refuses_individual_changed_worker_scope(ready, changed
 ])
 def test_repair_publisher_refuses_corrupt_scheduler_guidance(ready, payload):
     ready.state["task"].payload["result"] = payload
+    with pytest.raises(PublicationBlocked, match="^ckr6-repair-publish-guidance-unverified$"):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_repair_without_an_applicable_lesson_is_publishable_only_with_the_empty_identity(ready):
+    delivered = {
+        "classification": NO_APPLICABLE_LESSON,
+        "guidance_identity_sha256": guidance_identity_sha256([]),
+        "launch_context_sha256": "b2" * 32,
+    }
+    ready.state["task"].payload["result"] = {"guidance_delivery": delivered}
+    assert ready.run() == "publisher-admitted"
+    delivered["guidance_identity_sha256"] = "a1" * 32  # lessons were bound after all
+    ready.state["calls"].clear()
     with pytest.raises(PublicationBlocked, match="^ckr6-repair-publish-guidance-unverified$"):
         ready.run()
     assert ready.state["calls"] == []
