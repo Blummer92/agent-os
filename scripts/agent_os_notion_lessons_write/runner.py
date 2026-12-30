@@ -18,6 +18,13 @@ from .sanitize_receipt import VERIFY_REASONS as _VERIFY_REASONS
 from .sanitize_receipt import VERIFY_STATES as _VERIFY_STATES
 
 
+def parse_table_args(description, arguments, argv):
+    """One table-driven argument parser shared by the private runners."""
+    parser = argparse.ArgumentParser(description=description)
+    [parser.add_argument(flag, **options) for flag, options in arguments]
+    return parser.parse_args(argv)
+
+
 def _bounded_reason(exc: WriteBlocked) -> str:
     code = exc.args[0] if len(exc.args) == 1 else None
     return code if type(code) is str and code in _ADMISSION_REASONS else "bounded-request-unavailable"
@@ -71,19 +78,15 @@ def _unverified(reason: str) -> dict:
 from .admission import MAX_EVENT_BYTES, WriteBlocked, admit, verify_current_request
 
 
-def parse_table_args(description, arguments, argv):
-    """One table-driven argument parser shared by the private runners."""
-    parser = argparse.ArgumentParser(description=description)
-    [parser.add_argument(flag, **options) for flag, options in arguments]
-    return parser.parse_args(argv)
+_ARGUMENTS = (
+    ("--phase", {"choices": ("admit", "execute"), "required": True}),
+    ("--event", {"type": Path, "required": True}),
+    ("--output", {"type": Path, "required": True}),
+)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_table_args(__doc__, (
-        ("--phase", {"choices": ("admit", "execute"), "required": True}),
-        ("--event", {"type": Path, "required": True}),
-        ("--output", {"type": Path, "required": True}),
-    ), argv)
+    args = parse_table_args(__doc__, _ARGUMENTS, argv)
     # No reason_code placeholder: every return path sets it explicitly
     # (admit success, provisional, candidate, or a handler below).
     result = {"request_id": None, "status": "blocked",
