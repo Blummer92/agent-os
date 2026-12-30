@@ -246,9 +246,9 @@ def test_no_public_result_can_carry_private_text(monkeypatch):
     assert not x.PREPARED_MARKER.startswith("/agent-os")
     assert not x.ASSESSED_MARKER.startswith("/agent-os")
     monkeypatch.setattr(x, "_request_json", lambda *a, **kw: {"id": 99})
-    with pytest.raises(x.NativeGithubExchangeRefused, match="native-public-result-too-large"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-result-too-large$"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {
-            "private_text": "secret" * 500,
+            "private_text": "secret" * 1000,
         }, "public-test-token")
 
 
@@ -266,7 +266,7 @@ def test_source_workflow_reuses_existing_ckr6_not_new_dispatcher():
 
 def test_short_unexpected_public_field_is_refused(monkeypatch):
     monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {"private_text": "short"}, "token")
 
 
@@ -340,6 +340,7 @@ class GitHub:
         self.tmp_path, self.head, self.next_id = tmp_path, HEAD, REQUEST_ID
         self.rows, self.inbox, self.puts = [], {}, []
         self.lose_public_post = self.lose_private_reply = False
+        self.strip_challenge_body = False
         self.on_source_read = lambda: None
         self.lessons = [replace(record(), lesson_id=name) for name in lessons]
 
@@ -369,16 +370,27 @@ class GitHub:
         return row
 
     def rest(self, method, path, _token, data=None, *, listing=False):
+        assert _token == "public-test-token"
         if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
             if self.lose_public_post:
                 x._stop("native-github-http-unavailable")
-            return self.comment(data["body"], BOT)
+            row = self.comment(data["body"], BOT)
+            if self.strip_challenge_body and data["body"].startswith(x.ASSESSED_MARKER):
+                marker, payload = row["body"].split("\n", 1)
+                item = json.loads(payload)
+                item.pop("lesson_challenges", None)
+                row["body"] = marker + "\n" + json.dumps(item)
+            return dict(row)
         if "/pulls/" in path:
             return current_pr(head=self.head)
         if "/issues/comments/" in path:
             wanted = int(path.rsplit("/", 1)[1])
             return dict(next(row for row in self.rows if row["id"] == wanted))
-        assert listing
+        assert method == "GET" and listing
+        assert path == (
+            f"/repos/{REPO}/issues/{THREAD}/comments"
+            "?since=2026-12-27T04%3A00%3A00Z&per_page=100")
         return [dict(row) for row in self.rows]
 
     def private_api(self, method, path, _token, data=None):
@@ -695,7 +707,7 @@ def test_public_record_with_a_changed_field_is_not_posted(
     value, = staged.posted(marker)
     x._validate_public(THREAD, marker, value)
     monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
-    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
         x._publish_public(THREAD, marker, {**value, **changed}, "token")
 
 
@@ -722,3 +734,427 @@ def test_unverified_private_inbox_receives_nothing(github, capsys, monkeypatch, 
     assert github.run("prepare", github.request, capsys) == (
         1, "native-private-inbox-not-verified")
     assert github.puts == []
+
+
+def _assessed(monkeypatch, decision, reason_code, challenge=None):
+    mock_preparation(monkeypatch)
+    prepared, _ = x._prepare(event(), current_pr(), lambda _query: {})
+    judged = assessment(prepared.packet)
+    judged["assessments"][0].update(decision=decision, reason_code=reason_code)
+    if challenge is not None:
+        judged["assessments"][0]["challenge"] = challenge
+    body = x.ASSESS_COMMAND + json.dumps(
+        {"request_comment_id": REQUEST_ID, "assessment": judged},
+        sort_keys=True, separators=(",", ":"),
+    )
+    return x.verify_assessment_event(
+        event(body=body, comment_id=REQUEST_ID + 1), event()["comment"],
+        current_pr(), lambda _query: {},
+    )
+
+
+def test_challenge_on_an_unselected_lesson_is_recorded_not_dropped(monkeypatch):
+    result = _assessed(monkeypatch, "not_relevant", "task-scope-does-not-match", {
+        "reason_code": "outdated", "concern": "PRIVATE-CONCERN",
+        "proposed_guidance": "PRIVATE-PROPOSAL", "alternative_lesson_id": None,
+    })
+    assert result["selected_lesson_ids"] == []
+    assert result["lesson_challenges"] == [{
+        "lesson_id": "LL-10",
+        "source_revision": "2026-12-01T00:00:00.000Z",
+        "reason_code": "outdated",
+        "alternative_lesson_id": None,
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/issues/42"],
+        "canonical_refs_omitted": False,
+        "review_required": True,
+    }]
+    assert "PRIVATE-" not in json.dumps(result)
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+def test_assessment_without_a_challenge_records_none(monkeypatch):
+    result = _assessed(monkeypatch, "relevant", "task-condition-matches")
+    assert result["lesson_challenges"] == []
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+@pytest.mark.parametrize("tampered", [
+    {"review_required": False},
+    {"reason_code": "approve-and-publish"},
+    {"concern": "leaked text"},
+    {"canonical_github_refs": ["https://example.com/private"]},
+    {"alternative_lesson_id": "LL-10"},
+    {"reason_code": "better-alternative", "alternative_lesson_id": None},
+    {"source_revision": "+"},
+    {"source_revision": "2026-12-01T00:00:00"},
+    {"source_revision": "2026-13-01T00:00:00Z"},
+    {"source_revision": "2026-12-01 00:00:00+00:00"},
+    {"source_revision": "2026-12-01T00:00:00.000000000000000000000Z"},
+    {"canonical_github_refs": ["#42", "#42"]},
+    {"canonical_refs_omitted": "yes"},
+    {"canonical_refs_omitted": 1},
+])
+def test_tampered_public_challenge_is_refused(monkeypatch, tampered):
+    result = _assessed(monkeypatch, "not_relevant", "task-scope-does-not-match", {
+        "reason_code": "outdated", "concern": "c",
+        "proposed_guidance": None, "alternative_lesson_id": None,
+    })
+    result["lesson_challenges"][0].update(tampered)
+    with pytest.raises(x.NativeGithubExchangeRefused):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+def test_five_maximal_challenges_still_fit_one_public_reply(monkeypatch):
+    result = _assessed(monkeypatch, "relevant", "task-condition-matches")
+    result["lesson_challenges"] = [{
+        "lesson_id": f"LL-99999999{n}",
+        "source_revision": "2026-12-01T00:00:00.000Z",
+        "reason_code": "conflicting-evidence",
+        "alternative_lesson_id": f"LL-99999998{n}",
+        "canonical_github_refs": [
+            f"https://github.com/Blummer92/agent-os/issues/999999999{n}",
+            f"https://github.com/Blummer92/agent-os/pull/999999998{n}",
+        ],
+        "canonical_refs_omitted": True, "review_required": True,
+    } for n in range(5)]
+    stored = {}
+
+    def fake(method, path, _token, data=None, listing=False):
+        assert _token == "public-test-token"
+        if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
+            stored.update(id=99, body=data["body"], user=dict(BOT),
+                          issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
+            return {"id": 99}
+        assert method == "GET"
+        assert method == "GET"
+        assert path == f"/repos/{REPO}/issues/comments/99"
+        return dict(stored)
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    assert len(stored["body"].encode()) <= x._MAX_PUBLIC_REPLY
+
+
+# C1: a returned ID must not mask a missing or altered stored challenge.
+
+def _challenge_result(monkeypatch):
+    return _assessed(monkeypatch, "not_relevant", "task-scope-does-not-match", {
+        "reason_code": "outdated", "concern": "c",
+        "proposed_guidance": None, "alternative_lesson_id": None,
+    })
+
+
+@pytest.mark.parametrize("stored_change", [
+    {"body": "lost"},
+    {"id": 100},
+    {"issue_url": f"https://api.github.com/repos/{REPO}/issues/1"},
+    {"user": {"login": "Mallory", "id": 41898282}},
+    {"user": {"login": "github-actions[bot]", "id": 7}},
+    {"user": None},
+])
+def test_publication_readback_mismatch_is_unverified(monkeypatch, stored_change):
+    result = _challenge_result(monkeypatch)
+    stored = {}
+
+    def fake(method, path, _token, data=None, listing=False):
+        assert _token == "public-test-token"
+        if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
+            stored.update(id=99, body=data["body"], user=dict(BOT),
+                          issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
+            if stored_change.get("body") == "lost":
+                marker, payload = data["body"].split("\n", 1)
+                item = json.loads(payload)
+                item.pop("lesson_challenges", None)
+                stored["body"] = marker + "\n" + json.dumps(item)
+            else:
+                stored.update(stored_change)
+            return {"id": 99}
+        assert method == "GET"
+        assert path == f"/repos/{REPO}/issues/comments/99"
+        return dict(stored)
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-public-comment-unverified$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+
+
+def test_publication_readback_outage_is_uncertain_not_success(monkeypatch):
+    result = _challenge_result(monkeypatch)
+
+    def fake(method, path, _token, data=None, listing=False):
+        if method == "POST":
+            return {"id": 99}
+        x._stop("native-github-http-unavailable")
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-github-http-unavailable$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+
+
+def test_stored_body_losing_challenges_fails_and_spends_packet(staged, capsys):
+    staged.strip_challenge_body = True
+    reply = staged.answer("LL-10")
+    # Attach a challenge to the reply assessment.
+    prefix, payload = reply["body"].split(x.ASSESS_COMMAND, 1)
+    data = json.loads(payload)
+    data["assessment"]["assessments"][0]["challenge"] = {
+        "reason_code": "outdated", "concern": "c",
+        "proposed_guidance": None, "alternative_lesson_id": None,
+    }
+    reply["body"] = x.ASSESS_COMMAND + json.dumps(data)
+    assert staged.run("assess", reply, capsys) == (
+        1, "native-public-comment-unverified")
+    # Reconcile before retry: the stored verdict spends the packet, so the
+    # same reply is never posted a second time.
+    staged.strip_challenge_body = False
+    assert staged.run("assess", reply, capsys) == (
+        1, "native-assessment-already-submitted")
+    assert len(staged.posted(x.ASSESSED_MARKER)) == 1
+
+
+# C2: duplicate lessons or selections are impossible combinations.
+
+def test_duplicate_challenge_or_selection_is_refused(monkeypatch):
+    result = _challenge_result(monkeypatch)
+    result["lesson_challenges"] = result["lesson_challenges"] * 2
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result = _challenge_result(monkeypatch)
+    result["selected_lesson_ids"] = ["LL-10", "LL-10"]
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result["selected_lesson_ids"] = ["LL-10", "LL-11"]
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+def test_better_alternative_with_named_alternative_is_recorded(monkeypatch):
+    # Two previewed lessons so the alternative is inside the bound packet.
+    lessons = [record(), replace(record(), lesson_id="LL-11")]
+
+    def make(req, *, repository, issue_number, source_head_sha,
+             attempt_binding, agent_id, execute_read, **kwargs):
+        packet = prepare_agent_lesson_packet(
+            req, tuple(lessons), repository=repository, issue_number=issue_number,
+            source_head_sha=source_head_sha, attempt_binding=attempt_binding,
+            agent_id=agent_id, retrieval_complete=True)
+        return AgentLessonPreparation(
+            packet=packet, effective_request=req, source_records=tuple(lessons))
+
+    monkeypatch.setattr(x, "prepare_agent_lesson_candidates", make)
+    prepared, _ = x._prepare(event(), current_pr(), lambda _query: {})
+    judged = {
+        "schema": "agent-os/lesson-assessment/v1",
+        "packet_id": prepared.packet.packet_id,
+        "task_digest": prepared.packet.task_digest,
+        "assessments": [{
+            "lesson_id": item.lesson_id, "source_revision": item.source_revision,
+            "decision": "not_relevant", "task_evidence_refs": [],
+            "lesson_evidence_refs": [], "reason_code": "task-scope-does-not-match",
+        } for item in prepared.packet.candidates],
+    }
+    judged["assessments"][0]["challenge"] = {
+        "reason_code": "better-alternative", "concern": "c",
+        "proposed_guidance": None, "alternative_lesson_id": "LL-11",
+    }
+    # Challenge evidence must be bound; relevant-style refs on the item.
+    judged["assessments"][0].update(
+        task_evidence_refs=["task_reference"], lesson_evidence_refs=["use_when[0]"])
+    body = x.ASSESS_COMMAND + json.dumps(
+        {"request_comment_id": REQUEST_ID, "assessment": judged},
+        sort_keys=True, separators=(",", ":"))
+    result = x.verify_assessment_event(
+        event(body=body, comment_id=REQUEST_ID + 1), event()["comment"],
+        current_pr(), lambda _query: {})
+    assert result["lesson_challenges"][0]["alternative_lesson_id"] == "LL-11"
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+# C3: withheld canonical references are visible, never silently empty.
+
+@pytest.mark.parametrize("refs,published,omitted", [
+    (("https://github.com/Blummer92/agent-os/commit/" + "a" * 40,), [], True),
+    (("https://github.com/Blummer92/agent-os/blob/main/README.md",), [], True),
+    (("#42", "#43", "#44"), ["#42", "#43"], True),
+    (("#42", "#42"), ["#42"], False),
+    (("#42", "https://github.com/Blummer92/agent-os/pull/7"),
+     ["#42", "https://github.com/Blummer92/agent-os/pull/7"], False),
+])
+def test_withheld_canonical_refs_are_flagged(monkeypatch, refs, published, omitted):
+    original = record()
+    monkeypatch.setitem(globals(), "record", lambda: replace(
+        original, canonical_github_refs=refs, evidence_refs=refs))
+    result = _challenge_result(monkeypatch)
+    challenge, = result["lesson_challenges"]
+    assert challenge["canonical_github_refs"] == published
+    assert challenge["canonical_refs_omitted"] is omitted
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+# C4: legacy v1 history keeps its spent classification.
+
+@pytest.mark.parametrize("shape", ["legacy", "inconsistent", "refused"])
+def test_prior_verdict_history_spends_packet(staged, capsys, shape):
+    pointer, = staged.posted(x.PREPARED_MARKER)
+    verdict = {
+        **{key: pointer[key] for key in (
+            "repository", "issue_number", "request_comment_id", "packet_id",
+            "task_digest", "source_head_sha")},
+        "schema": "agent-os-ckr2-native-assessment-result/v1",
+        "assessment_comment_id": REQUEST_ID + 1,
+        "lesson_retrieval_status": "sufficient",
+        "selected_lesson_ids": ["LL-10"],
+        "coverage_truncated": False,
+        "source_authority": "advisory-only",
+        "assessment_source": "owner-github-comment-not-provider-attested",
+        "receiving_session_verified": False, "ckr6_admission_proven": False,
+        "execution_authorized": False, "github_writes_authorized": False,
+        "merge_authorized": False, "side_effects_performed": False,
+    }
+    marker = x.ASSESSED_MARKER
+    if shape == "inconsistent":
+        verdict["lesson_challenges"] = [{
+            "lesson_id": "LL-10", "source_revision": "+",
+            "reason_code": "better-alternative", "alternative_lesson_id": "LL-10",
+            "canonical_github_refs": [], "canonical_refs_omitted": False,
+            "review_required": True,
+        }]
+    elif shape == "refused":
+        marker = x.REFUSED_MARKER
+        verdict = {
+            **{key: pointer[key] for key in (
+                "repository", "issue_number", "request_comment_id", "packet_id",
+                "task_digest", "source_head_sha")},
+            "schema": "agent-os-ckr2-native-refusal/v1",
+            "assessment_comment_id": REQUEST_ID + 1,
+            "outcome": "refused-packet-consumed",
+            "receiving_session_verified": False, "execution_authorized": False,
+            "github_writes_authorized": False, "merge_authorized": False,
+        }
+    staged.comment(marker + "\n" + json.dumps(verdict), BOT)
+    assert staged.run("assess", staged.answer("LL-10"), capsys) == (
+        1, "native-assessment-already-submitted")
+    assert staged.run("prepare", staged.request, capsys) == (
+        1, "native-assessment-already-submitted")
+
+
+def test_public_lesson_bounds_are_exact(monkeypatch):
+    result = _challenge_result(monkeypatch)
+    base = result["lesson_challenges"][0]
+    result["lesson_challenges"] = [
+        {**base, "lesson_id": f"LL-{20 + n}"} for n in range(6)]
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result["lesson_challenges"] = result["lesson_challenges"][:5]
+    result["selected_lesson_ids"] = ["LL-10", "LL-11", "LL-12"]
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result["selected_lesson_ids"].append("LL-13")
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result["selected_lesson_ids"] = "LL-10"
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+    result["selected_lesson_ids"] = []
+    result["lesson_challenges"] = {"lesson_id": "LL-10"}
+    with pytest.raises(x.NativeGithubExchangeRefused, match="^native-public-projection-invalid$"):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+# Mutant killers: exact transport, boundaries and history-scan skipping.
+
+@pytest.mark.parametrize("created_id", [0, -1, "99", None, True])
+def test_nonpositive_or_typed_public_id_is_unverified(monkeypatch, created_id):
+    result = _challenge_result(monkeypatch)
+    calls = []
+
+    def fake(method, path, _token, data=None, listing=False):
+        calls.append(method)
+        return {"id": created_id}
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-public-comment-unverified$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    assert calls == ["POST"]
+
+
+def test_public_id_one_and_exact_size_boundary_publish(monkeypatch):
+    result = _challenge_result(monkeypatch)
+    stored = {}
+
+    def fake(method, path, token, data=None, listing=False):
+        assert token == "public-test-token"
+        if method == "POST":
+            assert path == f"/repos/{REPO}/issues/{THREAD}/comments"
+            stored.update(id=1, body=data["body"], user=dict(BOT),
+                          issue_url=f"https://api.github.com/repos/{REPO}/issues/{THREAD}")
+            return {"id": 1}
+        assert method == "GET" and path == f"/repos/{REPO}/issues/comments/1"
+        return dict(stored)
+
+    monkeypatch.setattr(x, "_request_json", fake)
+    body = x.ASSESSED_MARKER + "\n" + x._canonical(result).decode()
+    monkeypatch.setattr(x, "_MAX_PUBLIC_REPLY", len(body.encode()))
+    x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    monkeypatch.setattr(x, "_MAX_PUBLIC_REPLY", len(body.encode()) - 1)
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-public-result-too-large$"):
+        x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+
+
+def _history(monkeypatch, rows, original_id=REQUEST_ID):
+    monkeypatch.setattr(
+        x, "_request_json",
+        lambda method, path, token, data=None, listing=False: list(rows))
+    return x._staged_pointers(
+        THREAD, {"id": original_id, "created_at": "2026-12-27T04:00:00Z"}, "tok")
+
+
+def _pointer_row(staged):
+    return next(row for row in staged.rows
+                if row["body"].startswith(x.PREPARED_MARKER))
+
+
+def test_history_scan_skips_unrelated_rows_before_pointer(staged, monkeypatch):
+    pointer = _pointer_row(staged)
+    other = json.loads(pointer["body"].split("\n", 1)[1])
+    other["request_comment_id"] = REQUEST_ID - 1
+    rows = [
+        {"id": 3000, "body": "hello", "user": {"login": "Mallory", "id": 7}},
+        {"id": 3001, "body": "hello", "user": "github-actions[bot]"},
+        {"id": 3002, "body": "unrelated", "user": dict(BOT)},
+        {"id": 3003, "body": x.PREPARED_MARKER + "\n[1]", "user": dict(BOT)},
+        {"id": 3004, "body": x.PREPARED_MARKER + "\n" + json.dumps(other),
+         "user": dict(BOT)},
+        {"id": 3005, "body": None, "user": dict(BOT)},
+        {**pointer, "body": pointer["body"] + "\n"},
+    ]
+    pointers = _history(monkeypatch, rows)
+    assert len(pointers) == 1
+    assert pointers[0]["request_comment_id"] == REQUEST_ID
+
+
+def test_history_owner_row_without_id_does_not_spend(monkeypatch):
+    rows = [{"body": x.ASSESS_COMMAND + "{}", "user": dict(OWNER)}]
+    assert _history(monkeypatch, rows, original_id=0) == []
+
+
+@pytest.mark.parametrize("count,refused", [(99, False), (100, True)])
+def test_history_listing_bound_is_exact(monkeypatch, count, refused):
+    rows = [{"id": 4000 + n, "body": "unrelated", "user": dict(BOT)}
+            for n in range(count)]
+    if refused:
+        with pytest.raises(x.NativeGithubExchangeRefused,
+                           match="^native-stage-lookup-incomplete$"):
+            _history(monkeypatch, rows)
+    else:
+        assert _history(monkeypatch, rows) == []
+
+
+def test_history_non_dict_row_is_incomplete(monkeypatch):
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-stage-lookup-incomplete$"):
+        _history(monkeypatch, [["not-a-row"]])

@@ -29,8 +29,9 @@ import urllib.request
 from typing import Any, Mapping, Callable
 
 from agent_memory_context_manager.agent_native_lesson_relevance import (
-    AgentLessonPreparation, AgentLessonProtocolError,
-    prepare_agent_lesson_candidates, verify_prepared_agent_lesson_assessment,
+    _CHALLENGE_REASONS, AgentLessonPreparation, AgentLessonProtocolError,
+    agent_lesson_challenge_proposals, prepare_agent_lesson_candidates,
+    verify_prepared_agent_lesson_assessment,
 )
 from .ckr6_github_bridge import (
     COMMAND_PREFIX, _request, envelope_from_event, Ckr6Envelope,
@@ -53,7 +54,11 @@ _ALLOWED_ACTOR = "Blummer92"
 _MAX_BODY = 16 * 1024
 _MAX_PRIVATE = 48 * 1024
 _HEAD = re.compile(r"[0-9a-f]{40}\Z")
-_MAX_PUBLIC_REPLY = 2048
+_MAX_PUBLIC_REPLY = 4096
+_MAX_PUBLIC_CHALLENGE_REFS = 2
+_PUBLIC_REF = re.compile(
+    r"(?:https://github\.com/Blummer92/agent-os/(?:issues|pull)/|#)[1-9][0-9]{0,9}\Z")
+_REVISION = re.compile(r"[0-9TZ:.+-]{1,40}\Z")
 _REFUSED_OUTCOME = "refused-packet-consumed"
 _PACKET_IDENTITY = ("packet_id", "task_digest", "source_head_sha")
 
@@ -147,6 +152,68 @@ def _prepare(
 
 def _public_lesson_id(value: object) -> bool:
     return type(value) is str and re.fullmatch(r"LL-[1-9][0-9]{0,8}", value) is not None
+
+
+def _public_challenges(packet, assessment: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Record that a lesson was challenged, without republishing any free text.
+
+    Covers unselected lessons too. The concern and proposed wording stay in the
+    owner's assessment comment, which the result identifies by id. Only
+    same-repository issue/PR references are republished; when any canonical
+    reference is withheld by that allowlist or the two-reference cap,
+    ``canonical_refs_omitted`` says so instead of silently showing none.
+    """
+    challenges = []
+    for item in agent_lesson_challenge_proposals(packet, assessment):
+        public = list(dict.fromkeys(
+            ref for ref in item["canonical_github_refs"] if _PUBLIC_REF.fullmatch(ref)
+        ))
+        published = public[:_MAX_PUBLIC_CHALLENGE_REFS]
+        challenges.append({
+            "lesson_id": item["lesson_id"],
+            "source_revision": item["source_revision"],
+            "reason_code": item["reason_code"],
+            "alternative_lesson_id": item["alternative_lesson_id"],
+            "canonical_github_refs": published,
+            "canonical_refs_omitted": len(published) < len(set(item["canonical_github_refs"])),
+            "review_required": True,
+        })
+    return challenges
+
+
+def _valid_revision(value: object) -> bool:
+    if type(value) is not str or _REVISION.fullmatch(value) is None:
+        return False
+    try:
+        return datetime.fromisoformat(value).tzinfo is not None
+    except ValueError:
+        return False
+
+
+def _public_challenge(value: object) -> bool:
+    if type(value) is not dict or set(value) != {
+        "lesson_id", "source_revision", "reason_code", "alternative_lesson_id",
+        "canonical_github_refs", "canonical_refs_omitted", "review_required",
+    }:
+        return False
+    alternative, refs = value["alternative_lesson_id"], value["canonical_github_refs"]
+    # The finite alternative rules mirror intake validation in
+    # agent_native_lesson_relevance._validate_agent_lesson_challenge: an
+    # alternative is never the challenged lesson itself, and a
+    # better-alternative challenge must name one.
+    return (
+        _public_lesson_id(value["lesson_id"])
+        and _valid_revision(value["source_revision"])
+        and value["reason_code"] in _CHALLENGE_REASONS
+        and (alternative is None or _public_lesson_id(alternative))
+        and alternative != value["lesson_id"]
+        and (value["reason_code"] != "better-alternative" or alternative is not None)
+        and type(refs) is list and len(refs) <= _MAX_PUBLIC_CHALLENGE_REFS
+        and all(type(ref) is str and _PUBLIC_REF.fullmatch(ref) for ref in refs)
+        and len(set(refs)) == len(refs)
+        and type(value["canonical_refs_omitted"]) is bool
+        and value["review_required"] is True
+    )
 
 
 def _private_path(thread: int, request_id: int) -> str:
@@ -283,6 +350,7 @@ def verify_assessment_event(
         "source_head_sha": p.source_head_sha,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
+        "lesson_challenges": _public_challenges(p, assessment),
         "coverage_truncated": p.coverage_truncated,
         "source_authority": "advisory-only",
         "assessment_source": "owner-github-comment-not-provider-attested",
@@ -339,12 +407,24 @@ _PUBLIC_FIELDS = {
         "candidate_count", "coverage_truncated", "delivery",
     },
     ASSESSED_MARKER: _PUBLIC_COMMON | {
-        "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids",
+        "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids", "lesson_challenges",
         "source_authority", "assessment_source", "ckr6_admission_proven",
         "side_effects_performed", "coverage_truncated",
     },
     REFUSED_MARKER: _PUBLIC_COMMON | {"assessment_comment_id", "outcome"},
 }
+
+
+def _valid_public_lessons(challenges: object, ids: object) -> bool:
+    """Bounded, unique challenge records and selected lesson IDs."""
+    return (
+        type(challenges) is list and len(challenges) <= 5
+        and all(map(_public_challenge, challenges))
+        and len({item["lesson_id"] for item in challenges}) == len(challenges)
+        and type(ids) is list and len(ids) <= 3
+        and all(map(_public_lesson_id, ids))
+        and len(set(ids)) == len(ids)
+    )
 
 
 def _validate_public(thread: int, marker: str, value: dict) -> None:
@@ -377,9 +457,9 @@ def _validate_public(thread: int, marker: str, value: dict) -> None:
         if value["outcome"] != _REFUSED_OUTCOME:
             _stop("native-public-projection-invalid")
         return
-    ids = value["selected_lesson_ids"]
-    if (type(ids) is not list or len(ids) > 3 or not all(map(_public_lesson_id, ids))
-            or value["lesson_retrieval_status"] not in (
+    if not _valid_public_lessons(value["lesson_challenges"], value["selected_lesson_ids"]):
+        _stop("native-public-projection-invalid")
+    if (value["lesson_retrieval_status"] not in (
                 "sufficient", "manual-review", "insufficient", "not-needed",
                 "unavailable-safe-fallback")
             or value["source_authority"] != "advisory-only"
@@ -458,15 +538,19 @@ def _staged_pointers(
             _stop("native-stage-lookup-incomplete")
         if not isinstance(item, dict) or item.get("request_comment_id") != original["id"]:
             continue
-        _validate_public(thread, marker, item)
         if marker != PREPARED_MARKER:
+            # A posted verdict spends its packet even when its payload is a
+            # legacy v1 shape (no lesson_challenges) or otherwise
+            # inconsistent: classify it as submitted, never reopen the
+            # packet or infer an unrecorded challenge was absent.
             _stop("native-assessment-already-submitted")
+        _validate_public(thread, marker, item)
         pointers.append(item)
     return pointers
 
 
 def _publish_public(thread: int, marker: str, result: dict, token: str) -> None:
-    body = marker + "\n" + _canonical(result).decode("utf-8")
+    body = marker + "\n" + _canonical(result).decode()
     if len(body.encode()) > _MAX_PUBLIC_REPLY:
         _stop("native-public-result-too-large")
     _validate_public(thread, marker, result)
@@ -475,6 +559,24 @@ def _publish_public(thread: int, marker: str, result: dict, token: str) -> None:
         token, {"body": body},
     )
     if type(created.get("id")) is not int or created["id"] < 1:
+        _stop("native-public-comment-unverified")
+    # A returned ID alone does not prove persistence. Read the exact comment
+    # back through the same authenticated reader and require the stored
+    # canonical body (marker, request, packet and challenges included), the
+    # thread and the bot author to match before reporting success. On any
+    # mismatch the outcome is uncertain; the thread-history scan in
+    # _staged_pointers reconciles before any retry, so a stored verdict
+    # spends the packet instead of being posted twice.
+    stored = _request_json(
+        "GET", f"/repos/{SOURCE_REPOSITORY}/issues/comments/{created['id']}", token,
+    )
+    author = stored.get("user")
+    if (stored.get("id") != created["id"] or stored.get("body") != body
+            or stored.get("issue_url") !=
+            f"https://api.github.com/repos/{SOURCE_REPOSITORY}/issues/{thread}"
+            or not isinstance(author, dict)
+            or author.get("login") != "github-actions[bot]"
+            or author.get("id") != 41898282):
         _stop("native-public-comment-unverified")
 
 
