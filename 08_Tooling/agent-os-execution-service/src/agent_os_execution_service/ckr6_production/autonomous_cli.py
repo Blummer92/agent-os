@@ -327,11 +327,12 @@ def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: 
     except ValueError:
         _emit({"state": "not-published", "reason": "ckr6-admission-unconfirmed", **binding})
         return _EXIT_BLOCKED
+    unconfirmed = True
     try:
-        recorded = service.read_admission_status(run.head_sha)
+        unconfirmed = service.read_admission_status(run.head_sha) != admission_status(run.decision)
     except Exception:
-        recorded = ()
-    if recorded != admission_status(run.decision):
+        pass
+    if unconfirmed:
         _emit({"state": "not-published", "reason": "ckr6-admission-unconfirmed", **binding})
         return _EXIT_BLOCKED
     _emit({"state": "published", "context": CONTEXT, "status_state": posted, **binding})
