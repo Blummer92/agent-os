@@ -44,6 +44,16 @@ def _digest(value: object) -> str:
     ).encode("utf-8")).hexdigest()
 
 
+def _verify_readback(receipt, reader, *, request_id, source_id, policy):
+    """Independent exact readback of a persisted/unchanged receipt."""
+    return verify_persisted_write(
+        receipt, lambda _request_id: reader,
+        expected_request_id=request_id,
+        require_independent_read=True, expected_source_id=source_id,
+        require_dormant=(policy == "preauthorized"),
+    )
+
+
 CHALLENGE_WRITE_COMMAND = "/agent-os lesson-challenge-write "
 
 
@@ -328,11 +338,9 @@ def _recorded_replay(journal, slot: str, proposal: dict, prior: dict, *,
             or audit.get("after") != {_GUIDANCE_FIELD: proposal["proposed_guidance"]}):
         raise WriteBlocked("challenge-update-replay-conflict")
     reader = _independent_client(independent_factory, prior["request_id"])
-    proof = verify_persisted_write(
-        receipt, lambda _request_id: reader,
-        expected_request_id=prior["request_id"],
-        require_independent_read=True, expected_source_id=audit["source_id"],
-        require_dormant=(policy == "preauthorized"),
+    proof = _verify_readback(
+        receipt, reader, request_id=prior["request_id"],
+        source_id=audit["source_id"], policy=policy,
     )
     if (proof.get("read_performed") is not True
             or (receipt.get("status") == "persisted"
@@ -381,11 +389,9 @@ def _reconcile_claimed(journal, slot: str, proposal: dict, prior: dict, *,
             "page_id": page_id, "lesson_id": proposal["lesson_id"],
             "revision": revision,
         }
-        proof = verify_persisted_write(
-            receipt, lambda _request_id: reader,
-            expected_request_id=prior["request_id"],
-            require_independent_read=True, expected_source_id=source_id,
-            require_dormant=(policy == "preauthorized"),
+        proof = _verify_readback(
+            receipt, reader, request_id=prior["request_id"],
+            source_id=source_id, policy=policy,
         )
         if (proof.get("read_performed") is not True
                 or proof.get("status") != "verified-current-state"):
@@ -513,11 +519,9 @@ def publish_approved_challenge(
                 or receipt.get("lesson_id") != proposal["lesson_id"]):
             return _result("uncertain", "challenge-update-writer-unconfirmed", attempts=1)
 
-        proof = verify_persisted_write(
-            receipt, lambda _request_id: reader,
-            expected_request_id=request.request_id,
-            require_independent_read=True, expected_source_id=source_id,
-            require_dormant=(policy == "preauthorized"),
+        proof = _verify_readback(
+            receipt, reader, request_id=request.request_id,
+            source_id=source_id, policy=policy,
         )
         if (proof.get("read_performed") is not True
                 or (receipt["status"] == "persisted" and proof.get("status") != "verified-current-state")

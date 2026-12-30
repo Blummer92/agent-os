@@ -39,13 +39,21 @@ POLICY_ENV = "AGENT_OS_LESSON_CHALLENGE_POLICY"
 JOURNAL_ENV = "AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR"
 
 
+_ARGUMENTS = (
+    ("--action", {"choices": ("inspect", "approve", "reject", "revoke",
+                              "publish"),
+                  "required": True}),
+    ("--slot", {"required": True}),
+    ("--owner-comment-id", {"type": int}),
+    ("--owner-event", {"type": Path}),
+    ("--output", {"type": Path, "required": True}),
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--action", choices=("inspect", "approve", "reject", "revoke", "publish"), required=True)
-    parser.add_argument("--slot", required=True)
-    parser.add_argument("--owner-comment-id", type=int)
-    parser.add_argument("--owner-event", type=Path)
-    parser.add_argument("--output", type=Path, required=True)
+    for flag, options in _ARGUMENTS:
+        parser.add_argument(flag, **options)
     args = parser.parse_args(argv)
 
     result: dict[str, object] = {"status": "blocked", "reason_code": "challenge-update-policy-off",

@@ -337,7 +337,7 @@ class FileTaskRequestJournal:
         return saved
 
     def stage_lesson_challenges(self, request: object, proposals: tuple[dict, ...]) -> tuple[str, ...]:
-        """LL-132: atomic private persistence, exact state verification, no retries.
+        """Atomic private persistence, exact state verification, no retries.
 
         The whole tuple is validated and conflict-checked under one lock
         before any write, so a validation/conflict failure stages nothing.
