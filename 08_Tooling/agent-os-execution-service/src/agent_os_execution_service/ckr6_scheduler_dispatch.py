@@ -813,14 +813,20 @@ class ProtectedCIRepairBindings:
     protected_claude_host: Any
 
 
+# The owner-installed host reads that a repair needs.
+ByAttempt = Callable[[str], Any]
+ForFailure = Callable[[Any], Any]
+LessonRead = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+
+
 def run_verified_ci_repair_stage(
     failure: Any, provider_prompt: str, guidance: tuple, admission: Any, *,
     scheduler_claim: dict, worker_request: CodingWorkerRequest,
     repository: Any, protected_claude_host: Any,
-    verify_current_failure: Callable[[str], Any],
-    guidance_reader: Callable[[str], Any],
-    lesson_task: Callable[[Any], Any],
-    execute_lesson_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    verify_current_failure: ByAttempt,
+    guidance_reader: ByAttempt,
+    lesson_task: ForFailure,
+    execute_lesson_read: LessonRead,
 ) -> str:
     """Reuse the EXISTING Scheduler REPAIR Executor and Claude guided launcher.
 
@@ -1024,10 +1030,10 @@ def _repair_with_lessons(
 
 def bind_ci_repair_runner(
     *, read_existing_repair: Callable[[Any], ProtectedCIRepairBindings | None],
-    verify_current_failure: Callable[[str], Any],
-    guidance_reader: Callable[[str], Any],
-    lesson_task: Callable[[Any], Any],
-    execute_lesson_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    verify_current_failure: ByAttempt,
+    guidance_reader: ByAttempt,
+    lesson_task: ForFailure,
+    execute_lesson_read: LessonRead,
 ) -> Callable[[Any, str, tuple, Any], str]:
     """Bind the pre-existing protected Scheduler/Claude ports once at startup.
 

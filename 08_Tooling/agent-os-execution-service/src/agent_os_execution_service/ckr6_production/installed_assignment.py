@@ -242,6 +242,16 @@ def scheduler_store() -> Any:
     return repository
 
 
+@contextmanager
+def _scheduler():
+    """The protected Scheduler store for one provisioning step."""
+    repository = scheduler_store()
+    try:
+        yield repository
+    finally:
+        repository.close()
+
+
 def _output_journal() -> FileTaskRequestJournal:
     # The journal creates a missing directory, which would hide a lost store.
     _require(os.path.isdir(ROOT / "worker-output"), "ckr6-worker-output-missing")
@@ -438,8 +448,7 @@ def prepare_assignment(service: Any, *, proposal: ScopedTaskApproval, worker_req
     def provision() -> dict[str, object]:
         from workflow_scheduler.models import TaskStatus
 
-        repository = scheduler_store()
-        try:
+        with _scheduler() as repository:
             installed = read_assignment()
             task = repository.get_task(planned.worker_request.task_id)
             if installed == planned and task is not None:
@@ -459,8 +468,6 @@ def prepare_assignment(service: Any, *, proposal: ScopedTaskApproval, worker_req
             _register(repository, planned, service._clock())
             _write_assignment(planned)
             return outcome("prepared")
-        finally:
-            repository.close()
 
     if dry_run:
         return provision()
@@ -483,8 +490,7 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
     def provision() -> dict[str, object]:
         from workflow_scheduler.models import TaskStatus
 
-        repository = scheduler_store()
-        try:
+        with _scheduler() as repository:
             installed = _required_assignment()
             claim = installed.scheduler_claim
             pr, assignment_id = claim["pr_number"], claim["assignment_id"]
@@ -550,8 +556,6 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
             _register(repository, planned, service._clock(), identity)
             _write_assignment(planned)
             return {"state": "already-prepared" if waiting else "repair-prepared", **answer}
-        finally:
-            repository.close()
 
     _require(type(run_id) is str and run_id.isdigit(), "ckr6-repair-run-invalid")
     with _provisioning_lock():

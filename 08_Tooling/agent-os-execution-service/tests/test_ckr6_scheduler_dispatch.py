@@ -450,7 +450,7 @@ def test_ci_repair_recovers_original_running_claim_without_relaunch(monkeypatch)
 
 @pytest.mark.parametrize("approved,lessons", [
     (True, "assessed"), (True, "never-assessed"), (True, "none-applicable"), (False, "assessed"),
-])
+], ids=["True", "never-assessed", "none-applicable", "False"])
 def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
     tmp_path, monkeypatch, approved, lessons,
 ):
@@ -729,8 +729,8 @@ def test_ci_repair_runner_requires_all_protected_ports(missing):
 
 
 
-def test_repair_ships_on_with_its_lesson_lock_and_the_switch_still_refuses(monkeypatch):
-    """One source constant turns both the wiring and the launch off again."""
+def test_repair_ships_switched_off_until_it_has_the_lesson_lock(monkeypatch):
+    """It has the lock now, so it ships on. Without it, wiring and launch still refuse."""
     assert dispatch.REPAIR_HAS_LESSON_LOCK is True
     monkeypatch.setattr(dispatch, "REPAIR_HAS_LESSON_LOCK", False)
     launched = []
