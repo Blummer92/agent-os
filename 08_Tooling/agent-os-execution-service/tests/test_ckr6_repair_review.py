@@ -15,7 +15,8 @@ REPO = "Blummer92/agent-os"
 BASE_URL = f"https://github.com/{REPO}"
 PR, OLD_PR = 4600, 4100
 HEAD, BASE, EARLIER, FIX = "a" * 40, "b" * 40, "c" * 40, "d" * 40
-SOURCE, TEST = "pkg/admission.py", "pkg/tests/test_admission.py"
+SOURCE = "pkg/admission.py"
+TEST = "08_Tooling/agent-os-execution-service/tests/test_admission.py"
 PATCH = """@@ -10,6 +10,8 @@ def admit(result):
      status = result["status"]
      if status == "sufficient":
@@ -55,6 +56,7 @@ class World:
             "merged_at": "2026-11-02T10:00:00Z", "base": {"ref": "main"}}]}
         self.reviews, self.comments, self.reads = [], [], []
         self.history_error = False
+        self.contents = {TEST: TEST_SOURCE}
 
     def read_pull(self, number):
         assert number == PR
@@ -69,9 +71,10 @@ class World:
         root = f"/repos/{REPO}"
         if path == f"{root}/pulls/{PR}/commits":
             return [{"sha": EARLIER}, {"sha": HEAD}]
-        if path == f"{root}/contents/{TEST}":
-            return {"type": "file", "path": TEST, "encoding": "base64",
-                    "content": base64.b64encode(TEST_SOURCE.encode()).decode()}
+        if path.startswith(f"{root}/contents/") and path.split("/contents/")[1] in self.contents:
+            name = path.split("/contents/")[1]
+            return {"type": "file", "path": name, "encoding": "base64",
+                    "content": base64.b64encode(self.contents[name].encode()).decode()}
         if path == f"{root}/commits":
             if self.history_error:
                 raise RuntimeError("unavailable")
@@ -170,7 +173,20 @@ def test_repair_without_passing_exact_head_suite_is_not_published(jobs):
 def test_test_results_name_the_jobs_and_link_them():
     body = build()
     assert f"[{EXACT_ID}]({BASE_URL}/actions/runs/81/job/1): success" in body
-    assert "candidate shards: 2 of 2 passed" in body
+    assert "execution-service suite, no new failures against the base" in body
+    # A shard job also succeeds with failing tests, so it is never called passed.
+    assert "candidate shards: 2 of 2 completed" in body and "2 of 2 passed" not in body
+
+
+def test_a_test_outside_the_suite_that_ran_is_not_called_verified():
+    outside = "tests/test_scripts.py"
+    world = World()
+    world.contents[outside] = TEST_SOURCE
+    named = [{"path": outside, "name": "test_not_needed_is_admitted"}]
+    with pytest.raises(review.ReviewRefused, match="tests-not-covered-on-this-head"):
+        build(world, tests=named)
+    world.jobs.append(job(5, "Run aggregate validation"))
+    assert "test_scripts.py" in build(world, tests=named)
 
 
 def test_stale_head_is_refused():

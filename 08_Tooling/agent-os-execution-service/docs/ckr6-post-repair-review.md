@@ -31,9 +31,11 @@ Without `focus`, the first edit in the most-changed code file is shown.
 
 - **Code.** A contiguous slice, at most 15 lines, of the patch GitHub returns for
   the compared commits. It is never rewritten or shortened inside a line.
-- **Verified.** It is produced only when the exact-ID baseline comparison or the
-  aggregate validation succeeded on this head and no suite job failed. Other
-  results, including a red gate, are listed under all workflow results.
+- **Verified.** It is produced only when no suite job failed on this head and
+  either aggregate validation succeeded, or the exact-ID baseline comparison
+  succeeded and every named test is in the execution-service suite it compares.
+  A completed shard is not reported as passed. Other results, including a red
+  gate, are listed under all workflow results.
 - **Independent QA.** Only a GitHub approval or change request on this head by
   someone other than the PR author. Automated jobs are not reported as review.
 - **Earlier PRs.** At most three merged PRs found from the last commits to the
@@ -44,8 +46,8 @@ Without `focus`, the first edit in the most-changed code file is shown.
 
 ## Refusals
 
-No comment is produced for a stale or closed head, an unverified repair, a named
-test that is not in the file, a focus outside the diff, or text that looks
+No comment is produced for a stale or closed head, an unverified repair, a
+supporting test outside the suites that ran, a named test that is not in the file, a focus outside the diff, or text that looks
 private (addresses, tokens, local paths, private page links) or that carries an
 Agent OS marker. Choose another focus rather than editing the excerpt.
 

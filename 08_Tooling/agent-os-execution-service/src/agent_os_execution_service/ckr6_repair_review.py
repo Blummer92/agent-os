@@ -34,8 +34,11 @@ _MAX_EXCERPT_LINES, _MAX_EXCERPT_CHARS = 15, 2000
 _MAX_EXPLANATION, _MAX_TESTS = 400, 4
 _MAX_HISTORY_PATHS, _MAX_HISTORY_LOOKUPS, _MAX_HISTORY_PRS = 3, 6, 3
 
-# A job that proves the candidate's whole suite ran at this head.
-_SUITE_JOBS = ("CKR6 exact-ID full-suite baseline comparison", "Run aggregate validation")
+# The aggregate job runs every suite; the comparison runs the execution service's.
+_AGGREGATE_JOB = "Run aggregate validation"
+_COMPARISON_JOB = "CKR6 exact-ID full-suite baseline comparison"
+_COMPARED_SUITE = "08_Tooling/agent-os-execution-service/tests/"
+_SUITE_JOBS = (_COMPARISON_JOB, _AGGREGATE_JOB)
 _TEST_JOBS = _SUITE_JOBS + ("CKR6 focused independent QA (exact head)",)
 _SHARD_JOB = "CKR6 full-suite (candidate shard "
 _WORKFLOW_LABELS = ("Agent OS validation", "CKR6 mutation gate")
@@ -125,7 +128,7 @@ def _compare(github, before: str, head: str) -> list[dict]:
     return files
 
 
-def _verified_tests(github, pr: int, head: str) -> tuple[list[str], dict]:
+def _verified_tests(github, pr: int, head: str, tests: list[dict]) -> tuple[list[str], dict]:
     """Test jobs that ran on this exact head, or refuse the repair as unverified."""
     snapshot = observe_exact_head_technical_ci(github, GITHUB_REPOSITORY, pr, head)
     jobs = []
@@ -139,18 +142,23 @@ def _verified_tests(github, pr: int, head: str) -> tuple[list[str], dict]:
                 if row.get("conclusion") != "skipped":
                     jobs.append((run["run_id"], row))
     failed = [row for _, row in jobs if row.get("conclusion") != "success"]
-    if failed or not any(row["name"] in _SUITE_JOBS for _, row in jobs):
+    names = {row["name"] for _, row in jobs}
+    if failed or not names & set(_SUITE_JOBS):
         raise ReviewRefused("repair-not-verified")
+    if _AGGREGATE_JOB not in names and not all(
+            row["path"].startswith(_COMPARED_SUITE) for row in tests):
+        raise ReviewRefused("tests-not-covered-on-this-head")
     lines = []
     for run_id, row in jobs:
         if row["name"] in _TEST_JOBS:
             url = f"{_WEB}/actions/runs/{run_id}/job/{int(row['id'])}"
-            note = " (automated, no new failures against the base)" if "exact-ID" in row["name"] \
-                else " (automated)"
+            note = (" (automated: execution-service suite, no new failures against the base)"
+                    if row["name"] == _COMPARISON_JOB else " (automated)")
             lines.append(f"- [{row['name']}]({url}): success{note}")
     shards = sum(row["name"].startswith(_SHARD_JOB) for _, row in jobs)
     if shards:
-        lines.append(f"- CKR6 full-suite candidate shards: {shards} of {shards} passed")
+        # A shard succeeds even with failing tests; the comparison judges them.
+        lines.append(f"- CKR6 full-suite candidate shards: {shards} of {shards} completed")
     return lines, snapshot
 
 
@@ -386,7 +394,7 @@ def build_review(github, finding: object, *, catalog: Mapping | None = None) -> 
         commits = github.read_json(f"{_API}/pulls/{pr}/commits", {"per_page": "100"})
         if before not in {row["sha"] for row in commits} or before == head:
             raise ReviewRefused("before-commit-not-in-pr")
-    test_jobs, snapshot = _verified_tests(github, pr, head)
+    test_jobs, snapshot = _verified_tests(github, pr, head, finding["tests"])
     files = _compare(github, before, head)
     excerpt = _excerpt(files, finding.get("focus"))
     # Sharing a changelog or guide says little, so only code files widen history.
