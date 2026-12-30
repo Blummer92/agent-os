@@ -288,7 +288,8 @@ def _verified_not_needed(result: Mapping[str, Any]) -> bool:
     Issue start always requires the assessment, so the producer's only
     ``not-needed`` reason is the complete-snapshot code. A legacy zero-read
     ``knowledge-not-needed`` record (or one denying the read/requirement) is
-    stale evidence and never verifies.
+    stale evidence and never verifies. A caller that declared a lesson was
+    required does not change a verified empty search (#4539).
     """
     return (
         result.get("operation") == "issue-start"
@@ -297,7 +298,6 @@ def _verified_not_needed(result: Mapping[str, Any]) -> bool:
         and type(result.get("reason_codes")) is list
         and type(result.get("selected_lesson_ids")) is list
         and result.get("selected_lessons") in ([], None)
-        and result.get("materiality_source") != "caller-asserted-material"
         and result.get("notion_read_performed") is True
         and result.get("retrieval_required") is True
     )

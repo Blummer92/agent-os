@@ -239,7 +239,10 @@ def activate_issue_start_lesson_preflight(
 
     result = orchestrate_lesson_retrieval(
         request, execute_read=bounded_read,
-        independent_assessment=specialized_knowledge_required is not True,
+        # A complete search that finds nothing applicable is not a blocker,
+        # whatever the caller declared (#4539). Partial or failed reads and
+        # explicitly required lessons stay blocked inside the orchestrator.
+        independent_assessment=True,
     )
     # Rejected eligible candidates take precedence. Never duplicate a selected
     # ID in the rejection list or expand the existing five-record output cap.
