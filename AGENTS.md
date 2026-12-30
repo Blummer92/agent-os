@@ -76,11 +76,6 @@ truth records, or irreversible artifacts without explicit approval.
 12. Surface a handoff or decision only when authorization, source of truth, bounded scope, or a material decision changes.
 13. Before reusing any persisted reduction, retirement, refactor, or deletion-candidate inventory that claims to describe current repository paths, reconcile every candidate against current `main`. Treat the persisted inventory as historical evidence until that check completes. A candidate path absent from current `main` is `HISTORICAL-ONLY / already retired`: preserve its issue/PR/commit lineage as evidence, remove it from the active candidate population, and do not spend deeper consumer or retirement analysis on it. Rebuild the active population from only surviving current paths, then apply the existing contract-specific retirement or consolidation gate; absence alone never proves that a surviving path is safe to delete. Reuse existing currentness and retirement discipline rather than creating another scanner, registry, cache, currentness service, scheduler, or state store.
 
-## Investigation And Rollout Discipline
-- An investigation rests on real research: open the files, run the checks, or read the sources. Never present an assumption as a finding.
-- When the task is not an investigation, do not recommend a new investigation, audit, or research pass.
-- Do not propose or require a pilot, shadow mode, canary, or default-off staging unless you name the specific risk it controls (irreversible action, production or external write, private data, or a control that could block existing work). Otherwise use the normal pull request route. This changes no authorization, CKR6, or QA requirement.
-
 ## Architecture Snapshot
 A generated, read-only architecture snapshot of current `main` is published on
 the data-only branch `architecture-snapshot` (pull-request previews on
