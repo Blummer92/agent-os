@@ -855,6 +855,18 @@ def test_4539_issue_start_verified_no_match_admits_caller_declared_material():
 
 
 @pytest.mark.parametrize("changes", [
+    {"reason_codes": ["knowledge-not-needed"]},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"selected_lessons": [{"lesson_id": "LL-87"}]},
+    {"notion_read_performed": False},
+    {"retrieval_required": False},
+], ids=["legacy-zero-read", "selection", "lessons", "denies-read", "denies-requirement"])
+def test_4539_caller_declared_no_match_still_needs_complete_evidence(changes):
+    payload = _result(**{**COMPLETE_ISSUE_START, "materiality_source": "caller-asserted-material", **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
+
+
+@pytest.mark.parametrize("changes", [
     {"materiality_source": "independent-assessment-required"},
     {"materiality_source": "caller-asserted-material"},
     {"lesson_disposition": "no-relevant-lesson"},
