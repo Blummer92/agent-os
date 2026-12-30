@@ -141,6 +141,8 @@ The PR template (`.github/PULL_REQUEST_TEMPLATE.md`) applies the same contract a
 - The Validation Gate runs `python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission --repository OWNER/REPO --pr-number N` on the live PR before it can publish the required `agent-os/authoritative-aggregate` status. The linked number must also be an open issue. Ordinary Draft runs are not blocked.
 - The `linkage-withdrawal` job in `agent-os-ckr6-mutation-gate.yml` repeats that check on every PR event of that workflow, including description edits, and replaces a standing `success` or `pending` status with `failure`. It never publishes success.
 
+Closing wording is part of the same rule (`parse_pr.closing_reference_conflicts()`): GitHub acts on a closing keyword plus issue number anywhere in the title or body and ignores negation, so prose saying a PR does not close its linked issue still closed that issue at merge (#4550, after #3156). The shared admission therefore refuses every GitHub-effective closing reference except the explicit standalone closing directive for the linked issue with no `Part of` or `Non-closing:` claim contradicting it. Negated, mid-sentence, title, quoted, commented, or code-span closing wording fails with `primary-pr.closing-reference-conflict` on all three consumers above, which is what makes the violation fail the required status instead of only warning.
+
 To recover, correct the description, then re-run the whole Validation Gate. The only exceptions are GitHub's Dependabot account and an exact-file Draft that `exact_file_draft_route.py` verifies.
 
 ## Criterion-level satisfaction projection (#3678)

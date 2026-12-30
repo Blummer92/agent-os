@@ -356,7 +356,7 @@ def decide_terminal_status(
             )
         if linkage_outcome == "failure":  # #3722: names the cause; never opens the gate
             return TerminalStatus(
-                "failure", "PR must link exactly one open primary issue (Part of #N); fix the description and re-run")
+                "failure", "PR must link one open primary issue, no stray closing wording; fix description, re-run")
         if aggregate_outcome == "failure":
             return TerminalStatus("failure", "Authoritative aggregate validation failed on this exact head")
         return TerminalStatus("error", "Authoritative aggregate run failed before a verdict (infrastructure)")

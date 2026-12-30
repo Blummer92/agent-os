@@ -414,25 +414,24 @@ _PART_OF_CLAIM_RE = re.compile(
 _LOCAL_REFERENCE_RE = re.compile(rf"(?<![A-Za-z0-9_.-]){_LOCAL_TARGET}")
 
 
-def linked_issue_from_pr_body(body: object) -> int:
-    """Return one unambiguous linked issue from closing OR non-closing claims.
+def _this_repo_number(match: re.Match[str]) -> int | None:
+    url_number = match.group("url_number")
+    if url_number is not None:
+        if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
+            return None  # a reference into another tracker binds nothing here
+        return int(url_number)
+    return int(match.group("number"))
 
-    Agent OS uses line-anchored ``Part of #N`` to avoid automatic closure.
-    Generic references, ``Non-closing`` lists, code, quotes, and cross-repo
-    URLs are not issue-selection authority. Conflicting claims fail closed.
+
+def _linkage_claims(
+    masked: str,
+) -> tuple[set[int], set[int], set[int], list[tuple[int, int]]]:
+    """Line-anchored claims in masked body text, with closing-claim spans.
+
+    Returns (explicit closing claims, ``Part of`` claims, closing-looking
+    references, spans of the explicit closing claims). Positions are stable
+    under masking, so spans also address the unmasked body.
     """
-    if type(body) is not str:
-        raise ValueError(ISSUE_LINK_MISSING)
-    masked = _mask_non_authoritative_markdown(body)
-
-    def _this_repo_number(match: re.Match[str]) -> int | None:
-        url_number = match.group("url_number")
-        if url_number is not None:
-            if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
-                return None  # a reference into another tracker binds nothing here
-            return int(url_number)
-        return int(match.group("number"))
-
     explicit: set[int] = set()
     occupied: list[tuple[int, int]] = []
     for match in _CLOSING_CLAIM_RE.finditer(masked):
@@ -456,6 +455,21 @@ def linked_issue_from_pr_body(body: object) -> int:
         number = _this_repo_number(match)
         if number is not None:
             closing_looking.add(number)
+    return explicit, part_of, closing_looking, occupied
+
+
+def linked_issue_from_pr_body(body: object) -> int:
+    """Return one unambiguous linked issue from closing OR non-closing claims.
+
+    Agent OS uses line-anchored ``Part of #N`` to avoid automatic closure.
+    Generic references, ``Non-closing`` lists, code, quotes, and cross-repo
+    URLs are not issue-selection authority. Conflicting claims fail closed.
+    """
+    if type(body) is not str:
+        raise ValueError(ISSUE_LINK_MISSING)
+    explicit, part_of, closing_looking, _spans = _linkage_claims(
+        _mask_non_authoritative_markdown(body)
+    )
     linked = explicit | part_of
     if len(linked) == 1 and closing_looking <= linked:
         return next(iter(linked))
@@ -464,6 +478,43 @@ def linked_issue_from_pr_body(body: object) -> int:
         # standalone directive: not decidable here, fail closed.
         raise ValueError(ISSUE_LINK_AMBIGUOUS)
     raise ValueError(ISSUE_LINK_MISSING)
+
+
+def closing_reference_conflicts(title: object, body: object, issue: int) -> bool:
+    """Whether GitHub would close an issue this PR text does not declare closing.
+
+    GitHub closes on any closing keyword plus issue number in the title or
+    body, negation ignored (#3156, #4550: ``Part of #N`` prose saying the PR
+    does not close ``#N`` still closed it at merge). The one allowed form is
+    the explicit standalone closing directive for the linked issue in the
+    body, with no ``Part of`` or ``Non-closing:`` claim for that issue
+    contradicting it, and no other closing reference anywhere: every raw
+    closing match in the unmasked body must be that directive, so negated,
+    mid-sentence, quoted, commented, or code-span closing wording fails
+    closed. Cross-repository targets never merge-close and stay out of scope.
+    """
+    text = body if type(body) is str else ""
+    detected = detect_github_effective_closing_references(
+        text, title if type(title) is str else ""
+    )
+    same_repo = [ref for ref in detected if ref.target.startswith("#")]
+    if any(ref.target != f"#{issue}" for ref in same_repo):
+        return True
+    if not same_repo:
+        return False
+    if any(ref.source == "title" for ref in same_repo):
+        return True  # a title cannot carry the standalone body directive
+    explicit, part_of, _looking, spans = _linkage_claims(
+        _mask_non_authoritative_markdown(text)
+    )
+    _masked, declared_non_closing = _extract_non_closing_directive(text)
+    if explicit != {issue} or issue in part_of or issue in declared_non_closing:
+        return True
+    return any(
+        not _overlaps(match.span(), spans)
+        for match in _GITHUB_EFFECTIVE_CLOSING_RE.finditer(text)
+        if normalize_issue_target(match.group("target")) == f"#{issue}"
+    )
 
 
 def has_markdown_heading(text: str, heading: str) -> bool:

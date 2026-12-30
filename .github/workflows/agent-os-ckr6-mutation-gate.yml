@@ -196,7 +196,7 @@ jobs:
           gh api -X POST "/repos/$GITHUB_REPOSITORY/statuses/$STATUS_SHA" \
             -f state=failure \
             -f context=agent-os/authoritative-aggregate \
-            -f description="Primary issue link not verified after an edit; fix the description and re-run validation" \
+            -f description="Issue link/closing wording not verified after edit; fix description, re-run validation" \
             -f target_url="$TARGET_URL"
 
   # Speed trial (owner 2026-12-20, target ~1m): the baseline and candidate

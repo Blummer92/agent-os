@@ -1102,7 +1102,9 @@ jobs:
 
       - name: Verify primary issue linkage
         # #3722: the required status is never green for a PR whose live
-        # description does not link exactly one open issue. It reads the live
+        # description does not link exactly one open issue, or whose title or
+        # description carries closing wording GitHub would act on at merge
+        # outside a standalone closing directive for that issue (#4550). It reads the live
         # text, so a corrected description passes on a re-run. An edit made
         # after this step is handled by linkage-withdrawal in
         # agent-os-ckr6-mutation-gate.yml, which already runs on `edited`.

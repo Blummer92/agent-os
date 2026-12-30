@@ -21,7 +21,7 @@ from . import exact_file_draft_route
 from .parse_pr import (
     ISSUE_LINK_AMBIGUOUS,
     ISSUE_LINK_MISSING,
-    detect_github_effective_closing_references,
+    closing_reference_conflicts,
     linked_issue_from_pr_body,
 )
 
@@ -70,13 +70,16 @@ class PrimaryPrCreationAdmission:
 
 
 def _linked_issue(title: object, body: object) -> int:
-    """The one issue this PR text links; ``ValueError`` carries the reason code."""
+    """The one issue this PR text links; ``ValueError`` carries the reason code.
+
+    A GitHub-effective closing reference is allowed only as the explicit
+    standalone closing directive for the linked issue. Negated or prose
+    closing wording aimed at the linked issue itself is a conflict, not a
+    disclaimer: GitHub closed the linked issue at merge for exactly that
+    text (#4550), because it ignores negation.
+    """
     issue = linked_issue_from_pr_body(body)
-    closing = detect_github_effective_closing_references(
-        body, title if type(title) is str else ""
-    )
-    # GitHub would close these at merge even from a title, comment or code span.
-    if any(ref.target.startswith("#") and ref.target != f"#{issue}" for ref in closing):
+    if closing_reference_conflicts(title, body, issue):
         raise ValueError(CLOSING_REFERENCE_CONFLICT)
     return issue
 
@@ -345,7 +348,10 @@ def main(argv: list[str] | None = None) -> int:
     if failure is not None:
         advice = (
             "Keep one 'Part of #<number>' line, and reword any sentence that puts a closing word "
-            "(fix, close, resolve, address) before another issue or PR number."
+            "(fix, close, resolve, address) before an issue or PR number: GitHub treats that "
+            "wording as a closing reference even when negated, including for the linked issue. "
+            "Only a standalone 'Closes #<number>' line, with no 'Part of' line for that issue, "
+            "may carry closing wording."
             if failure in (ISSUE_LINK_AMBIGUOUS, CLOSING_REFERENCE_CONFLICT)
             else "Put 'Part of #<number>' on its own line in the description, naming one open issue."
         )

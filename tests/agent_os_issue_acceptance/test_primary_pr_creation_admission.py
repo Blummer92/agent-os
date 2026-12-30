@@ -429,3 +429,59 @@ def test_linkage_command_says_what_to_change(monkeypatch, capsys, body, advice):
                         lambda url: {"number": 4514, "title": "t", "body": body, "user": {}})
     assert admission.main(["--repository", "Blummer92/agent-os", "--pr-number", "4514"]) == 1
     assert advice in capsys.readouterr().err
+
+
+# --- LL-87: closing wording aimed at the linked issue is not a disclaimer ---
+# GitHub ignores negation: #4550 said it did not close its linked issue and
+# merging it closed that issue anyway. Only the standalone directive may
+# carry closing wording, and only for the linked issue.
+
+BODY_4550 = (
+    "## Linked issue\n"
+    "Part of #4532 (non-closing). Test-only follow-up to AC-2; does not claim "
+    "to implement or close #4532.\n\n"
+    "## What changed\n"
+    "The host fixture now checks cleanup only for socket directories allocated "
+    "by launches in that fixture.\n"
+)
+BODY_3156 = "Part of #2772\n\nThis PR deliberately does **not** close #2772."
+
+
+@pytest.mark.parametrize(("title", "body", "issue"), [
+    ("test(ckr2): isolate lesson host socket cleanup checks (#4532)", BODY_4550, 4532),
+    ("t", BODY_3156, 2772),
+    ("t", "Part of #4531\nCloses #4531", 4531),
+    ("t", "Part of #4531\n\nThis fixes #4531.", 4531),
+    ("fix: close #4531", "Part of #4531", 4531),
+    ("t", "Closes #4531\n\nThis does not close #4531.", 4531),
+    ("t", "Non-closing: #4531\nCloses #4531", 4531),
+    ("t", "Part of #4531\n\n`close #4531` in a code span still counts.", 4531),
+])
+def test_closing_wording_outside_the_standalone_directive_is_refused(title, body, issue):
+    pull = _pull(body, title=title)
+    reader = _reader(pull, {"number": issue, "state": "open"})
+    assert live_primary_issue_link_failure(4514, reader) == "primary-pr.closing-reference-conflict"
+
+
+@pytest.mark.parametrize(("title", "body"), [
+    ("t", "Closes #4531\n\nSummary."),
+    ("t", "Fixes: #4531"),
+    ("t", "Resolves #4531"),
+    ("t", "Part of #4531\n\nSummary."),
+    ("fix(x): thing (#4531)", "Part of #4531"),
+    ("t", "Part of #4531\n\nCloses other/repo#9 upstream."),
+])
+def test_legitimate_linkage_and_standalone_closure_pass(title, body):
+    pull = _pull(body, title=title)
+    assert live_primary_issue_link_failure(4514, _reader(pull, OPEN_ISSUE)) is None
+
+
+def test_creation_is_refused_for_the_4550_body_shape():
+    result = evaluate_primary_pr_creation_admission(
+        issue_number=4532, issue_open=True, evidence_current=True,
+        active_primary_prs=(), changed_files=1, in_scope_changed_files=1,
+        proposed_title="test(ckr2): isolate lesson host socket cleanup checks (#4532)",
+        proposed_body=BODY_4550,
+    )
+    assert result.creation_admitted is False
+    assert result.reason_codes == ("primary-pr.closing-reference-conflict",)
