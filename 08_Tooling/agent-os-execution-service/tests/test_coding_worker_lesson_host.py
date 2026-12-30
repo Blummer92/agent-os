@@ -1,7 +1,6 @@
 """The protected host with a lesson session: real processes, real socket, real CKR2 tools."""
 from __future__ import annotations
 
-import glob
 import json
 import os
 from pathlib import Path
@@ -10,6 +9,7 @@ import sys
 import pytest
 
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+from agent_os_execution_service import coding_worker_claude_scheduler_host as scheduler_host
 from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
 from agent_os_execution_service.ckr_guidance_delivery import advisory_context
 from agent_os_execution_service.coding_worker_claude_scheduler_host import (
@@ -43,8 +43,16 @@ cli.finish(result)
 
 
 @pytest.fixture
-def host(tmp_path):
-    before = set(glob.glob("/tmp/agent-os-lesson-*"))
+def host(tmp_path, monkeypatch):
+    owned_socket_dirs: set[Path] = set()
+    lesson_launch = scheduler_host.ClaudeLessonLaunch
+
+    def track_lesson_launch(**kwargs):
+        launch = lesson_launch(**kwargs)
+        owned_socket_dirs.add(Path(launch.socket_path).parent)
+        return launch
+
+    monkeypatch.setattr(scheduler_host, "ClaudeLessonLaunch", track_lesson_launch)
 
     def make(body=NORMAL, *, rows=(42, 43), environment=None, version="2.1.358", current=lambda: None,
              timeout=30.0, read=None, lesson_task=None):
@@ -77,7 +85,8 @@ def host(tmp_path):
             REPO, 42, HEAD, current)))
         return made
     yield make
-    assert set(glob.glob("/tmp/agent-os-lesson-*")) <= before, "no socket is left behind"
+    leaked = {directory for directory in owned_socket_dirs if directory.exists()}
+    assert not leaked, f"lesson socket directories left behind: {sorted(leaked)}"
 
 
 def carriage(*lessons):
