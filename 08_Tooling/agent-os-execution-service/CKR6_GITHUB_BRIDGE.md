@@ -533,3 +533,4 @@ when the request set `specialized_knowledge_required` to `true`. Work continues
 without a reworded resubmission. A failed or partial read, an unreadable row, an
 explicitly referenced lesson or required library that the search does not
 satisfy, and `manual-review` still block. Failed-repair admission is unchanged.
+The protected model gateway and the fulfillment lookup apply the same rule.

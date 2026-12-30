@@ -724,10 +724,9 @@ def test_p1_issue_start_consumption_refuses_unavailable_fallback(status):
     {"reason_codes": []},
     {"selected_lesson_ids": ["LL-87"]},
     {"selected_lessons": [{"lesson_id": "LL-87"}]},
-    {"materiality_source": "caller-asserted-material"},
     {"notion_read_performed": False},
     {"retrieval_required": False},
-], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons", "caller-material",
+], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons",
         "denies-read", "denies-requirement"])
 def test_4254_issue_start_not_needed_without_complete_assessment_never_admits(changes):
     payload = _result(**{**COMPLETE_ISSUE_START, **changes})
@@ -848,6 +847,11 @@ def test_p1_failed_repair_not_material_outcome_admits_mutation_only():
     payload = _consume(_comment(ok), expected_operation="failed-repair", expected_attempt_id="attempt-42")
     assert bridge.ckr6_result_admits_boundary(payload) is True
     assert payload["execution_authorized"] is False and payload["merge_authorized"] is False
+
+
+def test_4539_issue_start_verified_no_match_admits_caller_declared_material():
+    payload = _result(**{**COMPLETE_ISSUE_START, "materiality_source": "caller-asserted-material"})
+    assert bridge.ckr6_result_admits_boundary(payload) is True
 
 
 @pytest.mark.parametrize("changes", [

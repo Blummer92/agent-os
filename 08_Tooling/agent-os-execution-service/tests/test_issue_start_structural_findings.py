@@ -88,7 +88,7 @@ def test_preflight_forwards_structural_findings_into_request(monkeypatch):
         structural_findings=(FINDING,),
     )
     assert captured["request"].structural_findings == (FINDING,)
-    assert captured["independent_assessment"] is False
+    assert captured["independent_assessment"] is True
 
 
 def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
@@ -109,7 +109,7 @@ def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
         specialized_knowledge_required=True,
     )
     assert captured["request"].structural_findings == ()
-    assert captured["independent_assessment"] is False
+    assert captured["independent_assessment"] is True
 
 
 def test_preflight_rejects_non_tuple_structural_findings(monkeypatch):
