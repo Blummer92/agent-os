@@ -524,3 +524,16 @@ no successful synthetic test or ordinary passing CI may be promoted into an
 actual independent guardrail QA verdict. The card says `Application status:
 Not verified` until real delivery and proof are available. This change makes
 no public disclosure, provider invocation, policy change or authorization.
+
+### Challenges on the ChatGPT GitHub route
+
+A `/agent-os ckr2-assess` reply may attach a `challenge` to any previewed
+lesson, including one it judges `not_relevant`. The public result records each
+one under `lesson_challenges`: lesson ID, source revision, reason code,
+alternative lesson ID, up to two canonical GitHub references and
+`review_required: true`. The concern and proposed wording are not republished;
+they stay in the reply comment named by `assessment_comment_id`. A record is a
+request for review and changes no lesson. Lessons outside the five-lesson
+preview cannot be challenged. The route runs only when the repository variables
+`AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED` and
+`AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED` are both `enabled`.

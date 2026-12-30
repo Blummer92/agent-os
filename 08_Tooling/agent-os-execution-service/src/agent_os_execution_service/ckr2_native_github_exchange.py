@@ -29,8 +29,9 @@ import urllib.request
 from typing import Any, Mapping, Callable
 
 from agent_memory_context_manager.agent_native_lesson_relevance import (
-    AgentLessonPreparation, AgentLessonProtocolError,
-    prepare_agent_lesson_candidates, verify_prepared_agent_lesson_assessment,
+    _CHALLENGE_REASONS, AgentLessonPreparation, AgentLessonProtocolError,
+    agent_lesson_challenge_proposals, prepare_agent_lesson_candidates,
+    verify_prepared_agent_lesson_assessment,
 )
 from .ckr6_github_bridge import (
     COMMAND_PREFIX, _request, envelope_from_event, Ckr6Envelope,
@@ -53,7 +54,11 @@ _ALLOWED_ACTOR = "Blummer92"
 _MAX_BODY = 16 * 1024
 _MAX_PRIVATE = 48 * 1024
 _HEAD = re.compile(r"[0-9a-f]{40}\Z")
-_MAX_PUBLIC_REPLY = 2048
+_MAX_PUBLIC_REPLY = 4096
+_MAX_PUBLIC_CHALLENGE_REFS = 2
+_PUBLIC_REF = re.compile(
+    r"(?:https://github\.com/Blummer92/agent-os/(?:issues|pull)/|#)[1-9][0-9]{0,9}\Z")
+_REVISION = re.compile(r"[0-9TZ:.+-]{1,40}\Z")
 _REFUSED_OUTCOME = "refused-packet-consumed"
 _PACKET_IDENTITY = ("packet_id", "task_digest", "source_head_sha")
 
@@ -147,6 +152,43 @@ def _prepare(
 
 def _public_lesson_id(value: object) -> bool:
     return type(value) is str and re.fullmatch(r"LL-[1-9][0-9]{0,8}", value) is not None
+
+
+def _public_challenges(packet, assessment: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Record that a lesson was challenged, without republishing any free text.
+
+    Covers unselected lessons too. The concern and proposed wording stay in the
+    owner's assessment comment, which the result identifies by id.
+    """
+    return [{
+        "lesson_id": item["lesson_id"],
+        "source_revision": item["source_revision"],
+        "reason_code": item["reason_code"],
+        "alternative_lesson_id": item["alternative_lesson_id"],
+        "canonical_github_refs": [
+            ref for ref in item["canonical_github_refs"] if _PUBLIC_REF.fullmatch(ref)
+        ][:_MAX_PUBLIC_CHALLENGE_REFS],
+        "review_required": True,
+    } for item in agent_lesson_challenge_proposals(packet, assessment)]
+
+
+def _public_challenge(value: object) -> bool:
+    if type(value) is not dict or set(value) != {
+        "lesson_id", "source_revision", "reason_code", "alternative_lesson_id",
+        "canonical_github_refs", "review_required",
+    }:
+        return False
+    alternative, refs = value["alternative_lesson_id"], value["canonical_github_refs"]
+    return (
+        _public_lesson_id(value["lesson_id"])
+        and type(value["source_revision"]) is str
+        and _REVISION.fullmatch(value["source_revision"]) is not None
+        and value["reason_code"] in _CHALLENGE_REASONS
+        and (alternative is None or _public_lesson_id(alternative))
+        and type(refs) is list and len(refs) <= _MAX_PUBLIC_CHALLENGE_REFS
+        and all(type(ref) is str and _PUBLIC_REF.fullmatch(ref) for ref in refs)
+        and value["review_required"] is True
+    )
 
 
 def _private_path(thread: int, request_id: int) -> str:
@@ -283,6 +325,7 @@ def verify_assessment_event(
         "source_head_sha": p.source_head_sha,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
+        "lesson_challenges": _public_challenges(p, assessment),
         "coverage_truncated": p.coverage_truncated,
         "source_authority": "advisory-only",
         "assessment_source": "owner-github-comment-not-provider-attested",
@@ -339,7 +382,7 @@ _PUBLIC_FIELDS = {
         "candidate_count", "coverage_truncated", "delivery",
     },
     ASSESSED_MARKER: _PUBLIC_COMMON | {
-        "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids",
+        "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids", "lesson_challenges",
         "source_authority", "assessment_source", "ckr6_admission_proven",
         "side_effects_performed", "coverage_truncated",
     },
@@ -378,6 +421,10 @@ def _validate_public(thread: int, marker: str, value: dict) -> None:
             _stop("native-public-projection-invalid")
         return
     ids = value["selected_lesson_ids"]
+    challenges = value["lesson_challenges"]
+    if (type(challenges) is not list or len(challenges) > 5
+            or not all(map(_public_challenge, challenges))):
+        _stop("native-public-projection-invalid")
     if (type(ids) is not list or len(ids) > 3 or not all(map(_public_lesson_id, ids))
             or value["lesson_retrieval_status"] not in (
                 "sufficient", "manual-review", "insufficient", "not-needed",

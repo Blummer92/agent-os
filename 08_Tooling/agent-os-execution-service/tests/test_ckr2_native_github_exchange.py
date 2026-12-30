@@ -248,7 +248,7 @@ def test_no_public_result_can_carry_private_text(monkeypatch):
     monkeypatch.setattr(x, "_request_json", lambda *a, **kw: {"id": 99})
     with pytest.raises(x.NativeGithubExchangeRefused, match="native-public-result-too-large"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {
-            "private_text": "secret" * 500,
+            "private_text": "secret" * 1000,
         }, "public-test-token")
 
 
@@ -722,3 +722,75 @@ def test_unverified_private_inbox_receives_nothing(github, capsys, monkeypatch, 
     assert github.run("prepare", github.request, capsys) == (
         1, "native-private-inbox-not-verified")
     assert github.puts == []
+
+
+def _assessed(monkeypatch, decision, reason_code, challenge=None):
+    mock_preparation(monkeypatch)
+    prepared, _ = x._prepare(event(), current_pr(), lambda _query: {})
+    judged = assessment(prepared.packet)
+    judged["assessments"][0].update(decision=decision, reason_code=reason_code)
+    if challenge is not None:
+        judged["assessments"][0]["challenge"] = challenge
+    body = x.ASSESS_COMMAND + json.dumps(
+        {"request_comment_id": REQUEST_ID, "assessment": judged},
+        sort_keys=True, separators=(",", ":"),
+    )
+    return x.verify_assessment_event(
+        event(body=body, comment_id=REQUEST_ID + 1), event()["comment"],
+        current_pr(), lambda _query: {},
+    )
+
+
+def test_challenge_on_an_unselected_lesson_is_recorded_not_dropped(monkeypatch):
+    result = _assessed(monkeypatch, "not_relevant", "task-scope-does-not-match", {
+        "reason_code": "outdated", "concern": "PRIVATE-CONCERN",
+        "proposed_guidance": "PRIVATE-PROPOSAL", "alternative_lesson_id": None,
+    })
+    assert result["selected_lesson_ids"] == []
+    assert result["lesson_challenges"] == [{
+        "lesson_id": "LL-10",
+        "source_revision": "2026-12-01T00:00:00.000Z",
+        "reason_code": "outdated",
+        "alternative_lesson_id": None,
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/issues/42"],
+        "review_required": True,
+    }]
+    assert "PRIVATE-" not in json.dumps(result)
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+def test_assessment_without_a_challenge_records_none(monkeypatch):
+    result = _assessed(monkeypatch, "relevant", "task-condition-matches")
+    assert result["lesson_challenges"] == []
+    x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+@pytest.mark.parametrize("tampered", [
+    {"review_required": False},
+    {"reason_code": "approve-and-publish"},
+    {"concern": "leaked text"},
+    {"canonical_github_refs": ["https://example.com/private"]},
+])
+def test_tampered_public_challenge_is_refused(monkeypatch, tampered):
+    result = _assessed(monkeypatch, "not_relevant", "task-scope-does-not-match", {
+        "reason_code": "outdated", "concern": "c",
+        "proposed_guidance": None, "alternative_lesson_id": None,
+    })
+    result["lesson_challenges"][0].update(tampered)
+    with pytest.raises(x.NativeGithubExchangeRefused):
+        x._validate_public(THREAD, x.ASSESSED_MARKER, result)
+
+
+def test_five_maximal_challenges_still_fit_one_public_reply(monkeypatch):
+    result = _assessed(monkeypatch, "relevant", "task-condition-matches")
+    ref = "https://github.com/Blummer92/agent-os/issues/9999999999"
+    result["lesson_challenges"] = [{
+        "lesson_id": "LL-999999999", "source_revision": "2026-12-01T00:00:00.000Z",
+        "reason_code": "conflicting-evidence",
+        "alternative_lesson_id": "LL-999999999",
+        "canonical_github_refs": [ref, ref], "review_required": True,
+    }] * 5
+    posted = []
+    monkeypatch.setattr(x, "_request_json", lambda *a, **kw: posted.append(a) or {"id": 99})
+    x._publish_public(THREAD, x.ASSESSED_MARKER, result, "public-test-token")
+    assert posted
