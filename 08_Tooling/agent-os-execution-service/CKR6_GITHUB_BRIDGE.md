@@ -530,9 +530,18 @@ no public disclosure, provider invocation, policy change or authorization.
 A `/agent-os ckr2-assess` reply may attach a `challenge` to any previewed
 lesson, including one it judges `not_relevant`. The public result records each
 one under `lesson_challenges`: lesson ID, source revision, reason code,
-alternative lesson ID, up to two canonical GitHub references and
-`review_required: true`. The concern and proposed wording are not republished;
-they stay in the reply comment named by `assessment_comment_id`. A record is a
+alternative lesson ID, up to two same-repository issue/PR references,
+`canonical_refs_omitted` and `review_required: true`. Only issue/PR
+references are republished; `canonical_refs_omitted: true` marks that other
+canonical references (for example a commit or file link) or references past
+the two-reference cap were withheld, so an empty list is never mistaken for
+no evidence. Publication is confirmed by reading the posted comment back and
+matching its exact body, thread and bot author; a mismatch is reported as
+unverified and the stored verdict still spends the packet. A verdict posted
+by an older version without `lesson_challenges` likewise keeps its
+already-submitted classification. The concern and proposed wording are not
+republished; they stay in the reply comment named by
+`assessment_comment_id`. A record is a
 request for review and changes no lesson. Lessons outside the five-lesson
 preview cannot be challenged. The route runs only when the repository variables
 `AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED` and

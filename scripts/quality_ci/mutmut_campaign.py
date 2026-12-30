@@ -1044,6 +1044,37 @@ CAMPAIGNS["ckr2-agent-native"] = {
     },
 }
 
+# PR #4541 causal-QA repair: challenge projection persistence and public
+# validation. Changed functions only; both lanes gate. Registered after the
+# ckr2-agent-native assignment, away from the pilot insertion point.
+CAMPAIGNS["ckr6-pr4541"] = {
+    "positive": {
+        "verify_killed": True,
+        "targets": {
+            PACKAGE + ".ckr2_native_github_exchange": [
+                "_public_challenges", "_publish_public",
+            ],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr2_native_github_exchange.py",
+        ],
+        "intent": "valid challenges project with omission flagged and publication readback confirms the stored body",
+    },
+    "negative": {
+        "verify_killed": True,
+        "targets": {
+            PACKAGE + ".ckr2_native_github_exchange": [
+                "_public_challenge", "_valid_revision",
+                "_valid_public_lessons", "_staged_pointers",
+            ],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr2_native_github_exchange.py",
+        ],
+        "intent": "impossible challenge combinations are refused and prior verdicts spend the packet",
+    },
+}
+
 # PR #4374 verified CI debugging re-entry. Registered here (not inline in its
 # workflow) so the campaign stays runnable after merge and shares the harness
 # tests. The two lanes have disjoint function targets.
