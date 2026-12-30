@@ -168,3 +168,13 @@ def test_admission_semantics_error_messages_are_exact(payload, operation, messag
     with pytest.raises(ValueError) as excinfo:
         bridge._check_admission_semantics(payload, operation)
     assert str(excinfo.value) == message
+
+
+@pytest.mark.parametrize("status", ["sufficient", "not-needed"])
+def test_unknown_operation_never_admits(status):
+    payload = {"operation": "lesson-candidate", "status": status,
+               "selected_lesson_ids": ["LL-51"], "selected_lessons": [],
+               "retrieval_required": True, "notion_read_performed": True,
+               "substantial_hypothesis_admissible": True,
+               "mutation_admissible": True}
+    assert bridge.ckr6_result_admits_boundary(payload) is False
