@@ -126,3 +126,55 @@ def test_complete_assessment_proof_refuses_forged_shapes(changes):
     assert bridge.result_proves_complete_assessment(
         _complete_payload(**changes)
     ) is False
+
+
+@pytest.mark.parametrize("operation,flag", [
+    ("issue-start", "substantial_hypothesis_admissible"),
+    ("failed-repair", "mutation_admissible"),
+])
+@pytest.mark.parametrize("status", ["insufficient", "manual-review", "unavailable-safe-fallback"])
+def test_blocked_status_never_admits_whatever_the_flag_claims(operation, flag, status):
+    payload = {"operation": operation, "status": status, flag: True,
+               "selected_lesson_ids": [], "retrieval_required": True,
+               "notion_read_performed": True}
+    assert bridge.ckr6_result_admits_boundary(payload) is False
+
+
+@pytest.mark.parametrize("payload,operation,message", [
+    ({"substantial_hypothesis_admissible": "yes"}, "issue-start",
+     "CKR6 result admission flag must be a boolean"),
+    ({"substantial_hypothesis_admissible": True, "mutation_admissible": True},
+     "issue-start", "issue-start result must not claim mutation admission"),
+    ({"substantial_hypothesis_admissible": True, "status": 7}, "issue-start",
+     "CKR6 result status must be a string"),
+    ({"substantial_hypothesis_admissible": True, "status": "insufficient"},
+     "issue-start", "CKR6 result status contradicts its admission flag"),
+    ({"substantial_hypothesis_admissible": True}, "failed-repair",
+     "failed-repair result must not claim first-hypothesis admission"),
+    ({"mutation_admissible": "yes"}, "failed-repair",
+     "CKR6 result admission flag must be a boolean"),
+    ({"mutation_admissible": True, "status": "bogus"}, "failed-repair",
+     "CKR6 result status contradicts its admission flag"),
+    ({"mutation_admissible": True, "status": "insufficient",
+      "retry_reentry_outcome": "not-material"}, "failed-repair",
+     "CKR6 result status contradicts its admission flag"),
+    ({"mutation_admissible": True, "status": "insufficient",
+      "retry_reentry_outcome": "unavailable-or-failed"}, "failed-repair",
+     "CKR6 result status contradicts its admission flag"),
+    ({"substantial_hypothesis_admissible": True}, "lesson-candidate",
+     "learning result must not claim admission"),
+])
+def test_admission_semantics_error_messages_are_exact(payload, operation, message):
+    with pytest.raises(ValueError) as excinfo:
+        bridge._check_admission_semantics(payload, operation)
+    assert str(excinfo.value) == message
+
+
+@pytest.mark.parametrize("status", ["sufficient", "not-needed"])
+def test_unknown_operation_never_admits(status):
+    payload = {"operation": "lesson-candidate", "status": status,
+               "selected_lesson_ids": ["LL-51"], "selected_lessons": [],
+               "retrieval_required": True, "notion_read_performed": True,
+               "substantial_hypothesis_admissible": True,
+               "mutation_admissible": True}
+    assert bridge.ckr6_result_admits_boundary(payload) is False
