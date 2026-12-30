@@ -143,12 +143,14 @@ jobs:
     # it. It can only close the gate; reopening it takes a full re-run of the
     # Agent OS Validation Gate. That workflow does not listen to `edited` itself
     # because the event would cancel in-flight validation of the same PR.
-    # Every trigger runs it, not only `edited`: a newer run cancels an older one
-    # in this workflow, so a reopen or a CKR6 rerun must repeat the check.
+    # Only `edited` and `reopened` can leave a standing status stale: a new
+    # head from `synchronize` has no standing status yet, and withdrawing
+    # there races the Validation Gate's own pending status for that head.
     name: Primary issue linkage
     if: >-
       ${{ github.event.pull_request.state == 'open'
-      && github.event.pull_request.base.ref == 'main' }}
+      && github.event.pull_request.base.ref == 'main'
+      && (github.event.action == 'edited' || github.event.action == 'reopened') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

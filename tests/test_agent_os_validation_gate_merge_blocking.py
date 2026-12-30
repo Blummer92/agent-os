@@ -402,10 +402,13 @@ def test_withdrawal_job_can_only_close_the_gate_and_runs_trusted_code() -> None:
     condition = " ".join(job["if"].split())
     for clause in ("github.event.pull_request.state == 'open'", "github.event.pull_request.base.ref == 'main'"):
         assert clause in condition
-    # A newer run cancels an older one here, so every run must repeat the check:
-    # a reopen or a CKR6 rerun must not swallow the withdrawal an edit started.
+    # Only edited/reopened can leave a standing status stale. A synchronize
+    # cancelling an edit's run is safe: the new head has no standing status
+    # and its own validation runs the linkage step. Running withdrawal on
+    # synchronize instead races that validation's pending status.
     assert document["concurrency"]["cancel-in-progress"] is True
-    assert "github.event.action" not in condition
+    assert "github.event.action == 'edited'" in condition
+    assert "github.event.action == 'reopened'" in condition
     assert job["permissions"] == {
         "contents": "read", "issues": "read", "pull-requests": "read", "statuses": "write"}
     assert not job.get("continue-on-error")
@@ -447,3 +450,13 @@ def test_withdrawal_verify_step_asserts_the_linked_verdict() -> None:
                   if s.get("name") == "Verify primary issue linkage")
     assert "python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in verify["run"]
     assert """grep -q '"linked": true'""" in verify["run"]
+
+
+def test_withdrawal_runs_only_when_a_standing_status_can_be_stale() -> None:
+    # synchronize/opened carry a new head with no standing status; running
+    # withdrawal there races the Validation Gate pending status and blocks
+    # the terminal publisher from owning it.
+    condition = _withdrawal_job()["if"]
+    assert "github.event.action == 'edited'" in condition
+    assert "github.event.action == 'reopened'" in condition
+    assert "synchronize" not in condition
