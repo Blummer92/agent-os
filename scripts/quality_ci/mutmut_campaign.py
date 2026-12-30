@@ -1185,6 +1185,28 @@ CAMPAIGNS["ckr6-pr4441"] = {
     },
 }
 
+# Exact-file grant route extension (owner-authorized 2026-12-30): per-
+# workstream grant/base/statuses for Draft PRs #4538/#4542, 4092/4093
+# unchanged. Mutates exactly the changed route functions.
+CAMPAIGNS["exact-file-grant-route"] = {
+    "positive": {
+        "verify_killed": True,
+        "targets": {"scripts.agent_os_issue_acceptance.exact_file_draft_route": [
+            "inspect_grant", "inspect_pr",
+            "Workstream.grant_url", "Workstream.comment_api",
+        ]},
+        "tests": ["tests/agent_os_issue_acceptance/test_exact_file_draft_route.py"],
+        "intent": "pinned owner grant and exact Draft PR shape verify for every workstream incl. 4538 additive and 4542 modified",
+    },
+    "negative": {
+        "verify_killed": True,
+        "targets": {"scripts.agent_os_issue_acceptance.exact_file_draft_route": [
+            "inspect_git", "verify",
+        ]},
+        "tests": ["tests/agent_os_issue_acceptance/test_exact_file_draft_route.py"],
+        "intent": "unpinned grant, ungranted path, wrong status, stale digest and moved main/head fail closed",
+    },
+}
 
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
@@ -1199,7 +1221,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
                           "agent_memory_context_manager.repair_lesson_activation",
                           "agent_memory_context_manager.agent_native_lesson_relevance",
                           "agent_memory_context_manager.agent_native_session_adapter",
-                          "scripts.agent_os_architecture_receipts"}
+                          "scripts.agent_os_architecture_receipts",
+                          "scripts.agent_os_issue_acceptance.exact_file_draft_route"}
         )
         and isinstance(functions, list) and functions
         and all(

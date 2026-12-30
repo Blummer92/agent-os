@@ -1,12 +1,16 @@
-"""Bounded exact-file PR provenance check for the two CKR Drafts (#4092/#4093).
+"""Bounded exact-file PR provenance check for named Draft PRs.
 
 This is NOT CKR6 admission and grants no write, merge, readiness, or issue
 ownership. It reads the canonical PR and the owner's unedited grant, proves
 that the Git diff from the authorized source snapshot matches the grant's
 SHA256, and fails closed. An issue-primary PR follows its old route.
 
-The exact two-workstream restriction is intentional. This is not a generalized
+The exact workstream restriction is intentional. This is not a generalized
 authorization framework; extending the route requires separate policy review.
+Owner-authorized 2026-12-30 extension: #4538 (additive) and #4542 (modified
+files, status M only for its exact path set + patch digest). Their grant
+identity stays unpinned (0) — fail closed — until the owner personally posts
+the grant comment and its issue/comment IDs are pinned here in a follow-up.
 """
 from __future__ import annotations
 
@@ -68,6 +72,24 @@ class Workstream:
     branch: str
     paths: tuple[str, ...]
     expected_patch_sha: str
+    grant_issue: int = GRANT_ISSUE
+    grant_comment: int = GRANT_COMMENT
+    base: str = BASE
+    statuses: tuple[str, ...] = ("A",)
+
+    @property
+    def grant_url(self) -> str:
+        return (f"https://github.com/{REPO}/issues/{self.grant_issue}"
+                f"#issuecomment-{self.grant_comment}")
+
+    @property
+    def comment_api(self) -> str:
+        return (f"https://api.github.com/repos/{REPO}"
+                f"/issues/comments/{self.grant_comment}")
+
+
+# Base snapshot for the 2026-12-30 grant workstreams (#4538/#4542).
+GRANT_BASE_20261230 = "0b298805f8254498861b1b6122af75ab1fbd3915"
 
 WORKSTREAMS = {
     4092: Workstream(
@@ -82,6 +104,55 @@ WORKSTREAMS = {
          "docs/ckr-pr5-staging/synthetic_demo.py",
          "docs/ckr-pr5-staging/test_evaluation.py"),
         "efce7be5a447b8a283e00740e5d8ebd1f29852dbf7d02249ccbda3e70b6670a3",
+    ),
+    # grant_issue/grant_comment 0 = unpinned: no real comment can match,
+    # so these workstreams fail closed until the owner-posted grant IDs
+    # are pinned. Never replace with an agent-posted comment ID.
+    4538: Workstream(
+        4538, "PR4538", "docs/chatgpt-project-instructions",
+        (".github/workflows/chatgpt-project-instructions-mutation-probes.yml",
+         "03_Templates/prompts/chatgpt-project-instructions.md",
+         "tests/test_chatgpt_project_instructions.py"),
+        "e53347ca91744412350325d54b8ffabb73feb68ba17d425a6f1df44e4412ea9f",
+        grant_issue=0, grant_comment=0, base=GRANT_BASE_20261230,
+        statuses=("A",),
+    ),
+    4542: Workstream(
+        4542, "PR4542", "docs/agents-md-router",
+        ("01_Shared_Standards/github/mission-continuity.md",
+         "01_Shared_Standards/github/side-mission-continuity.md",
+         "01_Shared_Standards/global-engineering/agent-interaction-output-standard.md",
+         "02_Agent_Overlays/chatgpt-orchestrator.md",
+         "02_Agent_Overlays/github-service-agent.md",
+         "04_Registry/module-version-map.md",
+         "04_Registry/navigation-alias-registry.md",
+         "AGENTS.md",
+         "CHANGELOG.md",
+         "tests/test_2066_subordinate_mutation_continuation.py",
+         "tests/test_2067_implementation_noop_regression.py",
+         "tests/test_2181_readiness_projection_not_candidate_universe.py",
+         "tests/test_2187_unioned_bug_discovery_policy.py",
+         "tests/test_bounded_bug_candidate_fallback_contract.py",
+         "tests/test_bounded_bug_title_enumeration_contract.py",
+         "tests/test_bug_backlog_first_selection_policy.py",
+         "tests/test_bug_discovery_persistence_continuation_contract.py",
+         "tests/test_failed_repair_lesson_reentry_policy.py",
+         "tests/test_handoff_progress_continuation_policy.py",
+         "tests/test_investigation_lesson_preflight_policy.py",
+         "tests/test_issue_2392_title_bug_five_count_contract.py",
+         "tests/test_open_bug_backlog_contract.py",
+         "tests/test_parallel_work_completion_options.py",
+         "tests/test_parent_mission_target_selection_policy.py",
+         "tests/test_post_bug_log_mission_continuation_policy.py",
+         "tests/test_post_github_write_mission_continuation_policy.py",
+         "tests/test_progress_ui_non_authoritative_continuation.py",
+         "tests/test_red_pr_bug_capture_continuation_policy.py",
+         "tests/test_remote_dev_validation_navigation.py",
+         "tests/test_single_target_mission_continuation_policy.py",
+         "tests/test_stale_pr_refresh_continuation_contract.py"),
+        "247baaadf7b81200f93b14799df4c7d2abbf05ee00b2c9bdec8b5d52efee968b",
+        grant_issue=0, grant_comment=0, base=GRANT_BASE_20261230,
+        statuses=("M",),
     ),
 }
 
@@ -129,13 +200,15 @@ def inspect_grant(comment: Mapping[str, object], work: Workstream) -> None:
     created, updated = comment.get("created_at"), comment.get("updated_at")
     _require(type(created) is str and created and updated == created,
              "grant-edited-or-undated")
-    _require(comment.get("id") == GRANT_COMMENT, "grant-identity-mismatch")
+    _require(work.grant_comment > 0 and work.grant_issue > 0,
+             "grant-not-pinned")
+    _require(comment.get("id") == work.grant_comment, "grant-identity-mismatch")
     _require(comment.get("issue_url") ==
-             f"https://api.github.com/repos/{REPO}/issues/{GRANT_ISSUE}",
+             f"https://api.github.com/repos/{REPO}/issues/{work.grant_issue}",
              "grant-issue-mismatch")
     body = _exact_str(comment.get("body"))
     _require(len(body.encode("utf-8")) <= 20000, "grant-body-oversized")
-    _require(f"`{REPO}`" in body and f"`{BASE}`" in body,
+    _require(f"`{REPO}`" in body and f"`{work.base}`" in body,
              "grant-repository-or-base-mismatch")
     part = _section(body, work.label)
     shas = re.findall(r"(?m)^SHA-256:[ \t]*`([0-9a-f]{64})`[ \t]*$", part)
@@ -170,7 +243,7 @@ def inspect_pr(pr: Mapping[str, object], work: Workstream, *, expected_head: str
         _require(head_sha == expected_head, "pr-head-changed")
     body = _exact_str(pr.get("body"))
     links = GRANT_LINK_RE.findall(body)
-    _require(links == [GRANT_URL], "grant-link-ambiguous-or-missing")
+    _require(links == [work.grant_url], "grant-link-ambiguous-or-missing")
     _require("exact-file GitHub Change Request" in body,
              "exact-file-route-not-declared")
     title = pr.get("title")
@@ -218,29 +291,31 @@ def inspect_git(
             _require(p.returncode == 0, "git-evidence-unavailable")
         return p
 
-    _require(git("merge-base", "--is-ancestor", BASE, current_main, ok=False).returncode == 0,
+    _require(git("merge-base", "--is-ancestor", work.base, current_main, ok=False).returncode == 0,
              "approved-base-not-ancestor")
     _require(git("merge-base", "--is-ancestor", pr["base"]["sha"], current_main,
                  ok=False).returncode == 0, "pr-base-not-on-main")
-    _require(git("merge-base", "--is-ancestor", BASE, head_sha, ok=False).returncode == 0,
+    _require(git("merge-base", "--is-ancestor", work.base, head_sha, ok=False).returncode == 0,
              "pr-head-not-from-approved-base")
-    current_change = _path_set(git("diff", "--name-only", "-z", BASE, current_main,
+    current_change = _path_set(git("diff", "--name-only", "-z", work.base, current_main,
                                   "--", *work.paths).stdout)
     _require(not current_change, "base-scope-advanced")
-    for p in work.paths:
-        _require(git("cat-file", "-e", f"{BASE}:{p}", ok=False).returncode != 0,
-                 "approved-base-path-not-absent")
-    changed = _path_set(git("diff", "--name-only", "-z", BASE, head_sha).stdout)
+    if work.statuses == ("A",):
+        for p in work.paths:
+            _require(git("cat-file", "-e", f"{work.base}:{p}", ok=False).returncode != 0,
+                     "approved-base-path-not-absent")
+    changed = _path_set(git("diff", "--name-only", "-z", work.base, head_sha).stdout)
     _require(changed == set(work.paths), "pr-changed-path-scope-mismatch")
-    statuses = git("diff", "--name-status", "-z", BASE, head_sha).stdout
-    _require(all(pair == b"A" for pair in statuses.split(b"\0")[::2] if pair),
-             "pr-non-additive-change")
+    statuses = git("diff", "--name-status", "-z", work.base, head_sha).stdout
+    allowed = {status.encode() for status in work.statuses}
+    _require(all(pair in allowed for pair in statuses.split(b"\0")[::2] if pair),
+             "pr-status-not-granted")
     # Owner PR4's frozen patch uses git --full-index; PR5's uses abbreviated
     # index. Recompute both canonical representations; only the exact granted
     # digest is accepted. Do not try normalization or partial matching.
     hashes = set()
     for flag in ((), ("--full-index",)):
-        patch = git("diff", "--no-ext-diff", "--binary", *flag, BASE, head_sha).stdout
+        patch = git("diff", "--no-ext-diff", "--binary", *flag, work.base, head_sha).stdout
         hashes.add(hashlib.sha256(patch).hexdigest())
     _require(work.expected_patch_sha in hashes, "cumulative-patch-digest-mismatch")
 
@@ -255,7 +330,7 @@ def verify(
     pr = get_json(f"https://api.github.com/repos/{REPO}/pulls/{pr_number}")
     _require(isinstance(pr, Mapping), "pr-read-invalid")
     head = inspect_pr(pr, work, expected_head=expected_head)
-    owner = get_json(COMMENT_API)
+    owner = get_json(work.comment_api)
     _require(isinstance(owner, Mapping), "grant-read-invalid")
     inspect_grant(owner, work)
     current_main = inspect_main(get_json(MAIN_API))
@@ -268,7 +343,7 @@ def verify(
     inspect_pr(reread_pr, work, expected_head=head)
     _require(all(reread_pr.get(field) == pr.get(field)
                  for field in ("base", "title", "body")), "pr-observation-changed")
-    reread_owner = get_json(COMMENT_API)
+    reread_owner = get_json(work.comment_api)
     _require(isinstance(reread_owner, Mapping), "grant-readback-unavailable")
     inspect_grant(reread_owner, work)
     _require(reread_owner.get("body") == owner.get("body") and
@@ -277,7 +352,7 @@ def verify(
     _require(inspect_main(get_json(MAIN_API)) == current_main, "main-observation-changed")
     return {
         "route": "exact-file", "verified": True, "pr_number": pr_number,
-        "head_sha": head, "source_base": BASE, "current_main": current_main,
+        "head_sha": head, "source_base": work.base, "current_main": current_main,
         "patch_sha256": work.expected_patch_sha,
         "changed_files": len(work.paths),
         "authority": "owner-grant-verified-not-ckr6-admission",

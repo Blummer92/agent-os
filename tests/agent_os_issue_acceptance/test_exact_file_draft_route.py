@@ -23,7 +23,7 @@ def main_record(sha=CURRENT_MAIN):
 def owner_record(work: route.Workstream):
     body = (
         "## Owner authorization for `Blummer92/agent-os`\n"
-        f"The base is `{route.BASE}` on `main`.\n"
+        f"The base is `{work.base}` on `main`.\n"
         "Authorize at most one non-protected branch and one matching Draft PR per workstream.\n"
     )
     for w in route.WORKSTREAMS.values():
@@ -31,9 +31,9 @@ def owner_record(work: route.Workstream):
         body += f"SHA-256: `{w.expected_patch_sha}`\n"
         body += "\n".join(f"- `{p}`" for p in w.paths) + "\n"
     return {
-        "id": route.GRANT_COMMENT,
+        "id": work.grant_comment,
         "user": {"id": route.OWNER_ID, "login": route.OWNER_LOGIN},
-        "issue_url": f"https://api.github.com/repos/{route.REPO}/issues/{route.GRANT_ISSUE}",
+        "issue_url": f"https://api.github.com/repos/{route.REPO}/issues/{work.grant_issue}",
         "created_at": "2026-11-22T21:00:00Z",
         "updated_at": "2026-11-22T21:00:00Z",
         "body": body,
@@ -50,7 +50,7 @@ def pull_record(work: route.Workstream):
                  "repo": {"full_name": route.REPO}},
         "body": (
             "This is an exact-file GitHub Change Request.\n"
-            f"Owner grant: {route.GRANT_URL}\n"
+            f"Owner grant: {work.grant_url}\n"
             f"Authorized cumulative patch SHA-256: `{work.expected_patch_sha}`.\n"
             + headings
         ),
@@ -106,7 +106,7 @@ def test_rejects_grant_with_extra_path():
      "pr-conflicting-primary-linkage"),
     (lambda p: p.update(body=p["body"] + "\nPart of: https://github.com/Blummer92/agent-os/issues/3690\n"),
      "pr-conflicting-primary-linkage"),
-    (lambda p: p.update(body=p["body"].replace(route.GRANT_URL, "")), "grant-link-ambiguous-or-missing"),
+    (lambda p: p.update(body=p["body"].replace(route.WORKSTREAMS[4093].grant_url, "")), "grant-link-ambiguous-or-missing"),
     (lambda p: p.update(body=p["body"] + "\nCloses #4054\n"), "pr-closing-keyword-present"),
     (lambda p: p.update(body=p["body"].replace("## Tests run", "## Other")), "pr-report-headings-missing"),
 ])
@@ -123,7 +123,7 @@ def test_rejects_changed_expected_head():
         route.inspect_pr(p, route.WORKSTREAMS[4092], expected_head="c"*40)
 
 
-def make_runner(work, *, changed=None, patch=b"expected patch", base_overlap=False):
+def make_runner(work, *, changed=None, patch=b"expected patch", base_overlap=False, status=None):
     allowed = sorted(work.paths)
     changed = allowed if changed is None else changed
     def run(argv, *, capture_output, timeout, check):
@@ -136,7 +136,8 @@ def make_runner(work, *, changed=None, patch=b"expected patch", base_overlap=Fal
                 return subprocess.CompletedProcess(argv, 0, b"x\0" if base_overlap else b"")
             return subprocess.CompletedProcess(argv, 0, b"".join(v.encode()+b"\0" for v in changed))
         if argv[1:3] == ["diff", "--name-status"]:
-            return subprocess.CompletedProcess(argv, 0, b"".join(b"A\0"+v.encode()+b"\0" for v in changed))
+            letter = (status or work.statuses[0]).encode()
+            return subprocess.CompletedProcess(argv, 0, b"".join(letter+b"\0"+v.encode()+b"\0" for v in changed))
         if argv[1] == "diff": return subprocess.CompletedProcess(argv, 0, patch)
         raise AssertionError(argv)
     return run
@@ -167,13 +168,13 @@ def test_live_pr_and_grant_are_used_not_untrusted_pr_body_as_grant():
         hits.append(url)
         if url == route.MAIN_API:
             return main_record()
-        return o if url == route.COMMENT_API else p
+        return o if url == w.comment_api else p
     result = route.verify(4092, get, expected_head=HEAD, check_git=False)
     assert result["verified"] is True
     assert result["authority"] == "owner-grant-verified-not-ckr6-admission"
     assert result["current_main"] == CURRENT_MAIN
     assert hits == [
-        f"https://api.github.com/repos/{route.REPO}/pulls/4092", route.COMMENT_API, route.MAIN_API
+        f"https://api.github.com/repos/{route.REPO}/pulls/4092", w.comment_api, route.MAIN_API
     ] * 2
 
 
@@ -218,7 +219,7 @@ def test_mutable_snapshot_must_remain_current(observation):
             if observation == "main-moved" and main_reads == 2:
                 return main_record("e" * 40)
             return main_record()
-        if url == route.COMMENT_API:
+        if url == w.comment_api:
             return o
         pr_reads += 1
         if observation == "title-changed" and pr_reads == 2:
@@ -232,3 +233,82 @@ def test_mutable_snapshot_must_remain_current(observation):
     }[observation]
     with pytest.raises(route.VerificationFailure, match=failure):
         route.verify(4092, get, expected_head=HEAD, check_git=False)
+
+
+def pinned(n):
+    return dataclasses.replace(route.WORKSTREAMS[n], grant_issue=9999,
+                               grant_comment=8888)
+
+
+@pytest.mark.parametrize("n", [4538, 4542])
+def test_new_workstream_grant_shape_accepted_when_pinned(n):
+    work = pinned(n)
+    route.inspect_grant(owner_record(work), work)
+    assert route.inspect_pr(pull_record(work), work, expected_head=HEAD) == HEAD
+
+
+@pytest.mark.parametrize("n", [4538, 4542])
+def test_unpinned_new_workstream_fails_closed(n):
+    work = route.WORKSTREAMS[n]
+    assert work.grant_issue == 0 and work.grant_comment == 0
+    with pytest.raises(route.VerificationFailure, match="grant-not-pinned"):
+        route.inspect_grant(owner_record(work), work)
+
+
+def test_4538_grant_does_not_admit_4542():
+    # One grant comment carries both sections by design; removing the
+    # PR4542 section or swapping in the PR4538 digest must fail closed.
+    rec = owner_record(pinned(4542))
+    rec["body"] = rec["body"].split("### PR4542")[0]
+    with pytest.raises(route.VerificationFailure, match="grant-section-invalid"):
+        route.inspect_grant(rec, pinned(4542))
+    rec = owner_record(pinned(4542))
+    rec["body"] = rec["body"].replace(route.WORKSTREAMS[4542].expected_patch_sha,
+                                       route.WORKSTREAMS[4538].expected_patch_sha)
+    with pytest.raises(route.VerificationFailure,
+                       match="grant-patch-digest-mismatch"):
+        route.inspect_grant(rec, pinned(4542))
+    pr = pull_record(pinned(4542))
+    pr["body"] = pr["body"].replace(pinned(4542).grant_url,
+                                     pinned(4538).grant_url)
+    # Same pinned IDs in fixture: use distinct grant identity instead.
+    other = dataclasses.replace(pinned(4542), grant_comment=7777)
+    with pytest.raises(route.VerificationFailure,
+                       match="grant-link-ambiguous-or-missing"):
+        route.inspect_pr(pr, other)
+
+
+def test_modified_workstream_git_status_binding():
+    raw = b"exact modified patch\n"
+    w = dataclasses.replace(pinned(4542),
+                            expected_patch_sha=hashlib.sha256(raw).hexdigest())
+    route.inspect_git(w, pull_record(w), current_main=CURRENT_MAIN,
+                      run=make_runner(w, patch=raw))
+    with pytest.raises(route.VerificationFailure, match="pr-status-not-granted"):
+        route.inspect_git(w, pull_record(w), current_main=CURRENT_MAIN,
+                          run=make_runner(w, patch=raw, status="A"))
+    with pytest.raises(route.VerificationFailure,
+                       match="pr-changed-path-scope-mismatch"):
+        route.inspect_git(w, pull_record(w), current_main=CURRENT_MAIN,
+                          run=make_runner(w, patch=raw,
+                                          changed=list(w.paths) + ["evil.py"]))
+
+
+def test_additive_workstream_rejects_modified_status():
+    raw = b"exact additive patch\n"
+    w = dataclasses.replace(pinned(4538),
+                            expected_patch_sha=hashlib.sha256(raw).hexdigest())
+    route.inspect_git(w, pull_record(w), current_main=CURRENT_MAIN,
+                      run=make_runner(w, patch=raw))
+    with pytest.raises(route.VerificationFailure, match="pr-status-not-granted"):
+        route.inspect_git(w, pull_record(w), current_main=CURRENT_MAIN,
+                          run=make_runner(w, patch=raw, status="M"))
+
+
+def test_4092_4093_grant_identity_unchanged():
+    for n in (4092, 4093):
+        w = route.WORKSTREAMS[n]
+        assert (w.grant_issue, w.grant_comment, w.base, w.statuses) == (
+            route.GRANT_ISSUE, route.GRANT_COMMENT, route.BASE, ("A",))
+        assert w.grant_url == route.GRANT_URL
+        assert w.comment_api == route.COMMENT_API
