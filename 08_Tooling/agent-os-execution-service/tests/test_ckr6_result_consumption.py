@@ -724,10 +724,9 @@ def test_p1_issue_start_consumption_refuses_unavailable_fallback(status):
     {"reason_codes": []},
     {"selected_lesson_ids": ["LL-87"]},
     {"selected_lessons": [{"lesson_id": "LL-87"}]},
-    {"materiality_source": "caller-asserted-material"},
     {"notion_read_performed": False},
     {"retrieval_required": False},
-], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons", "caller-material",
+], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons",
         "denies-read", "denies-requirement"])
 def test_4254_issue_start_not_needed_without_complete_assessment_never_admits(changes):
     payload = _result(**{**COMPLETE_ISSUE_START, **changes})
@@ -850,10 +849,34 @@ def test_p1_failed_repair_not_material_outcome_admits_mutation_only():
     assert payload["execution_authorized"] is False and payload["merge_authorized"] is False
 
 
+def test_2142_failed_repair_verified_no_match_disposition_admits():
+    payload = _failed_repair_result(
+        **{**COMPLETE_FAILED_REPAIR, "lesson_disposition": "no-relevant-lesson"}
+    )
+    assert bridge.ckr6_result_admits_boundary(payload) is True
+
+
+def test_4539_issue_start_verified_no_match_admits_caller_declared_material():
+    payload = _result(**{**COMPLETE_ISSUE_START, "materiality_source": "caller-asserted-material"})
+    assert bridge.ckr6_result_admits_boundary(payload) is True
+
+
+@pytest.mark.parametrize("changes", [
+    {"reason_codes": ["knowledge-not-needed"]},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"selected_lessons": [{"lesson_id": "LL-87"}]},
+    {"notion_read_performed": False},
+    {"retrieval_required": False},
+], ids=["legacy-zero-read", "selection", "lessons", "denies-read", "denies-requirement"])
+def test_4539_caller_declared_no_match_still_needs_complete_evidence(changes):
+    payload = _result(**{**COMPLETE_ISSUE_START, "materiality_source": "caller-asserted-material", **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
+
+
 @pytest.mark.parametrize("changes", [
     {"materiality_source": "independent-assessment-required"},
     {"materiality_source": "caller-asserted-material"},
-    {"lesson_disposition": "no-relevant-lesson"},
+    {"lesson_disposition": "capability-unavailable"},
     {"selected_lesson_ids": ["LL-87"]},
     {"notion_read_performed": False},
 ], ids=["incomplete", "caller-material", "disposition", "selection", "denies-read"])

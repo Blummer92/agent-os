@@ -81,9 +81,12 @@ def test_capability_unavailable_is_distinguishable_from_no_relevant_lesson():
     capability = _call(specialized_knowledge_required=True, execute_read=_raise_unavailable)
     semantic = _call(specialized_knowledge_required=True, execute_read=lambda _query: {"results": [], "has_more": False})
 
-    # The coarse retry outcome stays identical for admission compatibility.
-    assert capability["retry_reentry_outcome"] == semantic["retry_reentry_outcome"] == "unavailable-or-failed"
-    assert capability["mutation_admissible"] is semantic["mutation_admissible"] is False
+    # #2142 owner direction: a verified no-match is not a retrieval failure,
+    # so it admits; capability failure still blocks.
+    assert capability["retry_reentry_outcome"] == "unavailable-or-failed"
+    assert semantic["retry_reentry_outcome"] == "not-material"
+    assert capability["mutation_admissible"] is False
+    assert semantic["mutation_admissible"] is True
 
     # The exact disposition crosses the boundary, so the payloads differ.
     assert capability["lesson_disposition"] == "capability-unavailable"

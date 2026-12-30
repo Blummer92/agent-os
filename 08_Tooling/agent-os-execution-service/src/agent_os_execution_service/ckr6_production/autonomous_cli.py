@@ -1030,6 +1030,15 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     for name in ("--task", "--request", "--review"):
         recover.add_argument(name, required=True)
     recover.add_argument("--result-unsettled", action="store_true")
+    challenge_list = sub.add_parser(
+        "lesson-challenge-list",
+        help="List private lesson challenges (owner host only, default off)")
+    challenge_list.add_argument("--limit", type=int, default=128)
+    challenge_list.add_argument("--after")
+    challenge_event = sub.add_parser(
+        "lesson-challenge-event",
+        help="Dispatch one owner lesson-review/challenge-write comment (default off)")
+    challenge_event.add_argument("--event", required=True)
     args = parser.parse_args(argv)
 
     try:
@@ -1046,6 +1055,19 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             for result in results:
                 _emit(result)
             return 0 if all(result["passed"] for result in results) else _EXIT_CONFIG
+        if args.command in {"lesson-challenge-list", "lesson-challenge-event"}:
+            # Own default-off gates (challenge_wiring); not part of the
+            # autonomy kill switch and never a second publisher.
+            from .challenge_wiring import dispatch_owner_comment, list_lesson_challenges
+
+            if args.command == "lesson-challenge-list":
+                outcome = list_lesson_challenges(env, limit=args.limit, after=args.after)
+            else:
+                outcome = dispatch_owner_comment(_json_file(args.event, "event"), env)
+            _emit(outcome)
+            return 0 if outcome["state"] in (
+                "disabled", "ignored", "listed", "decided", "verified-existing",
+                "verified-write") else _EXIT_BLOCKED
         if env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
             _emit({"state": "disabled"})
             return _EXIT_DISABLED
