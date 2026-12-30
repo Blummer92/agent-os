@@ -76,6 +76,12 @@ manifests or changelog entries do not require a new stop when behaviorally
 subordinate and reported in the PR. A harness- or environment-assigned
 non-protected branch name is acceptable and must be reported as used.
 
+## Draft Pull Request Admission
+
+Immediately before Draft PR creation, use the approved route. For a Draft claiming primary implementation of an issue, reacquire the canonical issue and active primary-PR evidence and consume the existing primary-PR creation admission contract: create only when fresh evidence proves no active primary PR, reuse the single existing primary PR when one exists, and fail closed for multiple active primary claims. For an owner-authorized exact-file GitHub Change Request with no primary issue claim, follow the exact-file Draft checks in `03_Templates/prompts/github-change-request.md`; do not substitute a coordination issue for a primary issue or create an issue to satisfy the primary-PR guard.
+
+Primary-PR creation admission is implemented by `scripts/agent_os_issue_acceptance/primary_pr_creation_admission.py`. The approved Draft routes are the issue-primary route (`01_Shared_Standards/github/safe-implementation-lane.md`) and the owner-authorized exact-file GitHub Change Request.
+
 ## Draft-PR Post-Create Verification
 After every successful authorized Draft PR creation, treat the creation response as provisional evidence. Immediately reacquire the exact PR from canonical GitHub state and verify repository, PR number, base, head branch, exact head SHA, open/closed state, Draft/Ready state, merged state, and canonical discoverability before reporting creation success. Exact canonical lookup can establish existence even when a secondary list/search surface lags; do not create a duplicate PR as a visibility diagnostic.
 If Draft was requested but canonical readback is Ready, fail closed as state drift. If merge was not authorized but canonical readback is merged, record an unauthorized-terminal-state incident and stop all further mutation in that lineage. A missing/failed canonical readback is uncertain creation evidence and must not be automatically retried as another PR create.
@@ -93,7 +99,7 @@ Before any merge admission decision that depends on GitHub Actions validation st
 - The classifier grants no merge authority and bypasses no branch protection, required check, or mandatory approval; it only gates which observed validation state may be presented as current for the merge admission decision.
 
 ## Governed Mutation Seams (#3281)
-The ChatGPT execution surface exposes the governed GitHub mutation guard/readback contracts as MCP admission tools. This overlay names those contracts as the executable owners of AGENTS.md step 9 (subordinate-mutation readback/continuation) and the Draft-PR post-create obligations above:
+The ChatGPT execution surface exposes the governed GitHub mutation guard/readback contracts as MCP admission tools. This overlay names those contracts as the executable owners of subordinate-mutation readback/continuation (`chatgpt-orchestrator.md` § Subordinate GitHub Mutation Readback) and the Draft-PR post-create obligations above:
 - Seam 1 (issue-comment write boundary): `admit_agent_os_issue_comment_mutation_tool` runs `defect_evidence_mutation_guard.evaluate_defect_evidence_mutation` (#2741) as the pre-write verify-open guard — defect/process evidence aimed at a closed issue is refused fail-closed and routed to the open root-cause owner (`reacquire-target-state` / `route-to-open-owner` / `create-new-bug`) — and `comment_mutation_readback.evaluate_comment_persistence` (#2785) as the post-write canonical readback. A subordinate comment write is admitted as persisted only after canonical readback proves the exact intended body; a provider success claim alone never proves persistence, and an uncertain response never authorizes an automatic retry and never creates a duplicate comment.
 - Seam 2 (Safe Implementation Lane post-PR step): `project_agent_os_lane_post_pr_issue_reconciliation_tool` runs `lane_post_pr_issue_reconciliation.project_lane_post_pr_issue_reconciliation` (#2791) after Draft PR readback to project the implementation issue's expected post-PR disposition, and `evaluate_lane_post_pr_issue_readback` to prove it from the canonical post-mutation readback. For Safe Lane work only, Draft PR creation is never reported fully reconciled while the implementation issue keeps a stale Ready label or an open disposition; the plan reuses the existing lifecycle-mutation vocabulary and can never grant merge or Ready authority.
 The tools are pure admission/readback composition: they perform no GitHub writes, authorize none, and introduce no second issue registry, queue, scheduler, or lifecycle authority. Live host consumption is separately authorized; registration and tests alone are not closure evidence.
@@ -180,9 +186,10 @@ existing shared standard, or environment-assigned non-protected branch that
 satisfies the Safe Implementation Lane.
 
 ## Version
-0.18.0
+0.19.0
 
 ## Changelog
+- 0.19.0 receives Draft pull request admission from `AGENTS.md` and replaces the step-number reference to it.
 - 0.18.0 recognizes the existing Actions-ingress admission receipt, verified
   through `verify_ready_admission_receipt`, as satisfying the Draft ->
   Ready-for-Review pre-step where the MCP admission tool is unattached

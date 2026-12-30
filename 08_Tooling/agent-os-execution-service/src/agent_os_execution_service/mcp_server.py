@@ -511,13 +511,38 @@ def _ckr6_result_decision(
     host_read_path_available: bool,
     selected_lessons: list[dict[str, object]] | None = None,
     handoff_projection: dict[str, list[str]] | None = None,
+    pending: bool = False,
 ) -> dict[str, object]:
     """Project one CKR6 boundary decision. All authority flags are literal False.
 
     ``True`` here means only "this consumed result admits its own CKR6
     boundary"; it grants no execution, GitHub write, merge, closure, or
     side-effect authority.
+
+    The canonical ``agent_os_continuation`` payload (#3485) keeps a pending
+    result distinct from a blocked one: pending is a non-terminal
+    intermediate state whose next dispatch rechecks the same request, an
+    admitted result continues the already-authorized parent mission, and
+    every other refusal is blocked. None of these is mission completion,
+    so ``terminal`` is always False here.
     """
+    if admits:
+        continuation = completion_continuation_payload(
+            terminal=False, blocked=False,
+            next_action="continue-authorized-mission",
+            reason_codes=tuple(reason_codes),
+        )
+    elif pending:
+        continuation = completion_continuation_payload(
+            terminal=False, blocked=False,
+            next_action="recheck-ckr6-result",
+            reason_codes=tuple(reason_codes),
+        )
+    else:
+        continuation = completion_continuation_payload(
+            terminal=False, blocked=True, next_action="",
+            reason_codes=tuple(reason_codes),
+        )
     return {
         "repository": repository,
         "issue_number": issue_number,
@@ -544,6 +569,7 @@ def _ckr6_result_decision(
         "merge_authorized": False,
         "closure_authorized": False,
         "side_effects_performed": False,
+        "agent_os_continuation": continuation,
     }
 
 
@@ -556,8 +582,15 @@ def _ckr6_stop(
     attempt_id: str | None,
     reason_code: str,
     host_read_path_available: bool,
+    pending: bool = False,
 ) -> dict[str, object]:
-    """STOP decision for a read/selection failure: one named reason code, no admit."""
+    """STOP decision for a read/selection failure: one named reason code, no admit.
+
+    ``pending`` is set only when the trusted request exists and its result
+    simply has not returned yet (#3485): that state rechecks the same
+    request within the caller's existing finite poll bound instead of
+    ending the mission. It never admits anything by itself.
+    """
     return _ckr6_result_decision(
         repository=repository,
         issue_number=issue_number,
@@ -571,6 +604,7 @@ def _ckr6_stop(
         substantial_hypothesis_admissible=False,
         mutation_admissible=False,
         host_read_path_available=host_read_path_available,
+        pending=pending,
     )
 
 
@@ -754,6 +788,7 @@ def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expect
             attempt_id=expected_attempt_id,
             reason_code="ckr6-request-not-returned",
             host_read_path_available=True,
+            pending=True,
         )
     # The GitHub timestamp is meaningful only for a real pending CKR6
     # request, not for an arbitrary comment with a matching id. Reuse the
@@ -843,6 +878,7 @@ def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expect
             attempt_id=expected_attempt_id,
             reason_code=reason_code,
             host_read_path_available=True,
+            pending=reason_code == "ckr6-result-not-returned",
         )
     except TypeError:
         return _ckr6_stop(
@@ -854,8 +890,19 @@ def consume_agent_os_ckr6_result_tool(repository: str, issue_number: int, expect
             reason_code="github-api-failure",
             host_read_path_available=True,
         )
-    admits = ckr6_result_admits_boundary(consumed)
     reason_codes = consumed.get("reason_codes")
+    # The canonical continuation payload carries reason_codes as a strict
+    # string list; a consumed result that cannot project strictly is
+    # malformed evidence, never an admission.
+    malformed_reasons = (
+        type(reason_codes) is not list
+        or len(reason_codes) > 32
+        or any(type(code) is not str or not code or len(code) > 256
+               for code in reason_codes)
+    )
+    if malformed_reasons:
+        reason_codes = ["ckr6-result-malformed"]
+    admits = not malformed_reasons and ckr6_result_admits_boundary(consumed)
     selected = consumed.get("selected_lesson_ids")
     # A consumed-but-not-admitted result is STOP, full stop: project it as
     # one. Echoing the payload's own status (e.g. "sufficient" for a

@@ -741,3 +741,254 @@ def test_shared_reader_rejects_malformed_comment_ids(bad_id) -> None:
     with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
         reader.read_issue_comments(REPOSITORY, ISSUE)
     assert error.value.reason_code == "github-api-unexpected-response"
+
+
+# --- #3485: CKR6 consumer -> continuation -> next dispatch -------------------
+#
+# A pending result is an intermediate state of an unfinished authorized
+# mission, never a terminal STOP. The consumer must project the canonical
+# agent_os_continuation payload so the existing continuation driver can
+# recheck the same request and, once an admitting result arrives, dispatch
+# the next already-authorized operation without another owner prompt.
+# Blocked/invalid evidence stays blocked and dispatches nothing.
+
+from scripts.agent_os_execution_interface.continuation_driver import (
+    ContinuationDecision,
+    drive_governed_continuation,
+)
+
+
+def _continuation(result):
+    payload = result["agent_os_continuation"]
+    assert set(payload) == {
+        "action", "terminal", "blocked", "stalled", "reason_codes",
+        "execution_authorized", "github_writes_authorized",
+        "side_effects_performed",
+    }
+    assert payload["execution_authorized"] is False
+    assert payload["github_writes_authorized"] is False
+    assert payload["side_effects_performed"] is False
+    return payload
+
+
+def test_wrapper_pending_result_projects_nonterminal_recheck_continuation() -> None:
+    _install_reader([])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-result-not-returned"]
+    payload = _continuation(result)
+    assert payload["action"] == "recheck-ckr6-result"
+    assert payload["terminal"] is False
+    assert payload["blocked"] is False
+    assert payload["stalled"] is False
+    assert payload["reason_codes"] == ["ckr6-result-not-returned"]
+    _assert_no_authority(result)
+
+
+def test_wrapper_admitted_result_projects_continue_mission_continuation() -> None:
+    _install_reader([_comment(_result())])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is True
+    payload = _continuation(result)
+    assert payload["action"] == "continue-authorized-mission"
+    assert payload["terminal"] is False
+    assert payload["blocked"] is False
+    assert payload["stalled"] is False
+    _assert_no_authority(result)
+
+
+@pytest.mark.parametrize("records,reason", [
+    # Consumed but not admitted (blocked boundary).
+    ([_comment(_result(status="insufficient",
+                        reason_codes=["no-relevant-candidate"],
+                        selected_lesson_ids=[],
+                        substantial_hypothesis_admissible=False))],
+     "no-relevant-candidate"),
+    # Invalid: two distinct trusted results for one request.
+    ([_comment(_result()),
+      _comment(_result(status="not-needed", reason_codes=["not-required"],
+                       selected_lesson_ids=[],
+                       substantial_hypothesis_admissible=True),
+               comment_id=1002)],
+     "ckr6-result-ambiguous"),
+])
+def test_wrapper_blocked_or_invalid_result_projects_blocked_continuation(records, reason) -> None:
+    _install_reader(records)
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == [reason]
+    payload = _continuation(result)
+    assert payload["terminal"] is False
+    assert payload["blocked"] is True
+    assert payload["action"] == ""
+    _assert_no_authority(result)
+
+
+def test_wrapper_unavailable_read_projects_blocked_continuation() -> None:
+    result = _consume()  # no reader installed
+    assert result["reason_codes"] == ["HOST_READ_PATH_UNAVAILABLE"]
+    payload = _continuation(result)
+    assert payload["terminal"] is False
+    assert payload["blocked"] is True
+    assert payload["action"] == ""
+
+
+class _MissionAdapter:
+    """Host adapter: recheck dispatches a fresh consumer read; the
+    continue action executes the next already-authorized operation."""
+
+    def __init__(self, reads):
+        self._reads = list(reads)
+        self.dispatched = []
+        self.next_operation_executed = False
+        self._current = None
+
+    def observe(self):
+        if self.next_operation_executed:
+            return {"agent_os_continuation": {
+                "action": "", "terminal": True, "blocked": False,
+                "stalled": False, "reason_codes": []}}
+        if self._current is None:
+            self._current = self._reads.pop(0)()
+        return self._current
+
+    def dispatch(self, action):
+        self.dispatched.append(action)
+        if action == "recheck-ckr6-result":
+            self._current = None  # next observe performs the recheck read
+        elif action == "continue-authorized-mission":
+            self.next_operation_executed = True
+
+
+def _decide(observation):
+    payload = observation["agent_os_continuation"]
+    return ContinuationDecision(
+        action=payload["action"],
+        terminal=payload["terminal"],
+        blocked=payload["blocked"],
+        stalled=payload["stalled"],
+        reason_codes=tuple(payload["reason_codes"]),
+    )
+
+
+def test_delayed_admitting_result_dispatches_next_authorized_operation() -> None:
+    def pending_read():
+        _install_reader([])
+        return _consume()
+
+    def admitted_read():
+        _install_reader([_comment(_result())])
+        return _consume()
+
+    adapter = _MissionAdapter([pending_read, pending_read, admitted_read])
+    outcome = drive_governed_continuation(adapter, _decide)
+    assert adapter.dispatched == [
+        "recheck-ckr6-result",
+        "recheck-ckr6-result",
+        "continue-authorized-mission",
+    ]
+    assert adapter.next_operation_executed is True
+    assert outcome.status == "completed"
+    assert outcome.user_turns_required == 0
+
+
+def test_missing_result_never_dispatches_next_operation() -> None:
+    def pending_read():
+        _install_reader([])
+        return _consume()
+
+    adapter = _MissionAdapter([pending_read] * 20)
+    outcome = drive_governed_continuation(adapter, _decide, max_transitions=3)
+    assert adapter.dispatched == ["recheck-ckr6-result"] * 3
+    assert adapter.next_operation_executed is False
+    assert outcome.status == "recovery-stalled"
+
+
+@pytest.mark.parametrize("records", [
+    [_comment(_result(status="insufficient",
+                      reason_codes=["no-relevant-candidate"],
+                      selected_lesson_ids=[],
+                      substantial_hypothesis_admissible=False))],
+    [_comment(_result()),
+     _comment(_result(status="not-needed", reason_codes=["not-required"],
+                      selected_lesson_ids=[],
+                      substantial_hypothesis_admissible=True),
+              comment_id=1002)],
+])
+def test_blocked_or_invalid_result_never_dispatches(records) -> None:
+    def blocked_read():
+        _install_reader(records)
+        return _consume()
+
+    adapter = _MissionAdapter([blocked_read])
+    outcome = drive_governed_continuation(adapter, _decide)
+    assert adapter.dispatched == []
+    assert adapter.next_operation_executed is False
+    assert outcome.status == "blocked"
+
+
+# --- Independent QA findings on #4549 (exact head e04aaec8) ------------------
+
+def test_wrapper_forged_only_result_projects_pending_not_blocked() -> None:
+    # Untrusted candidates are discarded before selection, so a forged-only
+    # thread is indistinguishable from no result yet: pending recheck within
+    # the caller's bound, never an admission and never blocked evidence.
+    _install_reader([_comment(_result(), login="evil", account_id=999,
+                              account_type="User")])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-result-not-returned"]
+    payload = _continuation(result)
+    assert payload["action"] == "recheck-ckr6-result"
+    assert payload["blocked"] is False
+    assert result["selected_lesson_ids"] == []
+    _assert_no_authority(result)
+
+
+def test_wrapper_request_absent_projects_pending_recheck() -> None:
+    # A request comment not yet visible in the fetch is the same
+    # intermediate state as a result not yet returned.
+    _install_reader([_comment(_result())], include_request=False)
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-request-not-returned"]
+    payload = _continuation(result)
+    assert payload["action"] == "recheck-ckr6-result"
+    assert payload["terminal"] is False
+    assert payload["blocked"] is False
+    _assert_no_authority(result)
+
+
+@pytest.mark.parametrize("codes", [[123, None], ["x"] * 33, [""]])
+def test_wrapper_malformed_reason_codes_project_blocked(codes) -> None:
+    _install_reader([_comment(_result(
+        status="insufficient", reason_codes=codes, selected_lesson_ids=[],
+        selected_lessons=[], substantial_hypothesis_admissible=False))])
+    result = _consume()
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["ckr6-result-malformed"]
+    payload = _continuation(result)
+    assert payload["blocked"] is True
+    assert payload["action"] == ""
+    assert payload["reason_codes"] == ["ckr6-result-malformed"]
+    _assert_no_authority(result)
+
+
+def test_admitted_on_final_poll_completes_not_stalled() -> None:
+    # 11 pending polls + admitted on the 12th: the continue dispatch is
+    # the 12th transition and the mission completes, not recovery-stalled.
+    def pending_read():
+        _install_reader([])
+        return _consume()
+
+    def admitted_read():
+        _install_reader([_comment(_result())])
+        return _consume()
+
+    adapter = _MissionAdapter([pending_read] * 11 + [admitted_read])
+    outcome = drive_governed_continuation(adapter, _decide)
+    assert adapter.dispatched == (
+        ["recheck-ckr6-result"] * 11 + ["continue-authorized-mission"])
+    assert adapter.next_operation_executed is True
+    assert outcome.status == "completed"
+    assert outcome.user_turns_required == 0

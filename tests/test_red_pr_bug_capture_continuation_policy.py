@@ -10,6 +10,7 @@ FAILED_REPAIR = (
     / "failed-repair-lesson-reentry.md"
 )
 AGENTS = ROOT / "AGENTS.md"
+SIDE_MISSION = ROOT / "01_Shared_Standards/github/side-mission-continuity.md"
 
 
 def normalized(path: Path) -> str:
@@ -46,7 +47,7 @@ def test_failed_repair_contract_requires_readback_then_parent_reacquisition() ->
 
 def test_existing_2220_continuation_owner_is_reused() -> None:
     fixture = normalized(FIXTURE)
-    agents = normalized(AGENTS)
+    agents = normalized(SIDE_MISSION)
     assert "#2220 mission-completion and continuation semantics" in fixture
     assert "treat bug capture as subordinate bookkeeping rather than a terminal outcome" in agents
     assert "reacquire the parent issue/PR/branch/head checkpoint" in agents

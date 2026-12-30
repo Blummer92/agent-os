@@ -104,8 +104,9 @@ Before enabling the host job, the administrator must:
 The Actions-to-Scheduler source seam has unit and cross-composition tests,
 but no real Codex/OpenAI provider, host `/opt/agent-os` installation,
 persistent runner storage, separate Git publisher, or privileged runtime
-credentials were available to qualify. Exact-head CKR6 currently returns
-`insufficient/no-relevant-candidate` on the latest observed owner request.
+credentials were available to qualify. Exact-head CKR6 returned
+`insufficient/no-relevant-candidate` on the latest observed owner request before
+#4539; a completed search with no applicable lesson now returns `not-needed`.
 The source must continue to refuse launches until a genuine current
 admission exists. Do not fabricate a lesson result, weaken
 `specialized_knowledge_required`, or mark an in-memory canary as a live

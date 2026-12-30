@@ -271,7 +271,10 @@ The protected host may opt in to `AGENT_OS_CKR6_CONTINUATION=enabled` and
 That same Coder host needs a `trusted_repair_runner` built using
 `bind_ci_repair_runner(...)`, the existing authorized Scheduler task and
 the canonical lesson reader. Missing bindings refuse rather than silently
-falling back to advisory-only debugging. The protected installation lives
+falling back to advisory-only debugging. Today `bind_ci_repair_runner(...)`
+always refuses with `ckr6-repair-disabled-without-lesson-lock`: a repair launch
+does not yet assess its lessons in its own session before it edits, so the
+source constant `REPAIR_HAS_LESSON_LOCK` is false. The protected installation lives
 outside this repository; merging the PR does not activate it.
 
 **Verified by source, not by production trace:** existing CKR2/CKR11

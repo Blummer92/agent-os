@@ -71,6 +71,7 @@ import json, os, sys
 from pathlib import Path
 sys.path[:0] = {path!r}
 from agent_os_execution_service.coding_worker_contract import CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus
+from claude_cli_double import lesson_cli
 def find(value):
     if isinstance(value, dict):
         if "coding_worker_request" in value: return value["coding_worker_request"]
@@ -79,17 +80,20 @@ def find(value):
         hit = find(item)
         if hit: return hit
 prompt = sys.stdin.read()
-packet = next(hit for i, ch in enumerate(prompt) if ch == "{{"
-              for hit in [find(json.JSONDecoder().raw_decode(prompt[i:])[0])] if hit)
+packet = find(json.JSONDecoder().raw_decode(prompt.partition("implementation_packet=")[2])[0])
 r = CodingWorkerRequest.from_dict(packet)
-with open({log!r}, "a") as log: log.write(json.dumps({{"env": sorted(os.environ), "prompt": prompt}}) + "\\n")
-{edit}
+with open({log!r}, "a") as log: log.write(json.dumps({{"env": sorted(os.environ), "prompt": prompt, "argv": sys.argv}}) + "\\n")
+cli = lesson_cli(sys.argv)
+if cli: cli.assess({decision!r})
+if cli is None or cli.tool("Edit", file_path="src/b.py")[0]:
+    {edit}
 result = CodingWorkerResult(schema_version=r.schema_version, request_id=r.request_id, task_id=r.task_id,
     repository=r.repository, base_sha=r.base_sha, workspace_identity=r.workspace_identity,
     status=CodingWorkerStatus.COMPLETED, summary="Edited one file", files_inspected=("src/b.py",),
     files_changed={changed!r}, commands_run=(), tests_run=(), test_result_ids=(), diagnostic_ids=(),
     assumption_ids=(), unresolved_question_ids=(), scope_violation_paths=(),
     blocked_reason_or_none=None, patch_identity_or_none=None, result_sha_or_none={claimed!r})
+if cli: cli.finish(json.dumps(result.to_dict()))
 print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": json.dumps(result.to_dict())}}))
 '''
 EDIT = 'Path("src/b.py").write_text("b = 2\\n")'
@@ -213,7 +217,7 @@ class Connected(replay.Assignment):
 
     def __init__(self, world, tmp_path, provider, *, monkeypatch, finding=replay.FINDING, verdict="pass",
                  existing=([], True), edit=EDIT, changed=("src/b.py",), claimed=None,
-                 lessons=()):
+                 lessons=(), decision="relevant"):
         self.world, self.tmp_path, self.provider = world, tmp_path, provider
         self.lessons = list(lessons)
         self.existing, self.finding, self.monkeypatch = existing, finding, monkeypatch
@@ -232,7 +236,8 @@ class Connected(replay.Assignment):
         self.log = place / "launches.jsonl"
         self.log.write_text("")
         binary.write_text(WORKER.format(python=sys.executable, path=[p for p in sys.path if p],
-                                        log=str(self.log), edit=edit, changed=changed, claimed=claimed))
+                                        log=str(self.log), edit=edit.replace("\n", "\n    "), changed=changed,
+                                        claimed=claimed, decision=decision))
         binary.chmod(0o755)
         self.binary, self.gitdir = str(binary), gitdir
         (place / "receipts").mkdir(mode=0o700)
@@ -273,10 +278,11 @@ class Connected(replay.Assignment):
             lesson_reader=selected_reader(self.lessons), workspace=workspace,
             output_journal=FileTaskRequestJournal(str(self.tmp_path / "worker" / "receipts"),
                                                   task_id="coding-worker-output"),
-            worker_environment={"PATH": "/usr/bin:/bin"},
+            worker_environment={"PATH": "/usr/bin:/bin",  # only a lesson launch needs a pinned model
+                                **({"ANTHROPIC_MODEL": "claude-test-1"} if self.lessons else {})},
             implementation_packet={"objective": "bounded implementation"},
             packet_source_fingerprint="1" * 64, source_identity_fingerprint="2" * 64,
-            executable_path=self.binary, observed_version="2.1.233", authenticated=True), **changes})
+            executable_path=self.binary, observed_version="2.1.358", authenticated=True), **changes})
 
     def load_autonomous_continuation(self, service):
         self.read_qa = cli.independent_qa_reader(service, env=self.env)
@@ -922,7 +928,7 @@ def later(connected, tmp_path, monkeypatch):
     first.publish()
     page = {**deepcopy(first.provider.transport.row), "object": "page"}  # as Notion always returns
 
-    def start(criterion=MATCHING, *, active=True):
+    def start(criterion=MATCHING, *, active=True, outage=None, **options):
         # Stands in for the separate owner activation, which nothing in this repository performs.
         page["properties"]["Surface Before Work?"]["checkbox"] = active
         folder = tmp_path / "state" / "later"
@@ -936,14 +942,16 @@ def later(connected, tmp_path, monkeypatch):
         asked = []
         parse = bridge.parse_envelope
         monkeypatch.setattr(bridge, "parse_envelope", lambda payload: asked.append(payload) or parse(payload))
-        run = Connected(world, folder, first.provider, monkeypatch=monkeypatch, lessons=[page])
-        monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: read_route(PagedNotion(run.lessons)))
+        run = Connected(world, folder, first.provider, monkeypatch=monkeypatch, lessons=[page], **options)
+        monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: read_route(run.outage or PagedNotion(run.lessons)))
+        run.outage = outage
         run.asked, run.page = asked, page
         assert run.reconcile()[0] == "producer-dispatched"
         run.produced = world.run_producer()
         world.tick()
         return run
 
+    start.page = page
     return start
 
 
@@ -969,7 +977,8 @@ def test_stage_1_a_later_assignment_selects_the_active_lesson_without_being_told
     proof = _selection(run)
     lesson = _expected(run.page)[0]
     assert proof.status == "sufficient" and proof.selected_lesson_ids == (lesson,)
-    (payload,) = run.asked
+    payload, session_payload = run.asked
+    assert payload == session_payload, "the worker's session is asked exactly the producer's question"
     assert payload["capability_keywords"] == [MATCHING]
     assert "known_knowledge_refs" not in payload and lesson not in json.dumps(payload)
 
@@ -983,6 +992,57 @@ def test_stage_1_a_dormant_or_irrelevant_lesson_is_not_selected(later, criterion
     assert proof.status == "not-needed" and proof.selected_lesson_ids == ()
     (launch,) = run.launches()
     assert replay.LESSON["Guardrail"] not in launch["prompt"]
+
+
+@pytest.fixture
+def activations(tmp_path, monkeypatch):
+    """The owner-installed activations file every lesson reader consults."""
+    from agent_os_execution_service import lesson_activation_barrier as barrier
+    folder = tmp_path / "owner"
+    folder.mkdir(mode=0o700)
+    path = folder / "activations.json"
+
+    def write(page=None):
+        path.write_text(json.dumps({
+            "schema": barrier.SCHEMA, "publisher_user_id": "a" * 32, "managed_since": "2026-01-01T00:00:00Z",
+            "active": [] if page is None else [{
+                "event_key": "ckr6-learning-v1:" + "1" * 64, "source_id": "f" * 32, "content_digest": "e" * 64,
+                "observed_at": "2026-12-28T00:00:00Z", "page_id": page["id"], "lesson_id": _expected(page)[0],
+                "dormant_revision": "2020-01-01T00:00:00Z", "active_revision": page["last_edited_time"],
+                "content_sha256": barrier.lesson_content_sha256(page)}]}))
+        path.chmod(0o600)
+
+    write()
+    monkeypatch.setenv(barrier.ACTIVATIONS_ENV, str(path))
+    return write
+
+
+def test_stage_1_a_ticked_box_alone_does_not_make_a_published_lesson_selectable(later, activations):
+    run = later(active=True)
+    assert run.reconcile()[0] == "verified-current-head"
+    proof = _selection(run)
+    assert proof.status == "not-needed" and proof.selected_lesson_ids == ()
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] not in launch["prompt"]
+
+
+def test_stage_1_a_witnessed_lesson_is_selected_and_delivered(later, activations):
+    later.page["properties"]["Surface Before Work?"]["checkbox"] = True
+    activations(later.page)
+    run = later(active=True)
+    assert run.reconcile()[0] == "verified-current-head"
+    assert _selection(run).selected_lesson_ids == (_expected(run.page)[0],)
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] in launch["prompt"]
+
+
+def test_stage_1_a_lesson_withdrawn_after_admission_is_never_delivered(later, activations):
+    later.page["properties"]["Surface Before Work?"]["checkbox"] = True
+    activations(later.page)
+    run = later(active=True)
+    activations()  # the owner removes the record; the signed admission still names the lesson
+    run.reconcile()
+    assert run.launches() == []
 
 
 def test_stage_1_long_criteria_are_read_whole_or_not_at_all():
@@ -1023,6 +1083,110 @@ def test_stage_3_and_4_the_launch_is_bound_and_the_worker_process_received_that_
     (launch,) = run.launches()
     assert replay.LESSON["Guardrail"] in launch["prompt"]
     assert recorded["classification"] == LAUNCH_BOUND == "launch-bound-provider-receipt-unverified"
+
+
+def _settled(run):
+    repository = SQLiteRepository(str(run.tmp_path / "scheduler" / "tasks.sqlite"))
+    try:
+        return repository.get_task(run.request.task_id)
+    finally:
+        repository.close()
+
+
+def _lesson_evidence(run):
+    return run.connection()._receipts._journal.read_worker_output(run.request.request_id).get("lesson_session")
+
+
+def test_stage_4_the_worker_assesses_the_signed_lesson_before_it_can_edit(later):
+    run = later()
+    run.reconcile()
+    (launch,) = run.launches()
+    assert "--setting-sources=" in launch["argv"] and "mcp__*" not in " ".join(launch["argv"])
+    evidence = _lesson_evidence(run)
+    assert evidence["outcome"] == "sufficient" and _expected(run.page)[0] in evidence["selected_lesson_ids"]
+    assert evidence["guidance_identity_sha256"] == guidance_identity_sha256([_expected(run.page)])
+    assert _settled(run).status.value == "completed"
+    # The worker's own report of request IDs never upgrades the delivery claim.
+    assert _delivery(_settled(run))["classification"] == LAUNCH_BOUND
+
+
+@pytest.mark.parametrize("decision, reason", [
+    ("not_relevant", "ckr6-lesson-required-agent-lesson-not-relevant"),
+    ("uncertain", "ckr6-lesson-required-agent-lesson-uncertain"),
+])
+def test_stage_4_a_refused_assessment_blocks_only_this_attempt(later, decision, reason):
+    run = later(decision=decision)
+    assert run.reconcile()[0] == "coding-continuation-pending"
+    assert _settled(run).status.value == "governance_blocked"
+    # The Scheduler's own audit names the reason, not only the worker receipt.
+    assert reason.encode() in (run.tmp_path / "scheduler" / "tasks.sqlite").read_bytes()
+    assert run.connection()._receipts.read(run.request).blocked_reason_or_none == reason
+    assert _lesson_evidence(run)["outcome"] == "refused"
+    # The signed admission stays what it was. Nothing relabels it ``not-needed``.
+    assert _selection(run).status == "sufficient"
+    run.reconcile()
+    assert len(run.launches()) == 1, "a refused attempt is never repeated on its own"
+
+
+@pytest.mark.parametrize("criterion", [MATCHING, UNRELATED], ids=["lesson-exists", "no-lesson-applies"])
+def test_stage_4_a_failed_search_starts_nothing_and_can_be_repaired(later, criterion):
+    """Even for work no lesson fits: an unread catalogue proves nothing about it."""
+    def unavailable(_query):
+        raise TimeoutError
+    run = later(criterion, outage=unavailable)
+    for _ in range(2):
+        run.reconcile()
+        run.world.tick()
+    with pytest.raises(Exception):
+        _selection(run)
+    assert run.launches() == [] and _settled(run).status.value == "draft"
+
+    run.outage = None
+    for _ in range(8):
+        if run.world.gh.dispatches:
+            run.produced = run.world.run_producer()
+        run.world.tick(600)
+        run.reconcile()
+        if run.launches():
+            break
+    assert _selection(run).status == ("sufficient" if criterion is MATCHING else "not-needed")
+    assert len(run.launches()) == 1 and _settled(run).status.value == "completed"
+
+
+def test_stage_4_verified_unrelated_work_codes_without_a_lesson_session(later):
+    run = later(UNRELATED)
+    assert run.reconcile()[0] == "verified-current-head"
+    assert _selection(run).status == "not-needed"
+    (launch,) = run.launches()
+    assert "mcp__*" in " ".join(launch["argv"]) and "--mcp-config" not in launch["argv"]
+    assert _settled(run).status.value == "completed" and _lesson_evidence(run) is None
+
+
+def test_stage_4_an_admission_replaced_during_the_session_admits_nothing(later, monkeypatch):
+    """Still verifiable, but no longer the one this launch was admitted under."""
+    run = later()
+    service = type(run.world.host)
+    verify = service.verify_coding_head
+
+    def replaced(self, pr_number, head):
+        proof, approval = verify(self, pr_number, head)
+        return (proof, approval) if not run.launches() else (proof, "another approval")
+    monkeypatch.setattr(service, "verify_coding_head", replaced)
+    run.reconcile()
+    assert len(run.launches()) == 1
+    assert run.connection()._receipts.read(run.request).blocked_reason_or_none == "ckr6-lesson-admission-not-current"
+
+
+def test_stage_4_an_unpinned_model_refuses_the_launch_and_leaves_the_claim_unused(later):
+    run = later()
+    connection = run.connection
+    run.connection = lambda **changes: connection(**{"worker_environment": {"PATH": "/usr/bin:/bin"}, **changes})
+    assert run.reconcile()[0] == "coding-continuation-pending"
+    assert run.launches() == []
+    run.connection = connection
+    run.reconcile()
+    assert len(run.launches()) == 1, "correcting the host is enough"
+    assert _settled(run).status.value == "completed"
 
 
 def test_stage_5_receiving_a_lesson_is_not_evidence_of_using_it(later):
@@ -1203,9 +1367,11 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
 def test_implementation_connection_retains_original_head_callback(monkeypatch):
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
 
+    lesson_tasks = []
     conn = _install_connection_subject(
         CodingWorkerOperation.IMPLEMENT,
-        worker=SimpleNamespace(trusted_scheduler_ports=lambda _: {}),
+        worker=SimpleNamespace(
+            trusted_scheduler_ports=lambda _, *, lesson_task: lesson_tasks.append(lesson_task) or {}),
     )
     installed = {}
     invoked = []
@@ -1222,7 +1388,7 @@ def test_implementation_connection_retains_original_head_callback(monkeypatch):
     )
     assert installed["on_verified_ci_failure"] is None
     assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is True
-    assert len(invoked) == 1
+    assert len(invoked) == 1 and callable(lesson_tasks[0])
 
 
 def test_repair_connection_refuses_missing_owner_installed_runner(monkeypatch):
@@ -1584,3 +1750,102 @@ def test_both_qa_paths_pin_the_configured_dispatch_actors(monkeypatch):
     _read, reader_ports, _transport = _qa_reader_with(monkeypatch)
     reader_ports["read_qualified_dispatch_run"](run_id=111, pr_number=2, head_sha="a" * 40)
     assert seen == [QA_ACTORS, QA_ACTORS]
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_continuation_passes_consumed_lesson_task_through_real_scheduler_ports(monkeypatch, stale):
+    """The connection must reach the actual host port, not a stub accepting unused kwargs.
+
+    A host which accepts lesson_task but ignores it, or a continuation that
+    drops it, must fail. No worker process or credential is used here.
+    """
+    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+    from agent_os_execution_service.coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.coding_worker_lesson_session import LessonTask
+    from agent_os_execution_service.lesson_reader_composition import bind_selected_lesson_row_reader
+    from agent_os_execution_service.ckr6_production import autonomous_producer, task_approval
+
+    events = []
+    worker = object.__new__(ProtectedClaudeCodingWorkerHost)
+    worker._invoke = lambda *_: None
+    worker._verify = lambda *_: True
+    worker._receipt_reader = lambda *_: None
+
+    def guided(_request, _carriage, *, lesson=None):
+        assert lesson is not None, "lesson_task was discarded by trusted_scheduler_ports"
+        read_task, execute_read = lesson
+        assert callable(execute_read)
+        task = read_task()
+        assert type(task) is LessonTask
+        events.append(("read-task", task.repository, task.issue_number, task.head_sha))
+        task.require_current()  # Must refuse before a simulated launch.
+        events.append(("launch-admitted",))
+        return "bound-guided-prompt", lambda: None
+
+    worker.guided_launcher = guided
+    conn = _install_connection_subject(CodingWorkerOperation.IMPLEMENT, worker=worker)
+    conn._claim.update(repository=REPO, issue_number=ISSUE)
+    conn._lesson_reader = bind_selected_lesson_row_reader(lambda _q: {"results": [], "has_more": False})
+    admitted_reads = []
+    signed = ("signed-proof", "owner-approval")
+
+    def verify_current(pr, head):
+        admitted_reads.append((pr, head))
+        return ("revoked-proof", "owner-approval") if stale and len(admitted_reads) == 2 else signed
+
+    approved_tasks = []
+    monkeypatch.setattr(autonomous_producer, "approved_lesson_request",
+                        lambda *_a, **_kw: (approved_tasks.append("approved-task") or {}, ()))
+    monkeypatch.setattr(task_approval, "_read_criteria", lambda *_a: ())
+    monkeypatch.setattr(bridge, "_request", lambda _envelope: CodingKnowledgeRequest(
+        task_reference="issue:#42: recover", capability_keywords=("recovery",)))
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard", lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion", lambda **_: object())
+
+    entered = []
+    def stage(**kwargs):
+        entered.append(kwargs)
+        assert {"provider_invoke", "verify_result", "read_result", "guidance_reader",
+                "guided_launcher"} <= set(kwargs)
+        assert callable(kwargs["provider_invoke"])
+        assert callable(kwargs["verify_result"])
+        assert callable(kwargs["read_result"])
+        assert kwargs["guidance_reader"] is conn._lesson_reader
+        prompt, run = kwargs["guided_launcher"](conn._request, object())
+        assert prompt == "bound-guided-prompt" and callable(run)
+        return SimpleNamespace(status="pass")
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage", stage)
+    installed = {}
+    service = SimpleNamespace(
+        install_continuation=lambda **kw: installed.update(kw),
+        verify_coding_head=verify_current,
+        assignment=lambda *_: object(),
+    )
+    conn.install(service, trusted_coder_host=object(), read_verified_qa=lambda *_: None,
+                 read_transport=object(), git_reader=object(), audit_log=object())
+
+    head = conn._claim["head_sha"]
+    if stale:
+        with pytest.raises(ConnectionInvalid, match="ckr6-connection-admission-changed"):
+            installed["on_verified_head"](SimpleNamespace(head_sha=head))
+        assert ("launch-admitted",) not in events
+    else:
+        assert installed["on_verified_head"](SimpleNamespace(head_sha=head)) is True
+        assert events[-1] == ("launch-admitted",)
+    assert len(entered) == 1
+    assert approved_tasks == ["approved-task"]  # exactly one lesson_task() call
+    assert len(admitted_reads) == 2
+
+
+def test_trusted_connection_binds_actual_worker_receipt_writer_not_noop(connected):
+    """Mutation guard: an accepting-but-no-op receipt callback cannot count as wired."""
+    from agent_os_execution_service.coding_worker_workspace import WorkerOutputReceipts
+    run = connected()
+    conn = run.connection()
+    writer = conn._worker._receipt_writer
+    assert getattr(writer, "__self__", None) is conn._receipts
+    assert getattr(writer, "__func__", None) is WorkerOutputReceipts.write
+    assert callable(conn._worker._receipt_reader)
+    assert callable(conn._worker._verify)

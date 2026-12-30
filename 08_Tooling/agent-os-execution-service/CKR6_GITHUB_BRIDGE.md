@@ -95,6 +95,12 @@ and retry outcome must match exactly: `sufficient -> consumed`,
 `unavailable-safe-fallback -> unavailable-or-failed`. Only the first two
 pairs can admit retry mutation; a blocked early `manual-review` with no
 retry outcome remains valid STOP evidence when bound to the exact attempt.
+A failed-repair search that completes and finds no applicable lesson is a
+verified no-match (`not-needed -> not-material`, disposition
+`no-relevant-lesson`, basis `independent-assessment-complete`) and admits
+the retry boundary whatever the caller declared (#2142); unavailable,
+incomplete or failed retrieval and unsatisfied explicit lesson/library
+requirements still block as `unavailable-or-failed`.
 Failed-repair results must not claim first-hypothesis admission. A valid
 blocked result is returned as STOP evidence. The bounded
 `unknown`/`ckr6-result-unavailable` infrastructure fallback is STOP evidence
@@ -123,6 +129,16 @@ grant: the host must still call the consumer and enforce the issue-start and fai
 boundaries in #2425 itself. No host invocation of this consumer is
 proven by the repository tests; live host consumption remains owned by
 #2425/#3559.
+
+## When no lesson applies
+
+For issue start, a complete lesson search that finds nothing applicable returns
+`not-needed` with `no-applicable-lesson-after-complete-snapshot` and admits, also
+when the request set `specialized_knowledge_required` to `true`. Work continues
+without a reworded resubmission. A failed or partial read, an unreadable row, an
+explicitly referenced lesson or required library that the search does not
+satisfy, and `manual-review` still block. Failed-repair admission is unchanged.
+The protected model gateway and the fulfillment lookup apply the same rule.
 
 ## PR Conversation comments
 
@@ -524,3 +540,25 @@ no successful synthetic test or ordinary passing CI may be promoted into an
 actual independent guardrail QA verdict. The card says `Application status:
 Not verified` until real delivery and proof are available. This change makes
 no public disclosure, provider invocation, policy change or authorization.
+
+### Challenges on the ChatGPT GitHub route
+
+A `/agent-os ckr2-assess` reply may attach a `challenge` to any previewed
+lesson, including one it judges `not_relevant`. The public result records each
+one under `lesson_challenges`: lesson ID, source revision, reason code,
+alternative lesson ID, up to two same-repository issue/PR references,
+`canonical_refs_omitted` and `review_required: true`. Only issue/PR
+references are republished; `canonical_refs_omitted: true` marks that other
+canonical references (for example a commit or file link) or references past
+the two-reference cap were withheld, so an empty list is never mistaken for
+no evidence. Publication is confirmed by reading the posted comment back and
+matching its exact body, thread and bot author; a mismatch is reported as
+unverified and the stored verdict still spends the packet. A verdict posted
+by an older version without `lesson_challenges` likewise keeps its
+already-submitted classification. The concern and proposed wording are not
+republished; they stay in the reply comment named by
+`assessment_comment_id`. A record is a
+request for review and changes no lesson. Lessons outside the five-lesson
+preview cannot be challenged. The route runs only when the repository variables
+`AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED` and
+`AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED` are both `enabled`.

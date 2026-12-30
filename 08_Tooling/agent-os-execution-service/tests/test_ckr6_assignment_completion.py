@@ -136,6 +136,7 @@ def test_verified_autonomous_zero_selection_reaches_post_qa_ckr5(ctx):
     "learning-intake-unavailable", "learning-host-disabled",
     "learning-evidence-changed", "learning-preflight-binding-invalid",
     "learning-stage-unconfirmed",
+    "learning-handoff-unavailable:learning-stage-conflict",
 ])
 def test_passed_qa_cannot_claim_merge_handoff_without_staged_learning(ctx, learning):
     """Even a valid no-lesson disposition must be recorded, not inferred."""
@@ -313,6 +314,7 @@ def test_a_publisher_outcome_is_never_evidence_that_learning_was_recorded(ctx, l
 
 @pytest.mark.parametrize("learning", [
     "learning-stage-unconfirmed", "learning-handoff-unavailable", "learning-host-disabled",
+    "learning-handoff-unavailable:journal-entry-corrupt",
     "learning-evidence-changed",
 ])
 def test_unstaged_learning_blocks_retirement(ctx, learning):

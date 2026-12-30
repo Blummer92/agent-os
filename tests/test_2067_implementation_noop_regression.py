@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
+MISSION_CONTINUITY = ROOT / "01_Shared_Standards/github/mission-continuity.md"
 ORCHESTRATOR = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 
 
@@ -11,7 +12,7 @@ def normalized(path: Path) -> str:
 
 
 def test_lineage_reconciliation_is_routing_evidence_not_implementation_completion() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(MISSION_CONTINUITY)
     assert "identifier verification, diagnosis, and historical-state classification are routing evidence, not terminal outcomes" in workflow
     assert "Diagnosis alone is never completion." in workflow
     assert "current work completed or advanced" in workflow

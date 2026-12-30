@@ -1,7 +1,9 @@
 """Independent read-only proof of an exact published lesson's later launch reuse.
 
 Never claim a new task, write, provider receipt or application from matching
-unbound identities. All six ports are installed by the separate protected
+unbound identities. The owner activates a page by hand, which gives it a new
+revision; only the exact activation witness links that revision to the dormant
+publication. All ports are installed by the separate protected
 acceptance host and must be backed by independent durable readbacks.
 """
 from __future__ import annotations
@@ -12,8 +14,9 @@ from datetime import datetime, timezone
 import re
 
 from ..ckr_guidance_delivery import guidance_identity_sha256, selection_from_verified_result
-from ..lesson_reader_composition import validate_selected_lesson_rows
+from ..lesson_reader_composition import LessonReadUnavailableError, validate_selected_lesson_rows
 from ..issue_start_lesson_preflight import guidance_digest
+from ..lesson_activation_barrier import WITNESS_KEYS, lesson_content_sha256
 
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -77,6 +80,25 @@ def _publication_content_matches(receipt: dict, row: Mapping, draft: object) -> 
     return reviewed_entry_digest(reviewed) == receipt["content_digest"]
 
 
+def _activation_matches(event_key: str, receipt: Mapping, activation: object, row: Mapping, lesson: object) -> bool:
+    """The live page is exactly what this publication became when it was activated."""
+    if type(activation) is not dict or set(activation) != WITNESS_KEYS:
+        return False
+    dormant, active = _timestamp(receipt["revision"]), _timestamp(activation["active_revision"])
+    observed = _timestamp(activation["observed_at"])
+    return (activation["event_key"] == event_key
+            and all(activation[name] == receipt[name]
+                    for name in ("source_id", "page_id", "lesson_id", "content_digest"))
+            and activation["dormant_revision"] == receipt["revision"]
+            and activation["active_revision"] == lesson.source_revision
+            and dormant is not None and active is not None and dormant < active
+            # A witness observed before the activation it claims to witness
+            # is backdated and must not open the future-task window early.
+            and observed is not None and active <= observed
+            and lesson.surface_before_work is True
+            and activation["content_sha256"] == lesson_content_sha256(row))
+
+
 def _future_execution_matches(future: object, decision: Mapping, output: Mapping,
                               publication_observed: datetime) -> bool:
     if not isinstance(future, Mapping):
@@ -116,6 +138,7 @@ def verify_published_lesson_reuse(
     read_verified_future_ckr6: Callable[[], object],
     read_future_scheduler_output: Callable[[], object],
     read_future_execution: Callable[[], object],
+    read_activation_witness: Callable[[str], object] | None = None,
 ) -> ReuseAcceptance:
     blocked = lambda code: ReuseAcceptance("blocked", code)
     if (type(event_key) is not str or _EVENT.fullmatch(event_key) is None
@@ -123,7 +146,7 @@ def verify_published_lesson_reuse(
                 read_private_publication_receipt, read_publication_observation,
                 read_reviewed_publication_entry, read_canonical_lesson,
                 read_verified_future_ckr6, read_future_scheduler_output,
-                read_future_execution,
+                read_future_execution, *(() if read_activation_witness is None else (read_activation_witness,)),
             ))):
         return blocked("acceptance-ports-unbound")
     try:
@@ -142,11 +165,27 @@ def verify_published_lesson_reuse(
             return blocked("publisher-provenance-unverified")
         lesson_id = receipt["lesson_id"]
         rows = read_canonical_lesson(lesson_id)
-        lesson = validate_selected_lesson_rows(lesson_id, rows)
-        if (lesson is None or lesson.source_revision != receipt["revision"]
+        try:
+            lesson = validate_selected_lesson_rows(lesson_id, rows)
+        except LessonReadUnavailableError as exc:
+            # Nonunique/invalid canonical evidence is unverified, not a
+            # transient readback failure; transient reader codes (raised by
+            # the port above, e.g. notion-timeout) stay unavailable.
+            if str(exc).startswith("selected-lesson-"):
+                return blocked("notion-current-lesson-unverified")
+            raise
+        if (lesson is None
+                or read_activation_witness is None and lesson.source_revision != receipt["revision"]
                 or not lesson.canonical_github_refs
                 or len(rows) != 1 or rows[0].get("id") != receipt["page_id"]):
             return blocked("notion-current-lesson-unverified")
+        activation = None
+        usable_since = _timestamp(observation["observed_at"])
+        if read_activation_witness is not None:
+            activation = read_activation_witness(event_key)
+            if not _activation_matches(event_key, receipt, activation, rows[0], lesson):
+                return blocked("activation-witness-unverified")
+            usable_since = max(usable_since, _timestamp(activation["observed_at"]))
         reviewed = read_reviewed_publication_entry(receipt["request_id"])
         if not _publication_content_matches(receipt, rows[0], reviewed):
             return blocked("publication-content-digest-unverified")
@@ -157,7 +196,7 @@ def verify_published_lesson_reuse(
         selection = selection_from_verified_result(decision)
         matches = [row for row in selection if row.lesson_id == lesson_id]
         if (len(matches) != 1
-                or matches[0].source_revision != receipt["revision"]
+                or matches[0].source_revision != lesson.source_revision
                 or matches[0].guidance_sha256 != guidance_digest(
                     lesson.lesson_id, lesson.source_revision,
                     lesson.what_to_do_next_time, lesson.guardrail,
@@ -166,10 +205,7 @@ def verify_published_lesson_reuse(
         output = read_future_scheduler_output()
         task = read_future_execution()
         if (not isinstance(output, Mapping)
-                or not _future_execution_matches(
-                    task, decision, output,
-                    _timestamp(observation["observed_at"]),
-                )):
+                or not _future_execution_matches(task, decision, output, usable_since)):
             return blocked("future-task-identity-unverified")
         if (task["repository"] != "Blummer92/agent-os"
                 or task.get("source_event_key") == event_key
@@ -186,10 +222,17 @@ def verify_published_lesson_reuse(
                 or type(guidance.get("launch_context_sha256")) is not str
                 or _HEX.fullmatch(guidance["launch_context_sha256"]) is None):
             return blocked("future-launch-unverified")
-        # Repeat independent reads so a moving receipt/head cannot be accepted.
+        # Repeat every independent read so a moving receipt/head, a revoked
+        # canonical lesson, or a changed reviewed entry/decision/output
+        # mid-verification cannot be accepted.
         if (read_private_publication_receipt(event_key) != receipt
                 or read_publication_observation(event_key) != observation
-                or read_future_execution() != task):
+                or read_canonical_lesson(lesson_id) != rows
+                or read_reviewed_publication_entry(receipt["request_id"]) != reviewed
+                or read_verified_future_ckr6() != decision
+                or read_future_scheduler_output() != output
+                or read_future_execution() != task
+                or read_activation_witness is not None and read_activation_witness(event_key) != activation):
             return blocked("acceptance-evidence-changed")
         return ReuseAcceptance(
             "verified-launch-bound", "provider-receipt-and-application-unverified", lesson_id,

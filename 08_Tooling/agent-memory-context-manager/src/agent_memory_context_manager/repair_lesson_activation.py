@@ -65,9 +65,12 @@ def activate_repair_retry_lessons(
     a caller's ``specialized_knowledge_required=False`` is advisory only.
     When retrieval is required, CKR11 walks CKR2's existing bounded retrieval
     ledger. The returned outcome is recorded on this exact failed attempt before
-    the retry gate is recomputed. A specialized-required retrieval failure
-    remains a mutation blocker rather than being flattened into an admissible
-    outcome; #2142 owns any change to that classification.
+    the retry gate is recomputed. A completed search that finds no applicable
+    lesson is a verified no-match, not a retrieval failure: it admits the
+    retry boundary whatever the caller declared (#2142, owner direction
+    2026-12-29, mirroring #4539 for issue start). Unavailable, incomplete or
+    failed retrieval, unreadable rows, and unsatisfied explicit lesson or
+    library requirements remain mutation blockers inside the orchestrator.
     """
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
@@ -84,7 +87,9 @@ def activate_repair_retry_lessons(
     lesson_result = orchestrate_lesson_retrieval(
         effective_request,
         execute_read=execute_read,
-        independent_assessment=request.specialized_knowledge_required is not True,
+        # A verified empty search must not block authorized repair, and must
+        # not be reported as unavailable-or-failed (#2142).
+        independent_assessment=True,
     )
     if lesson_result.lesson_retrieval_status is LessonRetrievalStatus.NOT_NEEDED:
         diagnostics = lesson_result.retrieval_diagnostics
@@ -137,6 +142,12 @@ def _lesson_disposition(result: LessonPreflightResult) -> RepairLessonDispositio
     if status is LessonRetrievalStatus.SUFFICIENT:
         return RepairLessonDisposition.CONSUMED
     if status is LessonRetrievalStatus.NOT_NEEDED:
+        # Keep the verified no-match distinguishable from a genuinely
+        # not-material repair (#2142); both admit, neither is a failure.
+        if is_complete_assessment_not_needed(
+            status, result.selection_reason_codes, result.selected_lesson_ids
+        ):
+            return RepairLessonDisposition.NO_RELEVANT_LESSON
         return RepairLessonDisposition.NOT_MATERIAL
     if status is LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK or any(
         reason.startswith("lesson-retrieval-unavailable") for reason in reasons

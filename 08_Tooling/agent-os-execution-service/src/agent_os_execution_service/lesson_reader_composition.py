@@ -44,6 +44,7 @@ from workflow_scheduler.adapters.notion_readonly_adapter import (
 from workflow_scheduler.models import Task
 
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
+LESSON_ACTIVATIONS_ENV = "AGENT_OS_LESSON_ACTIVATIONS_FILE"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 _SELECTED_LESSON_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}-[1-9][0-9]{0,8}")
@@ -64,7 +65,7 @@ _NOTION_READER_FAILURE_CODES = frozenset({
     "notion-malformed-output", "notion-adapter-contract-error",
     "notion-timeout", "notion-connection-error", "notion-read-failure",
     "lesson-read-runtime-error", "notion-response-byte-budget-exceeded",
-    "notion-snapshot-incomplete",
+    "notion-snapshot-incomplete", "lesson-activation-records-unavailable",
 })
 
 class LessonReadUnavailableError(RuntimeError):
@@ -248,7 +249,16 @@ def resolve_lesson_read_route(
             idempotency_key=identity,
             payload=payload,
         )
-        return _read_notion_output(notion, task)
+        output = _read_notion_output(notion, task)
+        if LESSON_ACTIVATIONS_ENV not in os.environ:
+            return output
+        try:
+            # Imported here because this file must also load without its package.
+            from .lesson_activation_barrier import hold_unwitnessed_lessons
+
+            return hold_unwitnessed_lessons(output)
+        except (ImportError, RuntimeError):
+            raise LessonReadUnavailableError("lesson-activation-records-unavailable") from None
 
     return LessonReadRouteResolution(
         status=LessonReadRouteStatus.CONFIGURED_CANONICAL_READER,
@@ -392,6 +402,11 @@ class SelectedLessonRowReader:
     def __post_init__(self) -> None:
         if not callable(self._execute_read):
             raise TypeError("selected lesson reader requires a bound read executor")
+
+    @property
+    def execute_read(self) -> ReadExecutor:
+        """The same canonical read, for the complete catalogue a lesson session previews."""
+        return self._execute_read
 
     def __call__(self, lesson_id: str) -> tuple[Mapping[str, Any], ...]:
         if type(lesson_id) is not str or not _SELECTED_LESSON_ID.fullmatch(lesson_id):

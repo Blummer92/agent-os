@@ -547,7 +547,7 @@ def test_incomplete_json_is_not_published(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "tool,version,bad,rc",
     [
-        ("black", "26.10.0", "x=2\n", 1),
+        ("black", "26.10.1", "x=2\n", 1),
         ("mypy", "2.4.1", "def counted() -> int:\n    return 'wrong'\n", 1),
         ("vulture", "2.16", "import os\n", 3),
     ],

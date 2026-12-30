@@ -111,9 +111,9 @@ def test_p4_title_echo_via_library_hints():
 
 def test_n2_completed_no_match_is_no_relevant_signal():
     result = _run([_row(n) for n in range(10, 14)], capability_keywords=("no-such-capability",))
-    assert result["lesson_retrieval_status"] == "insufficient"
+    assert result["lesson_retrieval_status"] == "not-needed"
     assert result["selected_lesson_ids"] == []
-    assert result["substantial_hypothesis_admissible"] is False
+    assert result["substantial_hypothesis_admissible"] is True
     assert _basis_facts(result) == [FACT + "no-relevant-signal"]
 
 
@@ -173,10 +173,6 @@ def test_4101_generic_notion_tag_does_not_satisfy_required_libraries():
 # Status, admission, selected IDs, sufficiency fact and reason codes are pinned as
 # literals: only the basis value may differ between these paths.
 
-def _sufficiency(result):
-    return [f for f in _facts(result) if f.startswith("coding-knowledge-sufficiency:")]
-
-
 def test_caller_false_still_retrieves_applicable_lesson():
     calls = []
     result = _run(
@@ -234,32 +230,32 @@ def test_incomplete_pagination_is_not_evaluated_keeps_reason_codes_and_stays_fai
 
 def test_complete_empty_snapshot_is_a_completed_evaluation_no_relevant_signal():
     result = _run([])
-    assert result["lesson_retrieval_status"] == "insufficient"
-    assert result["substantial_hypothesis_admissible"] is False
+    assert result["lesson_retrieval_status"] == "not-needed"
+    assert result["substantial_hypothesis_admissible"] is True
     assert result["selected_lesson_ids"] == []
-    assert result["selection_reason_codes"] == ["no-relevant-candidate"]
+    assert result["selection_reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
     assert _basis_facts(result) == [FACT + "no-relevant-signal"]
     assert "incomplete_reason_code" not in result["retrieval_diagnostics"]
 
 
 def test_complete_no_match_snapshot_is_a_completed_evaluation_no_relevant_signal():
     result = _run([_row(n) for n in range(10, 22)], capability_keywords=("no-such-capability",))
-    assert result["lesson_retrieval_status"] == "insufficient"
-    assert result["substantial_hypothesis_admissible"] is False
-    assert result["selection_reason_codes"] == ["no-relevant-candidate"]
+    assert result["lesson_retrieval_status"] == "not-needed"
+    assert result["substantial_hypothesis_admissible"] is True
+    assert result["selection_reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
     assert _basis_facts(result) == [FACT + "no-relevant-signal"]
     assert result["retrieval_diagnostics"].get("observed_rows") == 12
 
 
-def test_failure_and_empty_snapshot_have_identical_status_and_differ_only_in_basis():
+def test_failed_read_stays_blocked_while_a_completed_empty_search_admits():
     def failing(query):
         raise ConnectionError("down")
 
     failed = _run([], execute_read=failing)
     empty = _run([])
-    for key in ("lesson_retrieval_status", "substantial_hypothesis_admissible", "selected_lesson_ids"):
-        assert failed[key] == empty[key]
-    assert _sufficiency(failed) == _sufficiency(empty)
+    assert (failed["lesson_retrieval_status"], failed["substantial_hypothesis_admissible"]) == ("insufficient", False)
+    assert (empty["lesson_retrieval_status"], empty["substantial_hypothesis_admissible"]) == ("not-needed", True)
+    assert failed["selected_lesson_ids"] == empty["selected_lesson_ids"] == []
     assert _basis_facts(failed) == [FACT + "not-evaluated"]
     assert _basis_facts(empty) == [FACT + "no-relevant-signal"]
 

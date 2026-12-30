@@ -18,6 +18,13 @@ from .sanitize_receipt import VERIFY_REASONS as _VERIFY_REASONS
 from .sanitize_receipt import VERIFY_STATES as _VERIFY_STATES
 
 
+def parse_table_args(description, arguments, argv):
+    parser = argparse.ArgumentParser(description=description)
+    pairs = arguments.items() if type(arguments) is dict else arguments
+    [parser.add_argument(flag, **options) for flag, options in pairs]
+    return parser.parse_args(argv)
+
+
 def _bounded_reason(exc: WriteBlocked) -> str:
     code = exc.args[0] if len(exc.args) == 1 else None
     return code if type(code) is str and code in _ADMISSION_REASONS else "bounded-request-unavailable"
@@ -71,12 +78,15 @@ def _unverified(reason: str) -> dict:
 from .admission import MAX_EVENT_BYTES, WriteBlocked, admit, verify_current_request
 
 
+_ARGUMENTS = {
+    "--phase": {"choices": ("admit", "execute"), "required": True},
+    "--event": {"type": Path, "required": True},
+    "--output": {"type": Path, "required": True},
+}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("admit", "execute"), required=True)
-    parser.add_argument("--event", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(argv)
+    args = parse_table_args(__doc__, _ARGUMENTS, argv)
     # No reason_code placeholder: every return path sets it explicitly
     # (admit success, provisional, candidate, or a handler below).
     result = {"request_id": None, "status": "blocked",

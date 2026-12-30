@@ -28,6 +28,12 @@ def _nonmaterial_authenticated_result(monkeypatch):
         "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
 
 
+@pytest.fixture(autouse=True)
+def _repair_with_its_lesson_lock(monkeypatch):
+    """The repair mechanics stay tested; the shipped switch has its own test at the end."""
+    monkeypatch.setattr(dispatch, "REPAIR_HAS_LESSON_LOCK", True)
+
+
 def setup(tmp_path, *, approved=True):
     os.chmod(tmp_path, 0o700)
     path = tmp_path / "worker.sqlite"
@@ -684,3 +690,19 @@ def test_ci_repair_runner_requires_all_protected_ports(missing):
         dispatch.bind_ci_repair_runner(**ports)
     assert str(refused.value) == "ckr6-repair-bindings-unavailable"
 
+
+
+def test_repair_ships_switched_off_until_it_has_the_lesson_lock(monkeypatch):
+    """Both the wiring and the launch refuse, whatever a host installs."""
+    monkeypatch.undo()  # this file switches repair on for its own tests
+    launched = []
+    ports = {name: lambda *_: launched.append(True) for name in (
+        "read_existing_repair", "verify_current_failure", "guidance_reader")}
+    with pytest.raises(dispatch.CodingDispatchBlocked, match="^ckr6-repair-disabled-without-lesson-lock$"):
+        dispatch.bind_ci_repair_runner(**ports)
+    with pytest.raises(dispatch.CodingDispatchBlocked, match="^ckr6-repair-disabled-without-lesson-lock$"):
+        dispatch.run_verified_ci_repair_stage(
+            object(), "prompt", (object(),), object(), scheduler_claim={}, worker_request=object(),
+            repository=object(), protected_claude_host=object(),
+            verify_current_failure=ports["verify_current_failure"], guidance_reader=ports["guidance_reader"])
+    assert launched == []
