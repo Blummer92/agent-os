@@ -208,12 +208,7 @@ class ModelGateway:
         ):
             # Ckr6Admitter authenticated the result and checked that it carried
             # no selection or lesson read. Keep authoritative host guidance.
-            from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
-
-            try:
-                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt), ()
-            except DeliveryRefused as exc:
-                raise StopBoundary("guidance-" + exc.reason) from None
+            return self._composed_without_lessons(request), ()
         if proof.result_status != "sufficient":
             raise StopBoundary("guidance-selection-not-sufficient")
         from ..ckr_guidance_delivery import (
@@ -234,6 +229,15 @@ class ModelGateway:
                      context_sha256=sha256_text(prompt), guidance_identity_sha256=identity,
                      selection_provenance="verified")
         return prompt, guidance
+
+    def _composed_without_lessons(self, request: InvocationRequest) -> str:
+        """The host's own instructions and the request, with no lesson context."""
+        from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
+
+        try:
+            return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+        except DeliveryRefused as exc:
+            raise StopBoundary("guidance-" + exc.reason) from None
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -414,14 +418,23 @@ class ModelGateway:
             staged = ({} if staged_issue_start_id is None
                       else {"staged_issue_start_id": staged_issue_start_id})
             proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
-            if require_guidance and proof.result_status != "sufficient":
+            # The protected repair runner may also proceed when the admitter
+            # verified a complete assessment that found no applicable lesson.
+            unguided_repair = (
+                trusted_repair_runner is not None and proof.result_status == "not-needed"
+                and proof.expected_material is False and not proof.selected_lesson_ids)
+            if require_guidance and proof.result_status != "sufficient" and not unguided_repair:
                 raise StopBoundary("one-shot-pilot-guidance-required")
             # Reuse the one existing guidance composer; return its already
             # verified lesson objects rather than doing a second Notion read.
-            provider_prompt, guidance = self._admitted_composition(
-                request, proof, admitted_result, trace)
-            if trusted_repair_runner is not None and not guidance:
-                raise StopBoundary("trusted-repair-guidance-required")
+            if unguided_repair:
+                trace.record("repair-proceeds-without-lesson", result_sha256=proof.result_sha256)
+                provider_prompt, guidance = self._composed_without_lessons(request), ()
+            else:
+                provider_prompt, guidance = self._admitted_composition(
+                    request, proof, admitted_result, trace)
+                if trusted_repair_runner is not None and not guidance:
+                    raise StopBoundary("trusted-repair-guidance-required")
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)
             self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)

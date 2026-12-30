@@ -281,6 +281,8 @@ def _verify_delivery(claim: Any, provider_received: Any, guidance: Any) -> str |
 # so the strongest claim available on that route is LAUNCH_BOUND.
 PROVIDER_RECEIVED = "provider-received-verified"
 LAUNCH_BOUND = "launch-bound-provider-receipt-unverified"
+# A CI repair launched after a complete search found no lesson to bind.
+NO_APPLICABLE_LESSON = "no-applicable-lesson"
 _PACKET_MARKER = "\nimplementation_packet="
 
 

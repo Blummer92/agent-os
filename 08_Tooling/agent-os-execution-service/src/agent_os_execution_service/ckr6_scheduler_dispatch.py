@@ -18,8 +18,8 @@ from .ckr6_actions_receipt_guard import (
     receipt_is_admitted, require_claim_bound_worker,
 )
 from .ckr_guidance_delivery import (
-    LAUNCH_BOUND, DeliveryRefused, ResolvedGuidance, advisory_context, guidance_identity_sha256,
-    resolve_guidance, selection_from_verified_result, verify_launch_guidance,
+    LAUNCH_BOUND, NO_APPLICABLE_LESSON, DeliveryRefused, ResolvedGuidance, advisory_context,
+    guidance_identity_sha256, resolve_guidance, selection_from_verified_result, verify_launch_guidance,
 )
 from .ckr6_model_gateway.contract import sha256_text
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
@@ -29,10 +29,10 @@ class CodingDispatchBlocked(ValueError):
     """A bounded refusal, never a substitute for a coding result."""
 
 
-# A repair launch does not yet assess its lessons in its own session before it may
-# edit, as an ordinary launch must. Change this only together with that lock.
-# Deliberately not a setting.
-REPAIR_HAS_LESSON_LOCK = False
+# A repair launch with lessons assesses them in its own session before it may
+# edit, exactly as an ordinary launch must. Set this false to switch CI repair
+# off again. Deliberately not a setting.
+REPAIR_HAS_LESSON_LOCK = True
 
 
 def _require_repair_lock() -> None:
@@ -819,6 +819,8 @@ def run_verified_ci_repair_stage(
     repository: Any, protected_claude_host: Any,
     verify_current_failure: Callable[[str], Any],
     guidance_reader: Callable[[str], Any],
+    lesson_task: Callable[[Any], Any],
+    execute_lesson_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
 ) -> str:
     """Reuse the EXISTING Scheduler REPAIR Executor and Claude guided launcher.
 
@@ -835,18 +837,24 @@ def run_verified_ci_repair_stage(
     from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
     from workflow_scheduler.models import TaskStatus
 
+    # ``not-needed`` is admitted for a repair only after the canonical complete
+    # assessment (Ckr6Admitter), and then there is no lesson to carry.
+    material = type(admission) is AdmissionProof and admission.result_status == "sufficient"
     if (type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is not CodingWorkerOperation.REPAIR
             or type(protected_claude_host) is not ProtectedClaudeCodingWorkerHost
             or protected_claude_host.request is not worker_request
             or type(admission) is not AdmissionProof
             or admission.operation != "failed-repair"
-            or admission.result_status != "sufficient"
+            or admission.result_status not in ("sufficient", "not-needed")
+            or (not material and (admission.selected_lesson_ids or admission.expected_material))
             or type(provider_prompt) is not str or not provider_prompt
-            or type(guidance) is not tuple or not guidance
+            or type(guidance) is not tuple or bool(guidance) is not material
             or any(type(g) is not ResolvedGuidance for g in guidance)
             or not callable(verify_current_failure)
             or not callable(guidance_reader)
+            or not callable(lesson_task)
+            or not callable(execute_lesson_read)
             or type(failure) is not VerifiedDebuggingFailure
             or admission.attempt_id != failure.attempt_id
             or worker_request.normalized_failure_evidence_id_or_none != failure.attempt_id
@@ -890,6 +898,84 @@ def run_verified_ci_repair_stage(
             raise CodingDispatchBlocked("ckr6-repair-reconciliation-not-complete")
         return "pass"
 
+    def before_provider(bound: CodingWorkerRequest) -> None:
+        require_current()
+        _require_bound_task(repository, scheduler_claim, bound, recovery=True)
+
+    def authorize_dispatch(bound: CodingWorkerRequest) -> None:
+        # Same F04 linearization as the claimed stage: commit the provider
+        # dispatch decision only while workflow/approval still admit it.
+        token = repository.read_unconfirmed_coding_worker_claim(
+            bound.task_id, bound.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=bound.operation.value,
+        )
+        if token is None or repository.authorize_coding_worker_provider_dispatch(
+            bound.task_id, bound.request_id, token,
+        ) is not True:
+            raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
+
+    _require_bound_task(repository, scheduler_claim, worker_request)
+    if material:
+        invoke, binding = _repair_with_lessons(
+            failure, provider_prompt, guidance, admission,
+            scheduler_claim=scheduler_claim, worker_request=worker_request, repository=repository,
+            protected_claude_host=protected_claude_host, require_current=require_current,
+            guidance_reader=guidance_reader, lesson_task=lesson_task,
+            execute_lesson_read=execute_lesson_read,
+            before_provider=before_provider, authorize_dispatch=authorize_dispatch)
+    else:
+        try:
+            prompt, start = protected_claude_host.unguided_repair_launcher(worker_request, failure)
+        except ValueError as exc:
+            raise CodingDispatchBlocked(f"ckr6-repair-launch-refused: {exc}") from None
+
+        def invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+            before_provider(bound)
+            authorize_dispatch(bound)
+            return start()
+
+        binding = {
+            "classification": NO_APPLICABLE_LESSON,
+            "guidance_identity_sha256": guidance_identity_sha256([]),
+            "launch_context_sha256": sha256_text(prompt),
+        }
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        require_current()
+        result = invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        require_current()
+        verified = protected_claude_host._verify(bound, result)
+        require_current()
+        return verified
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=guarded_invoke,
+        verify=guarded_verify,
+        delivery_binding=binding,
+    )
+    result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+    return str(getattr(result, "status", "execution-unconfirmed"))
+
+
+def _repair_with_lessons(
+    failure: Any, provider_prompt: str, guidance: tuple, admission: Any, *,
+    scheduler_claim: dict, worker_request: CodingWorkerRequest, repository: Any,
+    protected_claude_host: Any, require_current: Callable[[], None],
+    guidance_reader: Callable[[str], Any], lesson_task: Callable[[Any], Any],
+    execute_lesson_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    before_provider: Callable[[CodingWorkerRequest], None],
+    authorize_dispatch: Callable[[CodingWorkerRequest], None],
+) -> tuple[Callable[[CodingWorkerRequest], CodingWorkerResult], dict | None]:
+    """The repair launch whose edits stay locked until the worker has assessed its lessons."""
     # Reuse the established CKR6 Scheduler carriage, which already
     # authenticates selected identities, independently rereads exact Notion
     # revisions/digests, and builds the canonical text-free launch binding.
@@ -920,28 +1006,9 @@ def run_verified_ci_repair_stage(
     if carriage.context not in provider_prompt:
         raise CodingDispatchBlocked("ckr6-repair-admitted-guidance-mismatch")
     launcher = lambda bound, current: protected_claude_host.guided_launcher(
-        bound, current, failure=failure
+        bound, current, failure=failure,
+        lesson=(lambda: lesson_task(failure), execute_lesson_read),
     )
-
-    def before_provider(bound: CodingWorkerRequest) -> None:
-        require_current()
-        _require_bound_task(repository, scheduler_claim, bound, recovery=True)
-
-    def authorize_dispatch(bound: CodingWorkerRequest) -> None:
-        # Same F04 linearization as the claimed stage: commit the provider
-        # dispatch decision only while workflow/approval still admit it.
-        token = repository.read_unconfirmed_coding_worker_claim(
-            bound.task_id, bound.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=bound.operation.value,
-        )
-        if token is None or repository.authorize_coding_worker_provider_dispatch(
-            bound.task_id, bound.request_id, token,
-        ) is not True:
-            raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
-
-    _require_bound_task(repository, scheduler_claim, worker_request)
     invoke = _guided_invoke(
         reread_carriage, carriage, _prepared_launcher(launcher, worker_request, carriage),
         lambda bound, current: _record_guided_launch(
@@ -950,35 +1017,15 @@ def run_verified_ci_repair_stage(
         before_provider,
         authorize_dispatch,
     )
-
-    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
-        require_current()
-        result = invoke(bound)
-        require_current()
-        return result
-
-    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
-        require_current()
-        verified = protected_claude_host._verify(bound, result)
-        require_current()
-        return verified
-
-    adapter = GovernedCodingWorkerTaskAdapter(
-        request=worker_request,
-        workflow_id=scheduler_claim["workflow_id"],
-        expected_owner=scheduler_claim["owner"],
-        invoke=guarded_invoke,
-        verify=guarded_verify,
-        delivery_binding=carriage.binding(),
-    )
-    result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
-    return str(getattr(result, "status", "execution-unconfirmed"))
+    return invoke, carriage.binding()
 
 
 def bind_ci_repair_runner(
     *, read_existing_repair: Callable[[Any], ProtectedCIRepairBindings | None],
     verify_current_failure: Callable[[str], Any],
     guidance_reader: Callable[[str], Any],
+    lesson_task: Callable[[Any], Any],
+    execute_lesson_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
 ) -> Callable[[Any, str, tuple, Any], str]:
     """Bind the pre-existing protected Scheduler/Claude ports once at startup.
 
@@ -988,7 +1035,8 @@ def bind_ci_repair_runner(
     """
     _require_repair_lock()
     if not all(callable(port) for port in (
-        read_existing_repair, verify_current_failure, guidance_reader
+        read_existing_repair, verify_current_failure, guidance_reader,
+        lesson_task, execute_lesson_read,
     )):
         raise CodingDispatchBlocked("ckr6-repair-bindings-unavailable")
 
@@ -1004,5 +1052,7 @@ def bind_ci_repair_runner(
             protected_claude_host=binding.protected_claude_host,
             verify_current_failure=verify_current_failure,
             guidance_reader=guidance_reader,
+            lesson_task=lesson_task,
+            execute_lesson_read=execute_lesson_read,
         )
     return run

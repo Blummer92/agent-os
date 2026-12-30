@@ -198,7 +198,7 @@ def publish_verified_repair_result(
     from .ckr6_production.debugging import VerifiedDebuggingFailure
     from .ckr6_production.host import TrustedTaskMetadata
     from .coding_worker_contract import CodingWorkerOperation
-    from .ckr_guidance_delivery import LAUNCH_BOUND
+    from .ckr_guidance_delivery import LAUNCH_BOUND, NO_APPLICABLE_LESSON, guidance_identity_sha256
 
     expected_claim_keys = _CLAIM_KEYS | {"assignment_id"}
     if (type(service) is not Ckr6AutonomyService
@@ -283,7 +283,11 @@ def publish_verified_repair_result(
         delivered = output.get("guidance_delivery") if type(output) is dict else None
         if (task is None or task.action != "coding-worker:repair"
                 or type(delivered) is not dict
-                or delivered.get("classification") != LAUNCH_BOUND
+                # Host-written: lessons bound into the launch, or a complete
+                # search that found none to bind.
+                or delivered.get("classification") not in (LAUNCH_BOUND, NO_APPLICABLE_LESSON)
+                or (delivered.get("classification") == NO_APPLICABLE_LESSON
+                    and guidance_identity_sha256([]) != delivered.get("guidance_identity_sha256"))
                 or any(type(delivered.get(key)) is not str
                        or re.fullmatch(r"[0-9a-f]{64}", delivered[key]) is None
                        for key in ("guidance_identity_sha256", "launch_context_sha256"))):

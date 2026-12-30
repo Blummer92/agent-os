@@ -10,7 +10,9 @@ from agent_os_execution_service.ckr6_production.debugging import (
 )
 from agent_os_execution_service.ckr6_production.host import WorkerRefused
 from test_ckr6_production_gateway import production
-from test_ckr6_trusted_host import HEAD_A, HEAD_B, PR, TASK_REF, meta, publish_pr_head
+from test_ckr6_trusted_host import (
+    _ROUTINE_HINTS, HEAD_A, HEAD_B, PR, TASK_REF, meta, publish_pr_head,
+)
 from ckr_v2_fixtures import GUIDANCE
 
 
@@ -142,6 +144,28 @@ def test_no_matching_lesson_stops_before_provider(tmp_path):
         out = host._debug_failed_repair("task-1", attempt_id=event.attempt_id, prompt_binding="Debug.")
         assert not out.admitted
         assert out.reason != "admitted"
+        assert provider.prompts == []
+
+
+def test_no_applicable_lesson_still_reaches_the_protected_repair_runner(tmp_path):
+    """A complete search with no match proceeds, with no lesson and no model call."""
+    event = failure(attempt_id="ci-7-attempt-1", hints=dict(_ROUTINE_HINTS))
+    with production(tmp_path, rows=[], read_verified_failed_attempt=lambda _: event) as (
+        service, sim, provider, clock, *_,
+    ):
+        launched = []
+        host = service.host(trusted_repair_runner=lambda failed, prompt, guidance, admission: (
+            launched.append((failed, prompt, guidance, admission)), "pass")[1])
+        session = host.start_task(meta(hints=_ROUTINE_HINTS))
+        assert session.observation.result["status"] == "not-needed"
+        publish_pr_head(sim, clock, HEAD_A)
+        out = host._debug_failed_repair(
+            session.metadata.task_id, attempt_id=event.attempt_id, prompt_binding="Debug.")
+        assert out.admitted and out.reason == "repair-stage-executed", out.reason
+        ((failed, prompt, guidance, admission),) = launched
+        assert failed == event and guidance == () and GUIDANCE not in prompt
+        assert event.result_summary in prompt
+        assert (admission.result_status, admission.selected_lesson_ids) == ("not-needed", ())
         assert provider.prompts == []
 
 

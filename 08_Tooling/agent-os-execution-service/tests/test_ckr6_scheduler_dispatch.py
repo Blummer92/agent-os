@@ -28,12 +28,6 @@ def _nonmaterial_authenticated_result(monkeypatch):
         "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
 
 
-@pytest.fixture(autouse=True)
-def _repair_with_its_lesson_lock(monkeypatch):
-    """The repair mechanics stay tested; the shipped switch has its own test at the end."""
-    monkeypatch.setattr(dispatch, "REPAIR_HAS_LESSON_LOCK", True)
-
-
 def setup(tmp_path, *, approved=True):
     os.chmod(tmp_path, 0o700)
     path = tmp_path / "worker.sqlite"
@@ -447,14 +441,18 @@ def test_ci_repair_recovers_original_running_claim_without_relaunch(monkeypatch)
         repository=repository, protected_claude_host=ExistingClaudeHost(),
         verify_current_failure=lambda _: failure,
         guidance_reader=lambda _: pytest.fail("no mutable Notion read on recovery"),
+        lesson_task=lambda _: pytest.fail("no lesson session on recovery"),
+        execute_lesson_read=lambda _: pytest.fail("no lesson read on recovery"),
     )
     assert output == "pass"
     assert events == ["read-original-claim", "reconcile-read-only"]
 
 
-@pytest.mark.parametrize("approved", [True, False])
+@pytest.mark.parametrize("approved,lessons", [
+    (True, "assessed"), (True, "never-assessed"), (True, "none-applicable"), (False, "assessed"),
+])
 def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
-    tmp_path, monkeypatch, approved,
+    tmp_path, monkeypatch, approved, lessons,
 ):
     """Exercise the real reusable Scheduler/Claude paths, with mocked provider I/O."""
     from dataclasses import replace
@@ -472,6 +470,7 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
     from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
     from workflow_scheduler.models import TaskStatus
     from test_coding_worker_claude_scheduler_host import _process_result
+    from agent_os_execution_service.coding_worker_lesson_session import LessonTask
 
     attempt = "ci-9001-attempt-1"
     request = replace(
@@ -550,13 +549,20 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
 
     def invoke_native(argv, **kwargs):
         launched.append(kwargs["stdin_bytes"].decode())
+        # Lessons travel with the edit lock; without a lesson there is no lock.
+        assert ("--settings" in argv) is (lessons != "none-applicable")
         assert all("Reproduce" not in argument for argument in argv)
-        workspace["paths"] = expected.files_changed
+        # A worker that never assessed had every edit denied.
+        workspace["paths"] = () if lessons == "never-assessed" else expected.files_changed
         return _process_result()
 
     monkeypatch.setattr(claude, "run_bounded_posix_process", invoke_native)
     monkeypatch.setattr(claude, "normalize_claude_coding_worker_result",
                         lambda **kwargs: expected)
+    if lessons == "assessed":
+        # The real same-session check has its own tests against the real program.
+        monkeypatch.setattr(claude.LessonSession, "verify_stream",
+                            lambda self, stdout, **_: (stdout, {"outcome": "sufficient"}))
     host = ProtectedClaudeCodingWorkerHost(
         request=request, workflow_id=task.workflow_id,
         expected_owner=task.owner,
@@ -564,9 +570,10 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
         packet_source_fingerprint="1" * 64,
         source_identity_fingerprint="2" * 64,
         executable_path="/usr/local/bin/claude",
-        observed_version="2.1.233", authenticated=True,
+        observed_version="2.1.358", authenticated=True,
+        environment={"ANTHROPIC_MODEL": "claude-test-1"},
         working_directory="/workspace/agent-os",
-        receipt_writer=lambda bound, result: received.__setitem__(bound.request_id, result),
+        receipt_writer=lambda bound, result, *_: received.__setitem__(bound.request_id, result),
         receipt_reader=lambda bound: received.get(bound.request_id),
         workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
             repository=bound.repository, base_sha=bound.base_sha,
@@ -579,8 +586,10 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
         repository=request.repository, issue_number=2425,
         attempt_id=attempt, request_comment_id=1,
         request_created_at="2026-12-15T00:00:00+00:00",
-        result_status="sufficient", result_sha256="b" * 64,
-        selected_lesson_ids=("LL-1",), expected_material=True,
+        result_status="not-needed" if lessons == "none-applicable" else "sufficient",
+        result_sha256="b" * 64,
+        selected_lesson_ids=() if lessons == "none-applicable" else ("LL-1",),
+        expected_material=lessons != "none-applicable",
         verified_at="2026-12-15T00:00:00+00:00",
         expires_at="2026-12-16T00:00:00+00:00",
     )
@@ -590,8 +599,29 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             repository=repository, protected_claude_host=host,
             verify_current_failure=lambda _: failure,
             guidance_reader=lambda _: pytest.fail("CKR11 uses the canonical carriage"),
+            lesson_task=lambda _: LessonTask(
+                request=None, repository=request.repository, issue_number=2425,
+                head_sha=request.base_sha, require_current=lambda: None),
+            execute_lesson_read=lambda _: pytest.fail("the faked worker never reads lessons"),
         )
-        if approved:
+        if approved and lessons == "none-applicable":
+            plain = "Host rules. Repair the CI failure."
+            with pytest.raises(dispatch.CodingDispatchBlocked, match="runtime-unbound"):
+                dispatch.run_verified_ci_repair_stage(failure, plain, guidance, proof, **kwargs)
+            assert dispatch.run_verified_ci_repair_stage(failure, plain, (), proof, **kwargs) == "pass"
+            assert len(launched) == 1 and "verified_ci_failure" in launched[0]
+            assert "found no applicable lesson" in launched[0] and "Reproduce" not in launched[0]
+            settled = repository.get_task(request.task_id)
+            assert settled.status is TaskStatus.COMPLETED
+            recorded = settled.payload["result"]["guidance_delivery"]
+            assert recorded["classification"] == "no-applicable-lesson"
+            assert recorded["guidance_identity_sha256"] == guidance_identity_sha256([])
+        elif approved and lessons == "never-assessed":
+            status = dispatch.run_verified_ci_repair_stage(
+                failure, admitted_prompt, guidance, proof, **kwargs)
+            assert status != "pass" and len(launched) == 1
+            assert repository.get_task(request.task_id).status is TaskStatus.GOVERNANCE_BLOCKED
+        elif approved:
             # A receipt consumed for other guidance text cannot launch.
             with pytest.raises(dispatch.CodingDispatchBlocked) as mismatch:
                 dispatch.run_verified_ci_repair_stage(
@@ -653,6 +683,8 @@ def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch
         read_existing_repair=approved_owner,
         verify_current_failure=current_reader,
         guidance_reader=guidance_reader,
+        lesson_task=current_reader,
+        execute_lesson_read=guidance_reader,
     )
     proof, guidance = object(), (object(),)
     assert run_ci_repair(verified_failure, "verified prompt", guidance, proof) == "pass"
@@ -664,6 +696,8 @@ def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch
         "protected_claude_host": claude_host,
         "verify_current_failure": current_reader,
         "guidance_reader": guidance_reader,
+        "lesson_task": current_reader,
+        "execute_lesson_read": guidance_reader,
     })]
     with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
         run_ci_repair(object(), "untrusted prompt", guidance, proof)
@@ -678,12 +712,15 @@ def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch
 
 @pytest.mark.parametrize("missing", [
     "read_existing_repair", "verify_current_failure", "guidance_reader",
+    "lesson_task", "execute_lesson_read",
 ])
 def test_ci_repair_runner_requires_all_protected_ports(missing):
     ports = {
         "read_existing_repair": lambda _: None,
         "verify_current_failure": lambda _: None,
         "guidance_reader": lambda _: None,
+        "lesson_task": lambda _: None,
+        "execute_lesson_read": lambda _: None,
     }
     ports[missing] = None
     with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
@@ -692,17 +729,19 @@ def test_ci_repair_runner_requires_all_protected_ports(missing):
 
 
 
-def test_repair_ships_switched_off_until_it_has_the_lesson_lock(monkeypatch):
-    """Both the wiring and the launch refuse, whatever a host installs."""
-    monkeypatch.undo()  # this file switches repair on for its own tests
+def test_repair_ships_on_with_its_lesson_lock_and_the_switch_still_refuses(monkeypatch):
+    """One source constant turns both the wiring and the launch off again."""
+    assert dispatch.REPAIR_HAS_LESSON_LOCK is True
+    monkeypatch.setattr(dispatch, "REPAIR_HAS_LESSON_LOCK", False)
     launched = []
     ports = {name: lambda *_: launched.append(True) for name in (
-        "read_existing_repair", "verify_current_failure", "guidance_reader")}
+        "read_existing_repair", "verify_current_failure", "guidance_reader",
+        "lesson_task", "execute_lesson_read")}
     with pytest.raises(dispatch.CodingDispatchBlocked, match="^ckr6-repair-disabled-without-lesson-lock$"):
         dispatch.bind_ci_repair_runner(**ports)
     with pytest.raises(dispatch.CodingDispatchBlocked, match="^ckr6-repair-disabled-without-lesson-lock$"):
         dispatch.run_verified_ci_repair_stage(
             object(), "prompt", (object(),), object(), scheduler_claim={}, worker_request=object(),
             repository=object(), protected_claude_host=object(),
-            verify_current_failure=ports["verify_current_failure"], guidance_reader=ports["guidance_reader"])
+            **{name: ports[name] for name in ports if name != "read_existing_repair"})
     assert launched == []

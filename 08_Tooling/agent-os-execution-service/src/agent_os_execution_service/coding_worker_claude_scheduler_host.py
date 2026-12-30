@@ -167,29 +167,12 @@ class ProtectedClaudeCodingWorkerHost:
             raise ValueError("guided-Claude-launch-unbound")
         packet = None
         if failure is not None:
-            from .coding_worker_contract import CodingWorkerOperation
-            from .ckr6_production.debugging import VerifiedDebuggingFailure
-            if (request.operation is not CodingWorkerOperation.REPAIR
-                    or type(failure) is not VerifiedDebuggingFailure
-                    or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
-                raise ValueError("guided-Claude-repair-unbound")
-            failure.validate()
-            packet = dict(self._launch_settings["implementation_packet"])
-            if "verified_ci_failure" in packet or "repair_instruction" in packet:
-                raise ValueError("guided-Claude-repair-packet-conflict")
-            packet["verified_ci_failure"] = {
-                "attempt_id": failure.attempt_id,
-                "head_sha": failure.head_sha,
-                "pr_number": failure.pr_number,
-                "failed_hypothesis": failure.failed_hypothesis,
-                "result_summary": failure.result_summary,
-            }
             # The canonical launch already carries verified CKR6 context,
             # approved paths and no-write rules. Avoid duplicating them.
-            packet["repair_instruction"] = (
+            packet = self._repair_packet(
+                request, failure,
                 "Apply CKR6 guidance; diagnose CI, repair scoped files and "
-                "report evidence. No Git, shell, tests or external writes."
-            )
+                "report evidence. No Git, shell, tests or external writes.")
         # The same check runs again under the claim. Here a stray file costs nothing.
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
@@ -224,6 +207,47 @@ class ProtectedClaudeCodingWorkerHost:
         if session is None:
             return native.prompt, lambda: self._invoke_native(request, native)
         return native.prompt, lambda: self._invoke_native(request, native, launch, session)
+
+    def unguided_repair_launcher(self, request: CodingWorkerRequest, failure: object):
+        """A verified CI repair for which CKR6's complete search found no applicable lesson.
+
+        There is nothing to assess, so there is no lesson lock. Returns
+        ``(prompt, run)`` like ``guided_launcher`` and starts nothing.
+        """
+        if request is not self.request:
+            raise ValueError("unguided-Claude-repair-unbound")
+        packet = self._repair_packet(
+            request, failure,
+            "CKR6 found no applicable lesson. Diagnose CI, repair scoped files and "
+            "report evidence. No Git, shell, tests or external writes.")
+        baseline = self._workspace_reader(request)
+        if not self._readback_identity(baseline) or baseline.changed_paths:
+            raise ValueError("coding-worker-checkout-not-clean")
+        native = self._build_invocation(implementation_packet=packet).native_invocation
+        return native.prompt, lambda: self._invoke_native(request, native)
+
+    def _repair_packet(self, request: CodingWorkerRequest, failure: object,
+                       instruction: str) -> dict[str, object]:
+        from .coding_worker_contract import CodingWorkerOperation
+        from .ckr6_production.debugging import VerifiedDebuggingFailure
+
+        if (request.operation is not CodingWorkerOperation.REPAIR
+                or type(failure) is not VerifiedDebuggingFailure
+                or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
+            raise ValueError("guided-Claude-repair-unbound")
+        failure.validate()
+        packet = dict(self._launch_settings["implementation_packet"])
+        if "verified_ci_failure" in packet or "repair_instruction" in packet:
+            raise ValueError("guided-Claude-repair-packet-conflict")
+        packet["verified_ci_failure"] = {
+            "attempt_id": failure.attempt_id,
+            "head_sha": failure.head_sha,
+            "pr_number": failure.pr_number,
+            "failed_hypothesis": failure.failed_hypothesis,
+            "result_summary": failure.result_summary,
+        }
+        packet["repair_instruction"] = instruction
+        return packet
 
     def trusted_scheduler_ports(self, lesson_reader: object, *,
                                 lesson_task: Callable[[], LessonTask]) -> dict[str, object]:
