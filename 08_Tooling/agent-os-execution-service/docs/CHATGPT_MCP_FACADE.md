@@ -161,7 +161,21 @@ or an unknown profile value.
 `consume_agent_os_ckr6_result_tool` binds a pending CKR6 request to the
 GitHub Actions result comment answering it (`select_ckr6_result_comment` +
 `ckr6_result_admits_boundary` in `ckr6_github_bridge.py`) and returns a
-single admit/STOP decision. It accepts no comment body, record, or
+single admit/STOP decision. Every decision also carries the canonical
+`agent_os_continuation` payload (#3485): a result that has not returned
+yet is a non-terminal intermediate state (`action: recheck-ckr6-result`,
+`terminal: false`, `blocked: false`) so a host that consumes the payload
+rechecks the same request within its existing finite poll bound instead
+of ending the mission; the payload itself dispatches nothing and carries
+no count or deadline, so the bound is entirely the caller's. An admitted
+result projects `continue-authorized-mission`. A consumed blocked
+result, ambiguous trusted results, and unavailable reads project
+`blocked: true` with no action. Evidence filtered out before selection
+(forged, stale, edited, wrong-request, or malformed result comments) is
+indistinguishable from no result yet and projects the same pending
+recheck: bounded, never an admission, and a genuine result on the same
+thread still wins. The payload grants no authority, and a pending
+projection never admits anything by itself. It accepts no comment body, record, or
 caller-asserted producer identity: comment records come only from the
 server-installed read-only GitHub issue-comment reader
 (`ckr6_github_reader.py`), fed by an injectable GitHub App
@@ -183,8 +197,9 @@ or when the GitHub API read fails — the wrapper returns STOP with
 `HOST_READ_PATH_UNAVAILABLE` (or `github-api-failure`); it never admits on
 caller-pasted JSON, and it never performs a GitHub write. The reader fetches
 one page of at most 100 comments with a 30-second timeout and an 8 MiB
-response bound enforced during the HTTP read; a result past page 1 is missed and fails closed as
-`ckr6-result-not-returned`.
+response bound enforced during the HTTP read; a result past page 1 is missed and projects the pending
+`ckr6-result-not-returned` recheck until the caller's poll bound expires;
+it never admits.
 
 For an admitted, trusted result, the tool now preserves the existing CKR2
 `handoff_projection` (only `known_facts`, `prior_decisions`,
