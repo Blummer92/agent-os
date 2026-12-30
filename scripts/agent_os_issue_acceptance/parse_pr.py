@@ -27,7 +27,7 @@ _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 # anywhere (the #3157 GitHub-effective detector still runs); it never resolves an
 # issue_number and therefore cannot grant closure authority.
 _NON_CLOSING_DIRECTIVE_RE = re.compile(
-    r"^[ \t]*non-closing[ \t]*:[ \t]*(?P<targets>#?\d+(?:[ \t]*,[ \t]*#?\d+)*)[ \t]*$",
+    r"^[ \t]*non-closing[ \t]*:[ \t]*(?P<targets>#?\d+(?:[ \t]*,[ \t]*#?\d+)*)[ \t]*\.?[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
 _NON_CLOSING_TARGET_RE = re.compile(r"#?(\d+)")
@@ -387,8 +387,10 @@ def dual_implemented_issue_claims(
     merging the prerequisite bug's fix must not carry closing semantics for
     the parent task, which stays linked as dependency/consumer evidence
     ("Part of #2854", "Refs #2854") instead of a second closing keyword.
-    Cross-repository targets are excluded: GitHub never merge-closes them and
-    the authoritative parser already routes them to manual review.
+    Cross-repository targets are excluded from this dual-claim projection
+    only; GitHub can merge-close them when the merger has permission, so
+    closing-reference admission (``closing_reference_conflicts``) refuses
+    them, and the authoritative parser routes them to manual review.
     """
     targets = sorted(
         {reference.target for reference in detected if reference.target.startswith("#")}
@@ -491,25 +493,32 @@ def closing_reference_conflicts(title: object, body: object, issue: int) -> bool
     contradicting it, and no other closing reference anywhere: every raw
     closing match in the unmasked body must be that directive, so negated,
     mid-sentence, quoted, commented, or code-span closing wording fails
-    closed. Cross-repository targets never merge-close and stay out of scope.
+    closed. Cross-repository targets are conflicts too: GitHub merge-closes
+    ``owner/repo#N`` when the merger has permission there, so no closing
+    reference to another repository may ride along. The directive line must
+    also end at its target (one optional period aside): trailing prose such
+    as ``Closes #N? No, this is partial`` is a contradiction, not a directive.
     """
     text = body if type(body) is str else ""
     detected = detect_github_effective_closing_references(
         text, title if type(title) is str else ""
     )
-    same_repo = [ref for ref in detected if ref.target.startswith("#")]
-    if any(ref.target != f"#{issue}" for ref in same_repo):
+    if any(ref.target != f"#{issue}" for ref in detected):
         return True
-    if not same_repo:
+    if not detected:
         return False
-    if any(ref.source == "title" for ref in same_repo):
+    if any(ref.source == "title" for ref in detected):
         return True  # a title cannot carry the standalone body directive
-    explicit, part_of, _looking, spans = _linkage_claims(
-        _mask_non_authoritative_markdown(text)
-    )
+    masked = _mask_non_authoritative_markdown(text)
+    explicit, part_of, _looking, spans = _linkage_claims(masked)
     _masked, declared_non_closing = _extract_non_closing_directive(text)
     if explicit != {issue} or issue in part_of or issue in declared_non_closing:
         return True
+    for _start, end in spans:
+        line_end = masked.find("\n", end)
+        trailing = masked[end:] if line_end == -1 else masked[end:line_end]
+        if not re.fullmatch(r"[ \t]*\.?[ \t]*\r?", trailing):
+            return True
     return any(
         not _overlaps(match.span(), spans)
         for match in _GITHUB_EFFECTIVE_CLOSING_RE.finditer(text)

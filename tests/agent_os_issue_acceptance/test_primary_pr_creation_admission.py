@@ -456,6 +456,16 @@ BODY_3156 = "Part of #2772\n\nThis PR deliberately does **not** close #2772."
     ("t", "Closes #4531\n\nThis does not close #4531.", 4531),
     ("t", "Non-closing: #4531\nCloses #4531", 4531),
     ("t", "Part of #4531\n\n`close #4531` in a code span still counts.", 4531),
+    # F1: GitHub merge-closes cross-repo targets when the merger has
+    # permission there, in prose, standalone, and URL forms alike.
+    ("t", "Part of #4531\nThis fixes octo-org/octo-repo#100.", 4531),
+    ("t", "Part of #4531\nFixes octo-org/octo-repo#100", 4531),
+    ("t", "Part of #4531\nFixes https://github.com/octo-org/octo-repo/issues/100", 4531),
+    ("t", "Closes #4531\nFixes octo-org/octo-repo#100", 4531),
+    # F5: a directive line carrying trailing negation, and a Non-closing
+    # declaration with a trailing period, are contradictions.
+    ("t", "Closes #4531? No — it does not, this is partial.", 4531),
+    ("t", "Closes #4531\nNon-closing: #4531.", 4531),
 ])
 def test_closing_wording_outside_the_standalone_directive_is_refused(title, body, issue):
     pull = _pull(body, title=title)
@@ -469,7 +479,8 @@ def test_closing_wording_outside_the_standalone_directive_is_refused(title, body
     ("t", "Resolves #4531"),
     ("t", "Part of #4531\n\nSummary."),
     ("fix(x): thing (#4531)", "Part of #4531"),
-    ("t", "Part of #4531\n\nCloses other/repo#9 upstream."),
+    ("t", "Closes #4531."),
+    ("t", "Part of #4531\nNon-closing: #4531."),
 ])
 def test_legitimate_linkage_and_standalone_closure_pass(title, body):
     pull = _pull(body, title=title)

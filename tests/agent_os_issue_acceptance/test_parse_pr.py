@@ -248,7 +248,7 @@ def test_2991_repeated_single_target_is_not_dual():
 
 
 def test_2991_cross_repository_target_does_not_trigger():
-    """GitHub never merge-closes cross-repo targets, so they stay out of scope."""
+    """Dual-claim projection only; closing admission refuses cross-repo targets."""
     body = "Fixes #2989\nFixes other/repo#45"
     assert dual_implemented_issue_claims(_closing_refs(body)) == ()
 
