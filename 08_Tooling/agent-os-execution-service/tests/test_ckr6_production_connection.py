@@ -1639,6 +1639,46 @@ def test_ci_debugging_callback_uses_original_host_and_rejects_stale_assignments(
     with pytest.raises(TypeError, match="ckr6-ci-debugging-host-untrusted"):
         bind_ci_debugging_callback(object())
 
+def test_ci_debugging_callback_reports_why_a_repair_did_not_pass():
+    """The owner is told the gateway's reason; a passing repair reports nothing."""
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        AssignmentMetadata, bind_ci_debugging_callback,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from test_ckr6_trusted_host import meta
+
+    owner = meta()
+    host = TrustedCoderHost(SimpleNamespace())
+    host._sessions[owner.task_id] = SimpleNamespace(metadata=owner)
+    reported = []
+    wake = bind_ci_debugging_callback(host, refused=reported.append)
+    assigned = AssignmentMetadata(
+        task_id=owner.task_id, repository=owner.repository,
+        linked_issue_numbers=owner.linked_issue_numbers, pr_number=PR,
+        task_reference="prose", hints=owner.hints)
+    for admitted, reason, output, passed, expected in (
+            (True, "repair-stage-executed", "pass", True, []),
+            (True, "repair-stage-executed", "blocked: no-change", False,
+             ["repair-stage-executed:blocked: no-change"]),
+            (False, "ckr6-not-enforcing", "", False, ["ckr6-not-enforcing"]),
+            (False, "ckr6-not-enforcing", None, False, ["ckr6-not-enforcing"])):
+        host.on_ci_run_completed = lambda *a, **k: SimpleNamespace(
+            admitted=admitted, reason=reason, output=output)
+        reported.clear()
+        assert wake(assigned, PR, "9001") is passed
+        assert reported == expected
+    reported.clear()
+    host.on_ci_run_completed = lambda *a, **k: None
+    assert wake(assigned, PR, "9001") is False and reported == []
+
+    def unavailable(*_, **__):
+        raise RuntimeError("ckr6-repair-attempt-superseded")
+
+    host.on_ci_run_completed = unavailable
+    assert wake(assigned, PR, "9001") is False
+    assert reported == ["ckr6-repair-attempt-superseded"]
+
+
 def test_published_output_matches_binds_exact_reader_arguments(monkeypatch):
     """The original GitObjects fake must observe correct repo, SHAs and recursive tree."""
     from agent_os_execution_service.ckr6_scoped_publisher import published_output_matches
