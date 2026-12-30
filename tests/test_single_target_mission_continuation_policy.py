@@ -38,6 +38,14 @@ def test_single_target_mission_requires_governed_terminal_disposition() -> None:
     for intermediate in ("`I'm checking`", "`I'm tracing`", "`likely mismatch`"):
         assert intermediate in agents
 
+    # R1 (causal QA): resuming/advancing is terminal only when it is the
+    # requested outcome; an authorized next action must still be taken.
+    for phrase in (
+        "Advancement, resumption, or successor identification is a terminal disposition only when that advancement, resumption, or identification is itself the requested outcome",
+        "while an authorized next action remains (for example validation, repair, or publication), continue that action instead of stopping",
+    ):
+        assert phrase in agents
+
 
 def test_historical_routing_does_not_widen_authority_or_create_new_state_model() -> None:
     agents = normalized(MISSION_CONTINUITY)

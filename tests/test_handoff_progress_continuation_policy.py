@@ -111,6 +111,31 @@ def test_agents_router_triggers_resolve_to_existing_sections() -> None:
         ("04_Registry/navigation-alias-registry.md", "Resolving A Named Capability"),
         ("docs/AGENT_OS_LINKED_ARCHITECTURE.md", "Retrieval contract"),
     ):
-        assert path.rsplit("/", 1)[-1] in agents
-        assert f"§ {heading}" in agents
+        # R2 (causal QA): condition, path, and heading must bind on one
+        # trigger line; presence anywhere in the file is not routing.
+        assert any(
+            path in line and f"§ {heading}" in line
+            for line in agents.splitlines()
+        ), f"no single trigger line binds {path} § {heading}"
         assert f"\n## {heading}\n" in (ROOT / path).read_text(encoding="utf-8")
+    step6 = next(
+        line for line in agents.splitlines()
+        if line.startswith("6. For a direct single-target")
+    )
+    assert "`Work on <number>` or `Fix <number>`" in step6
+    assert "01_Shared_Standards/github/mission-continuity.md" in step6
+    assert "§ Single-Target And Successor Missions" in step6
+    assert "before verifying the number" in step6
+    assert "Diagnosis alone is never completion" in step6
+
+
+def test_agents_research_bullet_is_exact_and_not_reversed() -> None:
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert (
+        "- An investigation rests on real research: open the files, run the "
+        "checks, or read the sources. Never present an assumption as a finding."
+        in agents.splitlines()
+    )
+    assert "present an assumption as a finding" not in agents.replace(
+        "Never present an assumption as a finding", ""
+    )
