@@ -3,6 +3,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
+ORCHESTRATOR_OVERLAY = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
+SIDE_MISSION = ROOT / "01_Shared_Standards/github/side-mission-continuity.md"
 ORCHESTRATOR = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 
 
@@ -11,7 +13,7 @@ def normalized(path: Path) -> str:
 
 
 def test_successful_subordinate_mutation_requires_readback_and_parent_continuation() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(ORCHESTRATOR_OVERLAY)
     assert "Treat every successful subordinate GitHub mutation during an unfinished finite mission" in workflow
     assert "provisional intermediate evidence, never as parent-mission completion by itself" in workflow
     assert "Read back the canonical mutated target to prove persistence/currentness" in workflow
@@ -26,6 +28,6 @@ def test_multi_target_cursor_continues_after_item_local_success() -> None:
 
 
 def test_process_bug_capture_does_not_replace_parent_mission() -> None:
-    workflow = normalized(AGENTS)
+    workflow = normalized(SIDE_MISSION)
     assert "treat bug capture as subordinate bookkeeping rather than a terminal outcome" in workflow
     assert "continue the still-authorized parent mission without requiring another user prompt" in workflow

@@ -16,8 +16,9 @@ one assignment; another assignment needs its own claim, checkout and connection.
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ..ckr6_scheduler_dispatch import (
@@ -25,10 +26,12 @@ from ..ckr6_scheduler_dispatch import (
 )
 from ..coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
 from ..coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
+from ..coding_worker_lesson_session import LessonTask
 from ..coding_worker_sandbox import require_installed
 from ..coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
 from ..lesson_reader_composition import SelectedLessonRowReader
 from .assignment_completion import AssignmentCompletion
+from .challenge_wiring import host_challenge_settings
 from .host import TrustedTaskMetadata
 from .journal import FileTaskRequestJournal
 
@@ -66,11 +69,14 @@ class AssignmentConnection:
         self._lesson_reader = lesson_reader
         self._receipts = WorkerOutputReceipts(output_journal, workspace)
         self._launcher = (worker_settings.get("executable_path"), workspace.work_tree)
+        # F3: lesson-challenge sink installed from host env, default off.
+        # Explicit worker_settings win; the worker never sees this config.
+        settings = {**host_challenge_settings(os.environ), **worker_settings}
         self._worker = ProtectedClaudeCodingWorkerHost(
             request=worker_request, workflow_id=self._claim["workflow_id"],
             expected_owner=self._claim["owner"], working_directory=workspace.work_tree,
             receipt_writer=self._receipts.write, receipt_reader=self._receipts.read,
-            workspace_reader=workspace, environment=worker_environment, **worker_settings)
+            workspace_reader=workspace, environment=worker_environment, **settings)
 
     def install(self, service: Any, *, trusted_coder_host: Any,
                 read_verified_qa: Callable[[str], Any], read_transport: Any,
@@ -101,6 +107,26 @@ class AssignmentConnection:
                 raise ConnectionInvalid("ckr6-repair-host-service-mismatch")
             ci_callback = bind_ci_debugging_callback(trusted_coder_host)
 
+        def lesson_task() -> LessonTask:
+            """The approved task as the producer asked it, from current owner approval."""
+            from ..ckr6_github_bridge import _request
+            from .autonomous_producer import approved_lesson_request
+            from .task_approval import _read_criteria
+
+            pr_number, head = self._claim["pr_number"], self._claim["head_sha"]
+            admitted = service.verify_coding_head(pr_number, head)
+
+            def require_current() -> None:
+                if service.verify_coding_head(pr_number, head) != admitted:
+                    raise ConnectionInvalid("ckr6-connection-admission-changed")
+
+            envelope, groups = approved_lesson_request(
+                service.assignment(self._claim["repository"], pr_number),
+                _read_criteria(read_transport, admitted[1]),
+                pr_number=pr_number, head_sha=head)
+            return LessonTask(replace(_request(envelope), approved_criterion_groups=groups),
+                              self._claim["repository"], self._claim["issue_number"], head, require_current)
+
         def on_verified_head(proof: Any) -> bool:
             if self._request.operation is CodingWorkerOperation.REPAIR:
                 return False
@@ -108,7 +134,7 @@ class AssignmentConnection:
                 service=service, pr_number=self._claim["pr_number"], head_sha=proof.head_sha,
                 scheduler_claim=self._claim, worker_request=self._request,
                 repository=self._repository,
-                **self._worker.trusted_scheduler_ports(self._lesson_reader))
+                **self._worker.trusted_scheduler_ports(self._lesson_reader, lesson_task=lesson_task))
             # Recovery of the original claim from its receipt returns True.
             return outcome is True or getattr(outcome, "status", None) == "pass"
 

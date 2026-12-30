@@ -95,6 +95,12 @@ and retry outcome must match exactly: `sufficient -> consumed`,
 `unavailable-safe-fallback -> unavailable-or-failed`. Only the first two
 pairs can admit retry mutation; a blocked early `manual-review` with no
 retry outcome remains valid STOP evidence when bound to the exact attempt.
+A failed-repair search that completes and finds no applicable lesson is a
+verified no-match (`not-needed -> not-material`, disposition
+`no-relevant-lesson`, basis `independent-assessment-complete`) and admits
+the retry boundary whatever the caller declared (#2142); unavailable,
+incomplete or failed retrieval and unsatisfied explicit lesson/library
+requirements still block as `unavailable-or-failed`.
 Failed-repair results must not claim first-hypothesis admission. A valid
 blocked result is returned as STOP evidence. The bounded
 `unknown`/`ckr6-result-unavailable` infrastructure fallback is STOP evidence
@@ -123,6 +129,16 @@ grant: the host must still call the consumer and enforce the issue-start and fai
 boundaries in #2425 itself. No host invocation of this consumer is
 proven by the repository tests; live host consumption remains owned by
 #2425/#3559.
+
+## When no lesson applies
+
+For issue start, a complete lesson search that finds nothing applicable returns
+`not-needed` with `no-applicable-lesson-after-complete-snapshot` and admits, also
+when the request set `specialized_knowledge_required` to `true`. Work continues
+without a reworded resubmission. A failed or partial read, an unreadable row, an
+explicitly referenced lesson or required library that the search does not
+satisfy, and `manual-review` still block. Failed-repair admission is unchanged.
+The protected model gateway and the fulfillment lookup apply the same rule.
 
 ## PR Conversation comments
 

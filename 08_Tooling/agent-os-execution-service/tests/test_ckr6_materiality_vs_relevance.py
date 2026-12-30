@@ -1,11 +1,10 @@
-"""Materiality and relevance are distinct CKR6 decisions (#3690 audit).
+"""Materiality and relevance are distinct CKR6 decisions (#3690 audit, #4539).
 
-Reproduces the live #4102/#4103/#4104/#4105 producer outcome offline: the
-exact request shape, with ``specialized_knowledge_required=true`` and no
-relevant eligible lesson, is ``insufficient`` and blocks. The same task with
-materiality omitted is classified by the existing #2780 issue-start contract
-(``inferred-not-material``) and is ``not-needed``. "No matching lesson" never
-becomes "not material", and the gate consumes exactly the producer decision.
+Uses the live #4102/#4103/#4104/#4105 request shape. A complete lesson search
+that finds nothing applicable is ``not-needed`` and lets work continue, also when
+the caller said specialized knowledge was required (#4539). It stays recorded as
+caller-asserted material. A search that failed, was partial, or could not satisfy
+an explicitly required lesson or library still blocks.
 """
 from __future__ import annotations
 
@@ -65,15 +64,42 @@ def _produce(materiality, rows=()):
     )
 
 
-# --- hard negatives: material work with no applicable lesson still blocks ---
+# --- a verified search with no applicable lesson lets work continue (#4539) ---
 
 @pytest.mark.parametrize("rows", [(), tuple(_unrelated_row(n) for n in range(10, 15))])
-def test_caller_asserted_material_without_relevant_lesson_blocks(rows):
+def test_caller_asserted_material_without_relevant_lesson_continues(rows):
     result = _produce(True, rows)
     assert result["materiality_source"] == "caller-asserted-material"
-    assert result["lesson_retrieval_status"] == "insufficient"
-    assert result["selection_reason_codes"] == ["no-relevant-candidate"]
+    assert result["lesson_retrieval_status"] == "not-needed"
+    assert result["selection_reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
     assert result["selected_lesson_ids"] == []
+    assert result["substantial_hypothesis_admissible"] is True
+
+
+# --- hard negatives: genuine failures still block ---
+
+def _raise(_query):
+    raise TimeoutError("unavailable")
+
+
+def _partial(_query):
+    return {"results": [], "has_more": True, "next_cursor": None}
+
+
+@pytest.mark.parametrize("changes", [
+    {"execute_read": _raise},
+    {"execute_read": _partial},
+    {"execute_read": None},
+    {"execute_read": _reader(()), "known_knowledge_refs": ("LL-999",)},
+    {"execute_read": _reader(()), "library_hints": ("Notion API",)},
+    {"execute_read": _reader(({"id": "malformed"},))},
+], ids=["read-fails", "partial-read", "no-reader", "required-lesson-missing",
+        "required-library-uncovered", "unreadable-row"])
+def test_a_search_that_did_not_complete_or_satisfy_still_blocks(changes):
+    result = activate_issue_start_lesson_preflight(
+        **LIVE_4105_REQUEST, specialized_knowledge_required=True, **changes,
+    )
+    assert result["lesson_retrieval_status"] != "not-needed"
     assert result["substantial_hypothesis_admissible"] is False
 
 
@@ -102,8 +128,8 @@ def test_library_hint_makes_inferred_materiality_material_again():
 
 # --- the gate consumes the producer decision once, without re-deciding ---
 
-def _bridge_result(materiality):
-    raw = _produce(materiality)
+def _bridge_result(materiality, rows=()):
+    raw = _produce(materiality, rows)
     return {
         "operation": "issue-start",
         "repository": "Blummer92/agent-os",
@@ -133,7 +159,7 @@ def _bridge_result(materiality):
     }
 
 
-def _thread(materiality):
+def _thread(materiality, recorded=None):
     envelope = {
         "operation": "issue-start",
         "repository": "Blummer92/agent-os",
@@ -154,7 +180,8 @@ def _thread(materiality):
     result_id = REQUEST_ID + 15
     result = {
         "id": result_id,
-        "body": bridge.serialize_ckr6_result_comment(_bridge_result(materiality), request_comment_id=REQUEST_ID),
+        "body": bridge.serialize_ckr6_result_comment(
+            _bridge_result(materiality) | (recorded or {}), request_comment_id=REQUEST_ID),
         "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
         "created_at": "2026-11-24T02:33:51Z",
         "updated_at": "2026-11-24T02:33:51Z",
@@ -172,8 +199,22 @@ def _gate(comments, head=HEAD, pr=PR):
     )
 
 
-def test_gate_blocks_exactly_the_live_4105_insufficient_result():
+def test_gate_admits_caller_material_work_when_no_lesson_applies():
     decision = _gate(_thread(True))
+    assert (decision.admitted, decision.reason_code, decision.status) == (
+        True, "admitted", "not-needed")
+
+
+# The verdict recorded on #4105 before #4539. The gate reads a recorded verdict
+# and does not decide it again, so that record still blocks.
+RECORDED_4105 = {
+    "status": "insufficient", "reason_codes": ["no-relevant-candidate"],
+    "notion_read_performed": False, "substantial_hypothesis_admissible": False,
+}
+
+
+def test_gate_blocks_exactly_the_live_4105_insufficient_result():
+    decision = _gate(_thread(True, recorded=RECORDED_4105))
     assert (decision.admitted, decision.reason_code, decision.status) == (
         False, "ckr6-boundary-blocked", "insufficient")
     assert decision.detail == "status=insufficient reason_codes=[no-relevant-candidate]"

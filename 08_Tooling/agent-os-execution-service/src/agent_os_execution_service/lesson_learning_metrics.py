@@ -126,13 +126,14 @@ def _verify_receipts(
     is sufficient, and actually selected the exact (lesson_id,
     source_revision) the receipt claims. Forged, missing-result, wrong-lesson,
     wrong-revision, and stale-head receipts land in ``invalid`` and never
-    count as applied. The first valid receipt for a receipt key stands;
-    a repeat of the same key is an idempotent duplicate, never a double count.
+    count as applied. A repeat of the same key with the same disposition is
+    an idempotent duplicate, never a double count. Receipts for one key that
+    disagree on disposition quarantine the whole key: neither side counts,
+    in either arrival order, and the conflict is reported instead of an
+    order-dependent winner.
     """
-    valid: dict[tuple[object, ...], dict[str, object]] = {}
+    grouped: dict[tuple[object, ...], list[dict[str, object]]] = {}
     invalid = Counter()
-    duplicates = 0
-    conflicting = 0
     for receipt in receipts:
         result = results.get(receipt["ckr6_result_comment_id"])
         if result is None:
@@ -144,15 +145,53 @@ def _verify_receipts(
         if reason is not None:
             invalid[reason] += 1
             continue
-        key = receipt_key(receipt)
-        prior = valid.get(key)
-        if prior is None:
-            valid[key] = receipt
-        elif (prior["disposition"], prior["reason_code"]) == (receipt["disposition"], receipt["reason_code"]):
-            duplicates += 1  # idempotent: never double-counted
-        else:
-            conflicting += 1  # first valid receipt stands; conflict is reported
+        grouped.setdefault(receipt_key(receipt), []).append(receipt)
+    valid: dict[tuple[object, ...], dict[str, object]] = {}
+    duplicates = 0
+    conflicting = 0
+    for key, group in grouped.items():
+        signatures = {(r["disposition"], r["reason_code"]) for r in group}
+        duplicates += len(group) - len(signatures)
+        if len(signatures) > 1:
+            conflicting += len(signatures) - 1
+            continue  # quarantined: no usage event, no applied/skipped count
+        valid[key] = group[0]
     return valid, invalid, duplicates, conflicting
+
+
+
+def verified_lesson_application_events(
+    comments_by_issue: Mapping[int, Iterable[Mapping[str, object]]],
+) -> tuple[dict[str, object], ...]:
+    """Receipt-backed lesson applications, deduplicated once per lesson/task.
+
+    Reuse the existing trusted GitHub author, exact CKR6 result and source-
+    revision verifier. An application is not merely a retrieval, selection,
+    unsupported model claim, or duplicate comment. This read-only output is a
+    safe input to a separately authorized counter reconciler; it grants no
+    Notion write and cannot prove causal improvement.
+    """
+    results, receipts, _malformed = _collect_results_and_receipts(comments_by_issue)
+    valid, _invalid, _duplicates, _conflicting = _verify_receipts(results, receipts)
+    events: dict[tuple[str, str], dict[str, object]] = {}
+    # Sorted so two verified receipts for one lesson/task under different
+    # receipt keys emit the same event regardless of comment order.
+    for receipt in sorted(valid.values(), key=lambda r: (
+            str(r["lesson_id"]), str(r["task_ref"]), str(r["source_revision"]),
+            int(r["ckr6_result_comment_id"]), str(r["reason_code"]))):
+        if receipt["disposition"] != "applied":
+            continue
+        lesson_id, task_ref = receipt["lesson_id"], receipt["task_ref"]
+        mission_key = (lesson_id, task_ref)
+        if mission_key not in events:
+            events[mission_key] = {
+                "lesson_id": lesson_id,
+                "task_ref": task_ref,
+                "source_revision": receipt["source_revision"],
+                "ckr6_result_comment_id": receipt["ckr6_result_comment_id"],
+                "reason_code": receipt["reason_code"],
+            }
+    return tuple(events[key] for key in sorted(events))
 
 
 def project_applied_prs(
@@ -199,11 +238,11 @@ def project_applied_prs(
     # Exact-revision contract: a receipt verified for an OLDER revision of
     # the same lesson is evidence for that revision's projection only, never
     # for this one. lesson_id alone is not enough.
-    lesson_receipts = [
-        r
-        for r in valid.values()
-        if r["lesson_id"] == lesson_id and r["source_revision"] == source_revision
-    ]
+    lesson_receipts = sorted(
+        (r for r in valid.values()
+         if r["lesson_id"] == lesson_id and r["source_revision"] == source_revision),
+        key=lambda r: (str(r["task_ref"]), int(r["ckr6_result_comment_id"]),
+                       str(r["reason_code"])))
     rejected_for_this_lesson = Counter()
     for receipt in receipts:
         if receipt.get("lesson_id") != lesson_id:

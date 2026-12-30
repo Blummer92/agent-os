@@ -79,6 +79,22 @@ REVIEWED_TEST_MIGRATIONS.update({
     _T + "test_ckr6_task_approval::test_registered_session_is_not_itself_approval[<lambda>-missing]":
     _T + "test_ckr6_autonomous_e2e::test_registration_without_owner_record_is_rejected",
 })
+# #4539 (PR #4543) reverses one rule: a verified empty lesson search lets issue
+# start continue even when the caller declared a lesson required. The owner asked
+# for these five IDs to be recorded once their replacements were checked. Failed
+# reads, partial or forged results and explicit requirements still block.
+REVIEWED_TEST_MIGRATIONS.update({
+    _T + "test_ckr6_fulfillment_ci::test_not_needed_without_complete_assessment_evidence_is_red[caller-material]":
+    _T + "test_ckr6_fulfillment_ci::test_b2_verified_not_needed_passes_when_the_caller_declared_material",
+    _T + "test_ckr6_materiality_vs_relevance::test_caller_asserted_material_without_relevant_lesson_blocks[rows0]":
+    _T + "test_ckr6_materiality_vs_relevance::test_caller_asserted_material_without_relevant_lesson_continues[rows0]",
+    _T + "test_ckr6_materiality_vs_relevance::test_caller_asserted_material_without_relevant_lesson_blocks[rows1]":
+    _T + "test_ckr6_materiality_vs_relevance::test_caller_asserted_material_without_relevant_lesson_continues[rows1]",
+    _T + "test_ckr6_result_consumption::test_4254_issue_start_not_needed_without_complete_assessment_never_admits[caller-material]":
+    _T + "test_ckr6_result_consumption::test_4539_issue_start_verified_no_match_admits_caller_declared_material",
+    _T + "test_ckr6_selection_basis::test_failure_and_empty_snapshot_have_identical_status_and_differ_only_in_basis":
+    _T + "test_ckr6_selection_basis::test_failed_read_stays_blocked_while_a_completed_empty_search_admits",
+})
 REVIEWED_TEST_RETIREMENTS = frozenset({
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[False]",
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[True]",

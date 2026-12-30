@@ -403,7 +403,7 @@ def test_completion_through_existing_retrieval_producer(page, expected):
     connector.comments = [result_comment(**result)]
     observation = connector.start(request=request)
     assert observation.reason == "result-consumed"
-    assert observation.completed_no_match is expected
+    assert observation.verified_no_match is expected
 
 
 def test_resume_readback_outage_preserves_request_id_without_posting():
@@ -665,7 +665,7 @@ def test_assessed_no_match_rejects_other_admitted_shapes():
         {**base.result, "status": "sufficient", "selected_lesson_ids": ["LL-111"]},
         {**base.result, "operation": "failed-repair", "mutation_admissible": True},
         {**base.result, "substantial_hypothesis_admissible": False},
-        {**base.result, "materiality_source": "caller-asserted-material"},
+        {**base.result, "notion_read_performed": False},
         {**base.result, "selected_lessons": [{"lesson_id": "LL-111"}]},
     ):
         assert not TaskStartObservation("result-consumed", rid, result).assessed_no_match

@@ -92,10 +92,13 @@ DIAGNOSTIC_PRODUCERS = frozenset((
     "writer.py", "live.py", "create_reservation.py", "admission.py",
     "lesson_approval.py", "verify_live_write.py", "runner.py",
     "catalog.py", "sanitize_receipt.py",
+    "challenge_revision.py", "challenge_review_runner.py",
 ))
 NON_DIAGNOSTIC_CODES = {
     "__init__.py": frozenset(),
     "activation_intent.py": frozenset(),
+    # Prints to the owner's terminal; never part of the sanitized receipt.
+    "activation_witness.py": frozenset(("activation-reader-unavailable",)),
     "auto_publish.py": frozenset((
         "auto-context-untrusted", "auto-create-digest-unverified",
         "auto-draft-defaults-unverified", "auto-enrollment-invalid",
@@ -116,6 +119,10 @@ NON_DIAGNOSTIC_CODES = {
         "learning-qualification-metadata-invalid",
         "learning-qualification-shape-invalid", "learning-stage-invalid",
     )),
+    # Answers the publisher only; its reasons never leave the ports.
+    "publication_ports.py": frozenset((
+        "staged-learning-unavailable", "staged-review-unverified",
+        "standing-policy-expired", "standing-policy-invalid")),
     "learning_journal_ipc.py": frozenset((
         "learning-journal-key-invalid", "learning-journal-keys-unverified",
         "learning-journal-message-invalid",
@@ -159,11 +166,11 @@ def _codes_in(tree):
                 fname = node.func.attr
             else:
                 fname = None
-            if fname in ("WriteBlocked", "ValueError") and node.args:
+            if fname in ("WriteBlocked", "ValueError", "_RunnerBlocked") and node.args:
                 arg = node.args[0]
                 if isinstance(arg, ast.Constant) and type(arg.value) is str:
                     codes.add(arg.value)
-            elif fname in ("_outcome", "_require_complete_query") \
+            elif fname in ("_outcome", "_result", "_require_complete_query") \
                     and len(node.args) >= 2:
                 arg = node.args[1]
                 if isinstance(arg, ast.Constant) and type(arg.value) is str:

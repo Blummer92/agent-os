@@ -11,13 +11,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, fields as dataclass_fields
+from dataclasses import dataclass, fields as dataclass_fields, replace
 from typing import Mapping
 
 from workflow_scheduler.execution.claude_code_executor_adapter import (
     ClaudeCodeAdapterError,
     ClaudeCodeInvocation,
     ClaudeCodeTerminalStatus,
+    ClaudeLessonLaunch,
     build_claude_code_invocation,
     normalize_claude_code_result,
 )
@@ -264,6 +265,7 @@ def build_claude_coding_worker_invocation(
     working_directory: str,
     max_turns: int = 16,
     advisory_context: str | None = None,
+    lesson: ClaudeLessonLaunch | None = None,
 ) -> ClaudeCodingWorkerInvocation:
     """Translate one canonical coding-worker request to the existing Claude CLI adapter."""
 
@@ -278,6 +280,7 @@ def build_claude_coding_worker_invocation(
             authenticated=authenticated,
             working_directory=working_directory,
             max_turns=max_turns,
+            lesson=lesson,
         )
     except ClaudeCodeAdapterError as exc:
         raise ClaudeCodingWorkerAdapterError(str(exc)) from exc
@@ -331,6 +334,20 @@ def _failure_result(
         blocked_reason_or_none=None,
         patch_identity_or_none=None,
         result_sha_or_none=None,
+    )
+
+
+def refused_admission_result(
+    *, request: CodingWorkerRequest, invocation_id: str, reason: str,
+) -> CodingWorkerResult:
+    """This one attempt was not admitted and changed nothing. A fresh admission may still be."""
+    return replace(
+        _failure_result(request=request, invocation_id=invocation_id,
+                        terminal_status=ClaudeCodeTerminalStatus.SUCCEEDED),
+        status=CodingWorkerStatus.BLOCKED,
+        summary="The worker's lesson assessment was not admitted, so it could not edit",
+        blocked_reason_or_none="ckr6-lesson-" + reason,
+        result_id="",
     )
 
 
@@ -553,4 +570,5 @@ __all__ = [
     "ClaudeCodingWorkerInvocation",
     "build_claude_coding_worker_invocation",
     "normalize_claude_coding_worker_result",
+    "refused_admission_result",
 ]
