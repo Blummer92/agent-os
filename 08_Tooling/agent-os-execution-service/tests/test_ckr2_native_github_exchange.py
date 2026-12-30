@@ -1108,7 +1108,7 @@ def test_public_id_one_and_exact_size_boundary_publish(monkeypatch):
 def _history(monkeypatch, rows, original_id=REQUEST_ID):
     monkeypatch.setattr(
         x, "_request_json",
-        lambda method, path, token, data=None, listing=False: [dict(r) for r in rows])
+        lambda method, path, token, data=None, listing=False: list(rows))
     return x._staged_pointers(
         THREAD, {"id": original_id, "created_at": "2026-12-27T04:00:00Z"}, "tok")
 
@@ -1129,6 +1129,7 @@ def test_history_scan_skips_unrelated_rows_before_pointer(staged, monkeypatch):
         {"id": 3003, "body": x.PREPARED_MARKER + "\n[1]", "user": dict(BOT)},
         {"id": 3004, "body": x.PREPARED_MARKER + "\n" + json.dumps(other),
          "user": dict(BOT)},
+        {"id": 3005, "body": None, "user": dict(BOT)},
         {**pointer, "body": pointer["body"] + "\n"},
     ]
     pointers = _history(monkeypatch, rows)
@@ -1151,3 +1152,9 @@ def test_history_listing_bound_is_exact(monkeypatch, count, refused):
             _history(monkeypatch, rows)
     else:
         assert _history(monkeypatch, rows) == []
+
+
+def test_history_non_dict_row_is_incomplete(monkeypatch):
+    with pytest.raises(x.NativeGithubExchangeRefused,
+                       match="^native-stage-lookup-incomplete$"):
+        _history(monkeypatch, [["not-a-row"]])
