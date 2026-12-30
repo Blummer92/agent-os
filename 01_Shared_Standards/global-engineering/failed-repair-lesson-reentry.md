@@ -47,3 +47,9 @@ Issue #1901 established the retry-specific CKR6 boundary. Issue #2635 sharpens t
 When failed validation proves a syntax, parse, collection, or structural defect introduced by a broad/generated edit and the same transformation can recur elsewhere in the changed file set, the first reported location is evidence of a defect class, not evidence that the class occurs only once. Before the next repair mutation, inspect the full bounded changed file set for the same transformation pattern. After repair, run the smallest available syntax/compile/structural check that can detect another occurrence before publishing a new head.
 
 This requirement composes with the existing failed-repair CKR6 re-entry boundary; it does not authorize a retry, create a parser framework, or replace exact-head validation. If the active execution surface cannot perform the bounded same-pattern inspection/check, preserve that capability blocker rather than claiming the first-site repair is exhaustive.
+
+## After a verified repair
+
+Publish one review comment for the verified head with
+`08_Tooling/agent-os-execution-service/docs/ckr6-post-repair-review.md`. The
+comment is advisory and never a condition of the repair.

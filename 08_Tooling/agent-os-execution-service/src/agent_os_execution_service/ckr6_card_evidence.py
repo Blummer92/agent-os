@@ -1262,7 +1262,10 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
                     if job.get("status") == "completed"
                     else job.get("conclusion") is not None)
                 or type(job.get("name")) is not str
-                or _CI_JOB_NAME.fullmatch(job["name"]) is None
+                # A skipped job can keep its unexpanded ${{ }} expression as its
+                # name. Only failed jobs are ever displayed by name.
+                or (job.get("conclusion") != "skipped"
+                    and _CI_JOB_NAME.fullmatch(job["name"]) is None)
                 for job in jobs
             ):
                 continue
