@@ -37,6 +37,10 @@ from ..ckr6_gate_revalidate import (
     select_run,
 )
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_mutation_gate import (
+    EVENT_INVALID, ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING, _pr_parent_issue,
+)
+from .github_transport import GitHubTransportError
 from .admission_status import CONTEXT as ADMISSION_CONTEXT
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
@@ -642,10 +646,16 @@ class Ckr6AutonomyService:
             clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
     def read_live_head(self, pr_number: int) -> str:
-        """Fresh read (read credential) of an open PR's current head SHA.
+        """Fresh read (read credential) of an open PR's current head SHA."""
+        return self.read_live_binding(pr_number)[0]
 
-        Used just before an admission status is written, so a verdict for a
-        head that has since moved is never published.
+    def read_live_binding(self, pr_number: int) -> tuple[str, int | None, str | None]:
+        """Fresh (head, parent issue, link error) for one open PR, one read.
+
+        Used just before an admission status is written, so a verdict whose
+        head or issue binding has since changed is never published. A
+        missing parent is ``(head, None, None)``; an ambiguous or malformed
+        link reports its reason code instead of guessing a parent.
         """
         pull = self._transport.read_pull(pr_number)
         head = pull.get("head") if isinstance(pull, Mapping) else None
@@ -654,7 +664,12 @@ class Ckr6AutonomyService:
                 or pull.get("state") != "open" or type(sha) is not str
                 or _SHA.fullmatch(sha) is None):
             raise ValueError("ckr6-admission-live-head-unavailable")
-        return sha
+        try:
+            parent = _pr_parent_issue(pull, pr_number)
+        except ValueError as exc:
+            code = str(exc)
+            return sha, None, code if code in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
+        return sha, parent, None
 
     def verify_coding_head(self, pr_number: int, head_sha: str
                            ) -> tuple[AggregateReceipt, ScopedTaskApproval]:
@@ -751,30 +766,47 @@ class Ckr6AutonomyService:
         """Fresh read (read credential) of the newest status for head/context."""
         if not self._valid_status_binding(head, context, state, digest):
             return False
-        return self._newest_written_status(head, context) == (state, _STATUS_PREFIX + digest)
+        try:
+            recorded = self._newest_written_status(head, context)
+        except GitHubTransportError:
+            return False
+        return recorded == (state, _STATUS_PREFIX + digest)
 
     def read_admission_status(self, head: str) -> tuple[object, object] | None:
         """The admission (state, description) this host's writer last posted on a head."""
         return self._newest_written_status(head, ADMISSION_CONTEXT)
 
     def _newest_written_status(self, head: str, context: str) -> tuple[object, object] | None:
-        """Newest status for head/context, only when the dedicated writer posted it."""
+        """Newest writer-posted status for head/context.
+
+        ``None`` means verified absence in a complete history. Anything
+        that makes the displayed status unprovable -- no configured writer
+        identity, a malformed or duplicate-id history, or a newest row
+        from another writer -- raises the existing incomplete-history
+        error instead of collapsing into absence, so a denial can still
+        supersede a possibly obscured success and a success is never
+        issued or credited on unknown history.
+        """
         if self._writer_id is None:
-            return None
+            raise GitHubTransportError("github-status-history-incomplete")
         received = self._transport.list_commit_statuses(head)
         if type(received) not in (tuple, list) or any(not isinstance(r, Mapping) for r in received):
-            return None
+            raise GitHubTransportError("github-status-history-incomplete")
         rows = [r for r in received if r.get("context") == context]
-        ids = [row.get("id") for row in rows]
-        if (not rows or any(type(value) is not int or value <= 0 for value in ids)
-                or len(set(ids)) != len(ids)):
+        if not rows:
             return None
+        ids = [row.get("id") for row in rows]
+        if (any(type(value) is not int or value <= 0 for value in ids)
+                or len(set(ids)) != len(ids)):
+            raise GitHubTransportError("github-status-history-incomplete")
         latest = max(rows, key=lambda row: row["id"])
         creator = latest.get("creator")
         if not (isinstance(creator, Mapping) and creator.get("login") == self._writer
                 and creator.get("type") == "Bot" and type(creator.get("id")) is int
                 and creator["id"] == self._writer_id):
-            return None
+            raise GitHubTransportError("github-status-history-incomplete")
+        if type(latest.get("state")) is not str or type(latest.get("description")) is not str:
+            raise GitHubTransportError("github-status-history-incomplete")
         return latest.get("state"), latest.get("description")
 
 

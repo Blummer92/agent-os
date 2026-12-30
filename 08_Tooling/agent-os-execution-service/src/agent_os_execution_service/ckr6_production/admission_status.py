@@ -49,6 +49,8 @@ class AdmissionStatusWriter:
 
     def publish(self, decision: GateDecision) -> str:
         state, description = admission_status(decision)
-        self._transport.create_commit_status(
+        status_id = self._transport.create_commit_status(
             self._head, state=state, context=CONTEXT, description=description)
+        if type(status_id) is not int or status_id < 1:
+            raise ValueError("ckr6-admission-unconfirmed")
         return state

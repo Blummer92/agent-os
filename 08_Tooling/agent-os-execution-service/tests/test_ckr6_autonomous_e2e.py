@@ -83,6 +83,7 @@ class FakeGitHub:
         self.head = A
         self.issue_body = BODY
         self.pr_state, self.merge_commit = "open", None
+        self.pr_body = None
         self.issue_state, self.issue_state_reason = "open", None
         self.comments: list[dict] = []
         self.statuses: dict[str, list[dict]] = {}
@@ -146,7 +147,8 @@ class FakeGitHub:
             self.on_pull_read()
         side = {"repo": {"full_name": REPO}}
         files = self._compare(BASE, self.head)["files"]
-        return {"id": 9001, "number": PR, "state": self.pr_state, "body": f"Part of #{ISSUE}",
+        return {"id": 9001, "number": PR, "state": self.pr_state,
+                "body": self.pr_body if self.pr_body is not None else f"Part of #{ISSUE}",
                 "merged": self.merge_commit is not None, "merge_commit_sha": self.merge_commit,
                 "changed_files": len(files),
                 "head": {**side, "ref": "ckr6-work", "sha": self.head},
@@ -1343,7 +1345,8 @@ def test_publish_admission_posts_failure_with_the_reason_code(world, monkeypatch
     world.cycle()
     run = _admission_harness(world, monkeypatch, tmp_path)
 
-    code, _built, writers = run(dict(world.gh.pull(), body=f"Part of #{ISSUE + 7}"))
+    world.gh.pr_body = f"Part of #{ISSUE + 7}"  # live binding matches the event
+    code, _built, writers = run(world.gh.pull())
     out = json.loads(capsys.readouterr().out)
     assert code == 1
     assert writers == [A]
@@ -1351,6 +1354,30 @@ def test_publish_admission_posts_failure_with_the_reason_code(world, monkeypatch
     rows = _admission_rows(world, A)
     assert len(rows) == 1 and rows[0]["state"] == "failure"
     assert rows[0]["description"] == "ckr6 blocked: " + out["decision"]["reason_code"]
+
+
+def test_publish_admission_link_removal_supersedes_success_and_drift_blocks(
+        world, monkeypatch, tmp_path, capsys):
+    """A1/A2 end to end: drift blocks success; a fresh link denial replaces it."""
+    registered(world)
+    world.cycle()
+    run = _admission_harness(world, monkeypatch, tmp_path)
+    assert run(world.gh.pull())[0] == 0
+    capsys.readouterr()
+    assert [row["state"] for row in _admission_rows(world, A)] == ["success"]
+
+    evaluated = world.gh.pull()
+    world.gh.pr_body = "no link"  # link removed after evaluation, same head
+    code, _built, writers = run(evaluated)
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["reason"] == "ckr6-admission-binding-changed"
+    assert [row["state"] for row in _admission_rows(world, A)] == ["success"]
+
+    code, _built, writers = run(world.gh.pull())  # re-evaluated link denial
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["state"] == "published" and out["status_state"] == "failure"
+    assert out["decision"]["reason_code"] == "ckr6-issue-link-missing"
+    assert [row["state"] for row in _admission_rows(world, A)] == ["failure", "success"]
 
 
 def test_publish_admission_posts_nothing_when_the_head_moved(world, monkeypatch, tmp_path, capsys):
@@ -1394,10 +1421,10 @@ def test_publish_admission_loads_the_writer_token_only_after_verification(world,
 
     def recorded_live(pr):
         log.append("live-head")
-        return type(world.host).read_live_head(world.host, pr)
+        return type(world.host).read_live_binding(world.host, pr)
 
     monkeypatch.setattr(world.host, "verify_completed", recorded_verify)
-    monkeypatch.setattr(world.host, "read_live_head", recorded_live)
+    monkeypatch.setattr(world.host, "read_live_binding", recorded_live)
     env = RecordingEnv({"AGENT_OS_CKR6_AUTONOMY": "enabled",
                         "AGENT_OS_CKR6_STATUS_TOKEN": "status-token"})
     run = _admission_harness(world, monkeypatch, tmp_path, env=env)
@@ -1456,6 +1483,7 @@ def test_admission_writer_is_fixed_to_one_head():
     class Transport:
         def create_commit_status(self, sha, *, state, context, description):
             posted.append((sha, state, context, description))
+            return len(posted)
 
     for bad in ("", "A" * 40, A[:-1], A + "0", None, 1):
         with pytest.raises(ValueError, match="ckr6-admission-head-invalid"):
@@ -2640,12 +2668,13 @@ def test_reconcile_admission_auto_publishes_only_trusted_verified_head(monkeypat
     writer_calls = []
     service = SimpleNamespace(
         _transport=SimpleNamespace(read_pull=lambda number: pull),
-        read_live_head=lambda number: A,
+        read_live_binding=lambda number: (A, ISSUE, None),
+        read_admission_status=lambda head: ("success", "ckr6 admitted: none/n/a"),
     )
 
     def decide(args, **kwargs):
         observed.append((args, kwargs["event_payload"]))
-        return gate.GateRun(gate.GateDecision(True, gate.ADMITTED), PR, A)
+        return gate.GateRun(gate.GateDecision(True, gate.ADMITTED), PR, A, ISSUE)
 
     monkeypatch.setattr(gate, "decide", decide)
     monkeypatch.setattr(
@@ -2671,7 +2700,8 @@ def test_reconcile_admission_never_loads_writer_when_head_moves(monkeypatch, cap
     pull = {"number": PR, "state": "open", "head": {"sha": B}}
     service = SimpleNamespace(
         _transport=SimpleNamespace(read_pull=lambda number: pull),
-        read_live_head=lambda number: B,
+        read_live_binding=lambda number: (B, ISSUE, None),
+        read_admission_status=lambda head: None,
     )
     monkeypatch.setattr(
         autonomous_cli, "_admission_writer",

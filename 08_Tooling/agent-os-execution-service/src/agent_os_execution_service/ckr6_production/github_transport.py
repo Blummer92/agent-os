@@ -410,15 +410,24 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-response-invalid")
         return sha
 
-    def create_commit_status(self, sha: str, *, state: str, context: str, description: str) -> None:
-        """One POST with this transport's (status-writer) credential; never retried."""
+    def create_commit_status(self, sha: str, *, state: str, context: str, description: str) -> int:
+        """One POST with this transport's (status-writer) credential; never retried.
+
+        Returns the new status id only when the provider record echoes the
+        exact state, context and description requested; anything else is
+        an unconfirmed write the caller must reconcile by readback.
+        """
         if (type(sha) is not str or not _SHA40.fullmatch(sha) or state not in _STATUS_STATES
                 or type(context) is not str or not context or type(description) is not str
                 or not 0 < len(description) <= 140):
             raise GitHubTransportError("github-status-invalid")
-        self._record(self._call("POST", f"/repos/{self._repository}/statuses/{sha}",
-                                {"state": state, "context": context, "description": description},
-                                expect=201))
+        record = self._record(self._call(
+            "POST", f"/repos/{self._repository}/statuses/{sha}",
+            {"state": state, "context": context, "description": description}, expect=201))
+        if (record.get("state") != state or record.get("context") != context
+                or record.get("description") != description):
+            raise GitHubTransportError("github-status-unconfirmed")
+        return self._positive(record["id"])
 
     def list_commit_statuses(self, sha: str) -> list[dict[str, Any]]:
         """Read complete bounded newest-first status history; never infer absence from page one.
@@ -437,12 +446,9 @@ class GitHubRestTransport:
             if (type(batch) is not list or len(batch) > 100
                     or any(type(r) is not dict for r in batch)):
                 raise GitHubTransportError("github-response-invalid")
-            # On a short final page keep the historical transport shape:
-            # downstream verifiers may refuse malformed synthetic rows.
-            # Full pages, however, must have reliable identities before
-            # pagination can demonstrate that a read is complete.
-            if len(batch) < 100:
-                return [*rows, *batch]
+            # Every page, including a short final page, must carry reliable
+            # identities: a duplicate or malformed id anywhere makes the
+            # history unprovable, never a verified absence.
             ids = [r.get("id") for r in batch]
             if (any(type(value) is not int or value <= 0 for value in ids)
                     or len(set(ids)) != len(ids)
@@ -450,6 +456,8 @@ class GitHubRestTransport:
                 raise GitHubTransportError("github-status-history-incomplete")
             seen.update(ids)
             rows.extend(batch)
+            if len(batch) < 100:
+                return rows
         raise GitHubTransportError("github-status-history-incomplete")
 
     def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:

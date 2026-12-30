@@ -119,7 +119,7 @@ import sys
 from typing import Callable, Mapping
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
-from ..ckr6_mutation_gate import GateRun
+from ..ckr6_mutation_gate import ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING, GateRun
 from ..host_github_read_transport import HostGitHubReadTransport
 from .admission_status import CONTEXT, AdmissionStatusWriter, admission_status
 from .autonomous_dispatch import DurableHeadDispatcher
@@ -271,6 +271,9 @@ def _admission_writer(env: Mapping[str, str], *, head_sha: str):
     token = env.get("AGENT_OS_CKR6_STATUS_TOKEN")
     if type(token) is not str or not token.strip():
         raise ConfigError("agent_os_ckr6_status_token-missing")
+    read_token = env.get("GITHUB_TOKEN", "")
+    if type(read_token) is str and read_token.strip() and token.strip() == read_token.strip():
+        raise ConfigError("agent_os_ckr6_status_token-not-distinct")
     http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
     transport = GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
                                     token_source=env_token_source({"GITHUB_TOKEN": token}))
@@ -290,17 +293,48 @@ def _publish_admission(service: Ckr6AutonomyService, env: Mapping[str, str], eve
 
 
 def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: GateRun) -> int:
-    """Post one verdict on the exact head it judged, if that head is still live."""
+    """Post one verdict on the exact head/issue it judged, if still live.
+
+    The final read compares the complete decision binding (PR, open
+    state, head and parent issue), not the SHA alone. A link denial with
+    a validated identity publishes only while the live link is still
+    unusable, superseding any prior success on that head. Publication
+    is reported only after an independent readback shows the configured
+    writer's stored status equals the verdict; otherwise the write is
+    unconfirmed and stays pending reconciliation, never blindly retried.
+    """
     binding = {"pr_number": run.pr_number, "head_sha": run.head_sha,
-               "decision": run.decision.as_dict()}
-    if service.read_live_head(run.pr_number) != run.head_sha:
+               "issue_number": run.issue_number, "decision": run.decision.as_dict()}
+    live_head, live_parent, link_error = service.read_live_binding(run.pr_number)
+    if live_head != run.head_sha:
         _emit({"state": "not-published", "reason": "ckr6-admission-head-moved", **binding})
+        return _EXIT_BLOCKED
+    if run.issue_number is not None:
+        expected_parent = None if run.issue_number == run.pr_number else run.issue_number
+        bound = link_error is None and live_parent == expected_parent
+    elif not run.decision.admitted and run.decision.reason_code in (
+            ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS):
+        bound = live_parent is None
+    else:
+        bound = False
+    if not bound:
+        _emit({"state": "not-published", "reason": "ckr6-admission-binding-changed", **binding})
         return _EXIT_BLOCKED
     writer = _admission_writer(env, head_sha=run.head_sha)
     try:
         posted = writer.publish(run.decision)
     except GitHubTransportError as exc:
         _emit({"state": "not-published", "reason": "ckr6-admission-" + exc.reason_code, **binding})
+        return _EXIT_BLOCKED
+    except ValueError:
+        _emit({"state": "not-published", "reason": "ckr6-admission-unconfirmed", **binding})
+        return _EXIT_BLOCKED
+    try:
+        recorded = service.read_admission_status(run.head_sha)
+    except Exception:
+        recorded = None
+    if recorded != admission_status(run.decision):
+        _emit({"state": "not-published", "reason": "ckr6-admission-unconfirmed", **binding})
         return _EXIT_BLOCKED
     _emit({"state": "published", "context": CONTEXT, "status_state": posted, **binding})
     return 0 if run.decision.admitted else _EXIT_BLOCKED
