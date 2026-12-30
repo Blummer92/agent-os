@@ -264,18 +264,19 @@ PR/event/model text. A separate publisher credential, protected worker
 installation and live red -> scoped repair -> publish -> green canary remain
 outside this repository and are **not** activated by this implementation.
 
-The protected host may opt in to `AGENT_OS_CKR6_CONTINUATION=enabled` and
-`AGENT_OS_CKR6_CI_DEBUGGING=enabled` only after its owner-installed
-`load_autonomous_continuation(service)` binds
-`on_verified_ci_failure=bind_ci_debugging_callback(existing_coder_host)`.
-That same Coder host needs a `trusted_repair_runner` built using
-`bind_ci_repair_runner(...)`, the existing authorized Scheduler task and
-the canonical lesson reader. Missing bindings refuse rather than silently
-falling back to advisory-only debugging. Today `bind_ci_repair_runner(...)`
-always refuses with `ckr6-repair-disabled-without-lesson-lock`: a repair launch
-does not yet assess its lessons in its own session before it edits, so the
-source constant `REPAIR_HAS_LESSON_LOCK` is false. The protected installation lives
-outside this repository; merging the PR does not activate it.
+The installed composition (`installed_assignment.load_autonomous_continuation`)
+binds the repair route under `AGENT_OS_CKR6_CONTINUATION=enabled`; there is no
+separate debugging switch. It starts a repair only when all of these hold:
+
+- the owner confirmed `prepare-repair` for that exact Validation run attempt,
+  failed head and coding approval. Each later failure needs its own;
+- the CKR6 ceiling and mode are `enforce`;
+- CKR6's `failed-repair` request is authentic and admitted. A complete search
+  that finds no applicable lesson starts the worker without a lesson session and
+  records `no-applicable-lesson`. A selected lesson is assessed by the worker in
+  its own session before the host lets it edit. A failed search still blocks.
+
+See [repairing a failed run](ckr6-autonomy-units/README.md#repairing-a-failed-validation-run).
 
 **Verified by source, not by production trace:** existing CKR2/CKR11
 retrieval, exact-revision guidance, guarded Scheduler/Claude launch and
@@ -287,9 +288,6 @@ result fields. The prompt goes to Claude on bounded standard input, so the
 4096-byte POSIX argument limit is unchanged and no longer limits lessons. Focused positive/negative tests have been
 added to the existing Scheduler and CKR6 test suites.
 
-**Still required before Ready:** confirm current-head test execution,
-install the protected callback, reconcile publisher receipt compatibility
-under the original grant, prove a real Claude provider receipt and scoped
-Git publication, then observe the new head through CI (green and red-to-red
-with bounded retry). No simulated approval or fake publisher success can
-satisfy these steps.
+**Not verified:** no production host has run this route. The end-to-end chain
+is tested with GitHub, Actions, the CKR6 producer, Notion, the Git database,
+systemd and the sandbox launcher simulated (`tests/test_ckr6_repair_chain.py`).

@@ -26,28 +26,31 @@ from test_ckr6_installed_assignment import (  # noqa: F401
 from test_ckr6_autonomous_e2e import FILES, PARENT
 
 C = "9" * 40  # the repaired head; the world's own "c" commit is out of scope
+D = "8" * 40  # the head after a second repair
+# head -> (its tree, its parent)
+COMMITS = {B: ("2" * 40, base.A), C: ("3" * 40, B), D: ("4" * 40, C)}
 
 
 class RepairGit(base.GitObjects):
     """The same fake Git database, one publication further."""
 
     def get_commit(self, repository, sha):
-        if sha == B:
-            return base.GitCommitSnapshot(sha, "2" * 40, (base.A,))
-        if sha == C:
-            return base.GitCommitSnapshot(sha, "3" * 40, (B,))
+        if sha in COMMITS:
+            tree, parent = COMMITS[sha]
+            return base.GitCommitSnapshot(sha, tree, (parent,))
         return super().get_commit(repository, sha)
 
     def create_tree(self, repository, *, base_tree_sha, entries):
-        if base_tree_sha != "2" * 40:
+        published = {tree: head for head, (tree, _) in COMMITS.items()}
+        if base_tree_sha not in published:
             return super().create_tree(repository, base_tree_sha=base_tree_sha, entries=entries)
         self.writes.append("tree")
         self.entries = tuple(entries)
-        return "3" * 40
+        return next(tree for tree, parent in COMMITS.values() if parent == published[base_tree_sha])
 
     def create_commit(self, repository, *, tree_sha, parent_sha, message):
         super().create_commit(repository, tree_sha=tree_sha, parent_sha=parent_sha, message=message)
-        return C if parent_sha == B else B
+        return next(head for head, (_, parent) in COMMITS.items() if parent == parent_sha)
 
 
 class OneGitHub:
@@ -80,8 +83,8 @@ def _serve_producer_actions(producer, transport):
 
 
 class Repairing(Installed):
-    repairing = False
     lesson_rows: list = []
+    allowed_launches = 2
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -94,11 +97,10 @@ class Repairing(Installed):
         super().owner_grants(**kwargs)
 
     def finish(self):
-        assert len(self.launches()) <= 2, "one coding launch and at most one repair"
+        assert len(self.launches()) <= self.allowed_launches, "no launch without its own approval"
 
     def _learning(self):
-        if not self.repairing:
-            return super()._learning()
+        """One configuration for coding and repair, in enforce mode as repair needs."""
         clock = FakeClock()
         pager = PagedNotion(list(self.lesson_rows))
         self.producer = GitHubApiSim(clock, notion=pager, issues=(ISSUE,))
@@ -118,7 +120,7 @@ class Repairing(Installed):
             _job("Run aggregate validation", "failure"), _job("Agent OS aggregate gate", "failure")]
         return str(check["id"])
 
-    def checkout_published_head(self):
+    def checkout_published_head(self, head=B):
         """What `git fetch && git checkout` of the pushed head leaves behind."""
         tree, gitdir = self.root / "workspaces" / "current", self.root / "workspace-git" / "current"
 
@@ -132,12 +134,12 @@ class Repairing(Installed):
         published = git("rev-parse", "HEAD")
         run_git = GitWorkspace._git
         self.monkeypatch.setattr(GitWorkspace, "_git", lambda view, *args: (
-            lambda out: B.encode() if args[0] == "rev-parse" and out.decode().strip() == published
-            else out)(run_git(view, *(published if a == B else a for a in args))))
+            lambda out: head.encode() if args[0] == "rev-parse" and out.decode().strip() == published
+            else out)(run_git(view, *(published if a == head else a for a in args))))
 
-    def repair_edit(self):
+    def repair_edit(self, old="b = 2", new="b = 3"):
         script = Path(self.binary)
-        script.write_text(script.read_text().replace("b = 2", "b = 3"))
+        script.write_text(script.read_text().replace(old, new))
 
     def prepare_repair(self, run_id, *flags):
         code, (outcome,) = self.command(
@@ -178,7 +180,6 @@ def test_a_red_run_is_repaired_once_under_one_confirmation(host, world, monkeypa
     assert len(run.launches()) == 1, "nothing is repaired without the owner"
 
     run.checkout_published_head()
-    run.repairing = True
     code, offered = run.prepare_repair(failed_run)
     assert (code, offered["state"]) == (0, "repair-awaiting-confirmation"), offered
     assert offered["failed_head_sha"] == B and offered["execution_authorized"] is False
@@ -234,7 +235,6 @@ def test_a_repair_is_offered_only_for_the_current_failure_at_a_clean_failed_head
     failed_run = run.red_validation(B)
     run.world.tick()
     run.reconcile()
-    run.repairing = True
 
     def refused(run_id, *flags, **env):
         code, outcome = run.command("prepare-repair", "--run-id", run_id, *flags,
@@ -258,3 +258,47 @@ def test_a_repair_is_offered_only_for_the_current_failure_at_a_clean_failed_head
     assert again["repair_approval_id"] != offered["repair_approval_id"]
     assert run.installed_assignment().worker_request == run.first_request
     assert len(run.launches()) == 1
+
+
+def test_a_second_red_run_needs_and_gets_its_own_confirmation(host, monkeypatch):
+    for head, (_, parent) in ((C, COMMITS[C]), (D, COMMITS[D])):
+        monkeypatch.setitem(PARENT, head, parent)
+        monkeypatch.setitem(FILES, head, ["src/b.py"])
+    run = host(Repairing)
+    run.allowed_launches = 3
+    run.publish_b()
+    run.reconcile()
+
+    def repair(failed_head, run_id):
+        run.checkout_published_head(failed_head)
+        offered = run.prepare_repair(run_id)[1]
+        assert offered["state"] == "repair-awaiting-confirmation", offered
+        assert offered["failed_head_sha"] == failed_head
+        code, prepared = run.prepare_repair(run_id, "--confirm", offered["repair_approval_id"])
+        assert (code, prepared["state"]) == (0, "repair-prepared"), prepared
+        run.use_repair_request()
+        run.world.tick()
+        assert run.reconcile() == ("ci-repair-output-awaiting-publication", None)
+        run.owner_grants()
+        assert run.publish_result() == (0, "result-published")
+        return offered["repair_approval_id"]
+
+    first_run = run.red_validation(B)
+    run.world.tick()
+    run.reconcile()
+    run.repair_edit()
+    first = repair(B, first_run)
+
+    run.world.tick()
+    assert run.reconcile()[0] == "producer-dispatched"
+    run.world.run_producer()
+    second_run = run.red_validation(C)
+    run.world.tick()
+    assert run.reconcile() == ("validation-failed", f"ckr6-validation-run-failed: {second_run}")
+    assert len(run.launches()) == 2, "the first confirmation does not cover a later failure"
+
+    run.repair_edit("b = 3", "b = 4")
+    assert repair(C, second_run) != first
+    assert run.world.gh.head == D
+    assert len(run.launches()) == 3
+    assert (run.root / "workspaces" / "current" / "src" / "b.py").read_text() == "b = 4\n"
