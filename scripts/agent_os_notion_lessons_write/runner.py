@@ -19,9 +19,9 @@ from .sanitize_receipt import VERIFY_STATES as _VERIFY_STATES
 
 
 def parse_table_args(description, arguments, argv):
-    """One table-driven argument parser shared by the private runners."""
     parser = argparse.ArgumentParser(description=description)
-    [parser.add_argument(flag, **options) for flag, options in arguments]
+    pairs = arguments.items() if type(arguments) is dict else arguments
+    [parser.add_argument(flag, **options) for flag, options in pairs]
     return parser.parse_args(argv)
 
 
@@ -78,11 +78,11 @@ def _unverified(reason: str) -> dict:
 from .admission import MAX_EVENT_BYTES, WriteBlocked, admit, verify_current_request
 
 
-_ARGUMENTS = (
-    ("--phase", {"choices": ("admit", "execute"), "required": True}),
-    ("--event", {"type": Path, "required": True}),
-    ("--output", {"type": Path, "required": True}),
-)
+_ARGUMENTS = {
+    "--phase": {"choices": ("admit", "execute"), "required": True},
+    "--event": {"type": Path, "required": True},
+    "--output": {"type": Path, "required": True},
+}
 
 
 def main(argv: list[str] | None = None) -> int:
