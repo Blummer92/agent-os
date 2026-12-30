@@ -654,11 +654,11 @@ def test_concurrent_identical_publish_is_idempotent(
     payload = store.serialize_checkpoint(checkpoint)
     injected = False
 
-    def competing_identical_publish(source: object, destination: object) -> None:
+    def competing_identical_publish(source: object, destination: object, **_options) -> None:
         nonlocal injected
         assert not injected
         injected = True
-        Path(destination).write_bytes(payload)
+        (store.issue_store_dir(root, checkpoint.issue_number) / "checkpoints" / destination).write_bytes(payload)
         raise FileExistsError("simulated concurrent identical writer")
 
     monkeypatch.setattr(store.os, "link", competing_identical_publish)
@@ -677,9 +677,9 @@ def test_concurrent_different_publish_never_overwrites_existing_content(
     competing_payload = b"competing writer content"
     published_path: Path | None = None
 
-    def competing_different_publish(source: object, destination: object) -> None:
+    def competing_different_publish(source: object, destination: object, **_options) -> None:
         nonlocal published_path
-        published_path = Path(destination)
+        published_path = store.issue_store_dir(root, checkpoint.issue_number) / "checkpoints" / destination
         published_path.write_bytes(competing_payload)
         raise FileExistsError("simulated concurrent different writer")
 
@@ -736,6 +736,57 @@ def test_load_checkpoint_by_id_fails_closed_when_quarantined(tmp_path: Path) -> 
 def test_load_checkpoint_by_id_rejects_empty_id(tmp_path: Path) -> None:
     with pytest.raises(TypeError):
         store.load_checkpoint_by_id(tmp_path, 895, "")
+
+
+def test_capacity_is_shared_by_concurrent_appenders(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event, Lock
+
+    monkeypatch.setattr(store, "MAX_RECORDS_PER_ISSUE", 1)
+    original = store._existing_records_footprint
+    ready, second, guard = Barrier(2), Event(), Lock()
+    observed = []
+
+    def sample(directory):
+        result = original(directory)
+        with guard:
+            observed.append(result)
+            index = len(observed)
+        if index == 1:
+            second.wait(timeout=0.5)
+        else:
+            second.set()
+        return result
+
+    monkeypatch.setattr(store, "_existing_records_footprint", sample)
+
+    def append(checkpoint):
+        ready.wait(timeout=2)
+        try:
+            return store.append_checkpoint(tmp_path, checkpoint).already_present
+        except store.CheckpointStoreCapacityExceeded:
+            return "capacity"
+
+    first = make_checkpoint()
+    # Competing independent executions both admit one valid genesis; the
+    # check under test is serialized capacity, not same-execution fork refusal.
+    second_checkpoint = make_checkpoint(source_sha="8" * 40, execution_id="exe-2")
+    assert first.checkpoint_id != second_checkpoint.checkpoint_id
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = list(pool.map(append, [first, second_checkpoint]))
+    assert outcomes.count(False) == outcomes.count("capacity") == 1
+    assert len(observed) == 2 and observed[0][0] == 0 and observed[1][0] == 1
+
+
+def test_exact_load_cannot_follow_a_checkpoint_record_symlink(tmp_path):
+    checkpoint = make_checkpoint()
+    saved = store.append_checkpoint(tmp_path / "trusted", checkpoint)
+    external = tmp_path / "untrusted.json"
+    saved.path.rename(external)
+    saved.path.symlink_to(external)
+    with pytest.raises(store.CheckpointQuarantined):
+        store.load_checkpoint_by_id(tmp_path / "trusted", checkpoint.issue_number, checkpoint.checkpoint_id)
+    assert external.read_bytes() == store.serialize_checkpoint(checkpoint)
 
 
 
@@ -868,3 +919,83 @@ def test_failed_parent_sync_refuses_publication_and_retains_recovery_path(
     second = make_checkpoint(execution_id="independent-execution")
     assert store.append_checkpoint(root, second).already_present is False
     assert {x.checkpoint for x in store.load_checkpoints(root, first.issue_number).valid} == {first, second}
+
+
+# Mutation campaign regressions for the descriptor-pinned directory walk.
+# These assertions exercise the real filesystem and descriptor lifetime,
+# not merely whether a high-level checkpoint round trip succeeds.
+
+
+def test_secure_directory_open_creates_private_nested_directories_and_closes_fd(
+    tmp_path: Path,
+) -> None:
+    import os
+
+    directory = tmp_path / "nested" / "checkpoints"
+    assert not directory.exists()
+    with store._open_directory(directory, create=True) as fd:
+        assert os.path.samestat(os.fstat(fd), directory.stat())
+        assert stat.S_ISDIR(os.fstat(fd).st_mode)
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE(directory.parent.stat().st_mode) == 0o700
+    with pytest.raises(OSError):
+        os.fstat(fd)
+
+
+def test_secure_directory_open_never_creates_missing_parent_on_read(tmp_path: Path) -> None:
+    directory = tmp_path / "missing" / "records"
+    with pytest.raises(FileNotFoundError):
+        with store._open_directory(directory, create=False):
+            pytest.fail("missing checkpoint directory unexpectedly opened")
+    assert not directory.parent.exists()
+
+
+@pytest.mark.parametrize("target_kind", ["file", "directory"])
+def test_secure_directory_open_refuses_symlink_components(tmp_path: Path, target_kind: str) -> None:
+    target = tmp_path / "real-target"
+    if target_kind == "file":
+        target.write_text("unsafe target", encoding="utf-8")
+    else:
+        target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=(target_kind == "directory"))
+    with pytest.raises(store.CheckpointStoreUnavailable):
+        with store._open_directory(link / "hidden", create=True):
+            pytest.fail("symlink component was followed")
+    assert not (target / "hidden").exists()
+
+
+def test_secure_directory_open_rejects_parent_traversal(tmp_path: Path) -> None:
+    path = tmp_path / ".." / "external"
+    with pytest.raises(
+        store.CheckpointStoreUnavailable, match="refusing parent traversal",
+    ):
+        with store._open_directory(path, create=True):
+            pytest.fail("parent traversal was allowed")
+
+
+def test_secure_directory_open_uses_dir_fd_and_nofollow_for_every_component(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+
+    child = tmp_path / "secure" / "records"
+    child.mkdir(parents=True)
+    recorded = []
+    original = os.open
+
+    def observed_open(name, flags, *args, **kwargs):
+        recorded.append((name, flags, kwargs.get("dir_fd")))
+        return original(name, flags, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.os, "open", observed_open)
+        with store._open_directory(child) as fd:
+            assert os.path.samestat(os.fstat(fd), child.stat())
+    assert len(recorded) >= 3
+    assert recorded[0][2] is None
+    assert all(not (flags & (os.O_WRONLY | os.O_RDWR)) for _, flags, _ in recorded)
+    assert all(flags & os.O_DIRECTORY for _, flags, _ in recorded)
+    assert all(flags & os.O_NOFOLLOW for _, flags, _ in recorded)
+    assert all(dir_fd is not None for _, _, dir_fd in recorded[1:])
+

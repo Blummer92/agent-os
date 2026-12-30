@@ -99,6 +99,7 @@ from .closure_admission_actions import (
     ClosureWriteUncertain,
     IssueClosureRequest,
     run_closure_batch,
+    render_evidence_comment,
 )
 from .lifecycle_mutation_guard import LifecycleStateSnapshot
 from .merge_authorization import MergeExecutionObservation
@@ -176,7 +177,12 @@ def github_api_transport(token: str | None) -> Transport:
         except GitHubRequestError as exc:
             if type(exc.status) is int:
                 return exc.status, {}
-            if exc.kind == "transport-unavailable":
+            # A malformed acknowledgement can follow an applied mutation.
+            # A write with no trustworthy response is uncertain, never a
+            # definite failed write; the canonical batch must re-read it.
+            if exc.kind == "transport-unavailable" or (
+                exc.kind == "malformed-response" and method in {"PATCH", "POST", "DELETE"}
+            ):
                 raise ConnectionError("github-transport-unavailable") from exc
             raise RuntimeError(f"github-transport-failed:{exc.kind}") from exc
 
@@ -389,27 +395,6 @@ class GitHubClosureWriter:
         raise RuntimeError(f"github-issue-comment-failed:{status}")
 
 
-def _completion_comment(
-    *,
-    repository: str,
-    issue_number: int,
-    evidence_id: str,
-    evaluator_id: str,
-    receipt_id: str | None,
-) -> str:
-    # Deterministic, verified-facts-only body. No closing keyword, no
-    # host-invented claim about scope, and no other issue reference.
-    return (
-        "Governed closure verified.\n"
-        f"Repository: {repository}\n"
-        f"Issue: {issue_number}\n"
-        "State: closed, reason completed.\n"
-        f"Acceptance evidence: {evidence_id} (evaluator {evaluator_id}).\n"
-        f"Admission receipt: {receipt_id or 'unavailable'}.\n"
-        "Verified by canonical post-write readback."
-    )
-
-
 def _reconcile_closed_items(
     *,
     requests: tuple[IssueClosureRequest, ...],
@@ -451,7 +436,7 @@ def _reconcile_closed_items(
             writer.post_comment(
                 repository,
                 issue_number,
-                body=_completion_comment(
+                body=render_evidence_comment(
                     repository=repository,
                     issue_number=issue_number,
                     evidence_id=request.acceptance.evidence_id,
