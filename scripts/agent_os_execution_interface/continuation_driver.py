@@ -101,4 +101,14 @@ def drive_governed_continuation(adapter: ContinuationAdapter, decide: Callable[[
             return ContinuationDriveResult("blocked", tuple(transitions), ("no-authorized-executable-next-action",))
         adapter.dispatch(decision.action)
         transitions.append(decision.action)
+    # The bound counts dispatches, not the observation that follows the
+    # last one: an admitted result consumed on the final poll dispatches
+    # its continue action as the last transition, and the terminal state
+    # it reaches must report completed, not stalled. One final observe
+    # decides; a further actionable decision still stalls, undispatched.
+    decision = decide(adapter.observe())
+    if decision.terminal:
+        return ContinuationDriveResult("completed", tuple(transitions), decision.reason_codes)
+    if decision.blocked:
+        return ContinuationDriveResult("blocked", tuple(transitions), decision.reason_codes)
     return ContinuationDriveResult("recovery-stalled", tuple(transitions), ("finite-transition-bound-exhausted",))
