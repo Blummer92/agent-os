@@ -1274,7 +1274,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-30T18:42:51Z",
+  "latest_verified_at": "2026-12-30T19:46:01Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
