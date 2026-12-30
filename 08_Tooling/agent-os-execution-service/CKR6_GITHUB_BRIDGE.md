@@ -124,6 +124,16 @@ boundaries in #2425 itself. No host invocation of this consumer is
 proven by the repository tests; live host consumption remains owned by
 #2425/#3559.
 
+## When no lesson applies
+
+For issue start, a complete lesson search that finds nothing applicable returns
+`not-needed` with `no-applicable-lesson-after-complete-snapshot` and admits, also
+when the request set `specialized_knowledge_required` to `true`. Work continues
+without a reworded resubmission. A failed or partial read, an unreadable row, an
+explicitly referenced lesson or required library that the search does not
+satisfy, and `manual-review` still block. Failed-repair admission is unchanged.
+The protected model gateway and the fulfillment lookup apply the same rule.
+
 ## PR Conversation comments
 
 A top-level PR Conversation comment arrives as an `issue_comment` event
@@ -524,13 +534,3 @@ no successful synthetic test or ordinary passing CI may be promoted into an
 actual independent guardrail QA verdict. The card says `Application status:
 Not verified` until real delivery and proof are available. This change makes
 no public disclosure, provider invocation, policy change or authorization.
-
-## When no lesson applies
-
-For issue start, a complete lesson search that finds nothing applicable returns
-`not-needed` with `no-applicable-lesson-after-complete-snapshot` and admits, also
-when the request set `specialized_knowledge_required` to `true`. Work continues
-without a reworded resubmission. A failed or partial read, an unreadable row, an
-explicitly referenced lesson or required library that the search does not
-satisfy, and `manual-review` still block. Failed-repair admission is unchanged.
-The protected model gateway and the fulfillment lookup apply the same rule.
