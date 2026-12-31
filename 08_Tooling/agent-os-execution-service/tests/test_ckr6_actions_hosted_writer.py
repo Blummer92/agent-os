@@ -283,3 +283,111 @@ def test_openai_wire_parses_responses_payload():
             assert "provider-response-invalid" in str(exc)
         else:
             raise AssertionError(bad)
+
+
+_LESSON_JSON = """{"title": "Verify execution, not admission",
+"what_happened": "Admission was green while coding never ran.",
+"what_to_do_next_time": "Require worker receipt bound to exact head.",
+"guardrail": "A skipped job means not executed.",
+"supporting_cases": "Verifying a writer lane; Do not apply: admission-only checks",
+"area": "Automation", "learning_type": "Deployment lesson"}"""
+
+
+def test_agent_authors_validated_lesson_and_no_lesson(_admitted):
+    packet = {"objective": "fix writer"}
+    outcome = {"status": "completed", "changed_paths": ["mod.py"]}
+    lesson = hosted.author_lesson(
+        lambda _p: _LESSON_JSON, packet=packet, outcome=outcome, receipt=_admitted)
+    assert lesson["Lesson Learned"] == "Verify execution, not admission"
+    assert lesson["Source Link"].endswith(f"/pull/{_admitted['pr_number']}")
+    assert hosted.author_lesson(
+        lambda _p: "NO_LESSON", packet=packet, outcome=outcome,
+        receipt=_admitted) is None
+    assert hosted.author_lesson(
+        lambda _p: "not json", packet=packet, outcome=outcome,
+        receipt=_admitted) is None
+    bad_area = _LESSON_JSON.replace("Automation", "Nope")
+    assert hosted.author_lesson(
+        lambda _p: bad_area, packet=packet, outcome=outcome,
+        receipt=_admitted) is None
+
+
+def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
+    lesson = hosted.author_lesson(
+        lambda _p: _LESSON_JSON, packet={"objective": "x"},
+        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)
+    calls = []
+
+    def fake(token, method, path, payload=None):
+        calls.append((method, path))
+        if path.endswith("/query"):
+            return 200, {"results": []}
+        if method == "POST" and path == "/pages":
+            props = payload["properties"]
+            assert props["Status"] == {"select": {"name": "Applied"}}
+            assert props["Surface Before Work?"] == {"checkbox": True}
+            assert "hosted-writer" in str(props["Owner / Agent"])
+            return 200, {"id": "page-1", "url": "https://notion.so/page-1"}
+        return 200, {"id": "page-1", "url": "https://notion.so/page-1",
+                     "properties": {
+                         "Lesson Learned": {"title": [
+                             {"plain_text": lesson["Lesson Learned"]}]},
+                         "Status": {"select": {"name": "Applied"}},
+                         "Surface Before Work?": {"checkbox": True},
+                         "Lesson ID": {"unique_id": {"number": 999}}}}
+
+    receipt = hosted.write_lesson_to_notion(
+        lesson, token="t", source_id="src", agent_identity="hosted-writer:test",
+        task_binding={"pr_number": 4564}, request_fn=fake)
+    assert receipt["status"] == "written" and receipt["readback_verified"] is True
+    assert receipt["lesson_id"] == "LL-999" and receipt["page_id"] == "page-1"
+
+    def dup(token, method, path, payload=None):
+        return 200, {"results": [{"id": "page-0", "url": "https://notion.so/page-0"}]}
+
+    again = hosted.write_lesson_to_notion(
+        lesson, token="t", source_id="src", agent_identity="hosted-writer:test",
+        task_binding={}, request_fn=dup)
+    assert again["status"] == "duplicate-existing" and again["written"] is False
+
+
+def test_lesson_write_ambiguous_create_never_retries(_admitted):
+    lesson = hosted.author_lesson(
+        lambda _p: _LESSON_JSON, packet={"objective": "x"},
+        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)
+    posts = []
+
+    def failing(token, method, path, payload=None):
+        if path.endswith("/query"):
+            return 200, {"results": []}
+        posts.append(path)
+        return 500, {}
+
+    try:
+        hosted.write_lesson_to_notion(
+            lesson, token="t", source_id="src", agent_identity="a",
+            task_binding={}, request_fn=failing)
+    except hosted.HostedWriterBlocked as exc:
+        assert "notion-create-500" in str(exc)
+    else:
+        raise AssertionError("expected block")
+    assert posts == ["/pages"]
+
+
+def test_guided_lesson_reaches_provider_session_prompt(tmp_path, _admitted):
+    seen = {}
+
+    def complete(prompt):
+        seen["prompt"] = prompt
+        return _DIFF
+
+    _ws, request, provider = _openai_provider(tmp_path, _admitted, complete)
+
+    class Carriage:
+        context = "LESSON-TEXT: verify execution not admission"
+
+    prompt, run = provider.guided_launcher(request, Carriage())
+    assert "LESSON-TEXT" in prompt
+    result = run()
+    assert "LESSON-TEXT" in seen["prompt"]
+    assert result.status is CodingWorkerStatus.COMPLETED

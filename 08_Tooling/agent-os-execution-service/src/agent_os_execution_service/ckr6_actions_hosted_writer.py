@@ -633,6 +633,26 @@ def _cli_code(args: argparse.Namespace) -> dict:
         guided_launcher=guided if guidance_reader else None,
     )
     outcome["provider"] = provider_name
+    # Agent authors its lesson in-session (LikeC4 v06); publish job writes it.
+    try:
+        if credential:
+            from .ckr6_model_gateway.provider import HttpProviderBackend
+            _lesson_complete = HttpProviderBackend(
+                "api.anthropic.com", 443, credential, timeout=120.0,
+                wire="anthropic-messages",
+                model=os.getenv("AGENT_OS_HOSTED_WRITER_MODEL") or "claude-sonnet-4-5",
+                max_tokens=2048).complete
+        else:
+            from .ckr6_model_gateway.provider import HttpProviderBackend
+            _lesson_complete = HttpProviderBackend(
+                "api.openai.com", 443, openai_credential, timeout=120.0,
+                wire="openai-responses",
+                model=os.getenv(OPENAI_MODEL_ENV) or OPENAI_DEFAULT_MODEL,
+                max_tokens=2048).complete
+        outcome["lesson"] = author_lesson(
+            _lesson_complete, packet=packet, outcome=outcome, receipt=receipt)
+    except Exception:
+        outcome["lesson"] = None
     patch = outcome.pop("patch")
     (out_dir / "writer.patch").write_bytes(patch)
     (out_dir / "writer-result.json").write_text(
@@ -771,6 +791,197 @@ def _cli_notion_probe(args: argparse.Namespace) -> dict:
     return result
 
 
+# --- Agent-authored lesson -> Notion (LikeC4 v06 intake/decision, v10 writer) ---
+
+_LESSON_AREAS = ("Automation", "Governance", "Testing", "Documentation")
+_LESSON_TYPES = ("Mistake", "Testing lesson", "Deployment lesson",
+                 "Scope/permission lesson", "Trigger lesson", "QA feedback")
+
+
+def author_lesson(complete: Callable[[str], str], *, packet: dict,
+                  outcome: dict, receipt: dict) -> dict | None:
+    """The writer agent authors its own lesson in its execution session.
+
+    One bounded provider call after coding. Returns a validated lesson dict,
+    or None when the agent judges the task not lesson-worthy (NO_LESSON).
+    Invalid agent output fails closed to None with no Notion write.
+    """
+    prompt = (
+        "You are the Agent OS writer agent. You just completed a coding task. "
+        "Author ONE reusable lesson for the Lessons Learned database so another "
+        "agent can learn from it, or reply exactly NO_LESSON if nothing "
+        "reusable was learned. Reply ONLY with JSON, fields: title, "
+        "what_happened, what_to_do_next_time, guardrail, supporting_cases, "
+        "area, learning_type. Each text field max 500 characters. "
+        "supporting_cases: semicolon-separated clauses; first an apply-when "
+        "case, then the closest non-applying case starting with 'Do not apply'. "
+        f"area one of {_LESSON_AREAS}; learning_type one of {_LESSON_TYPES}.\n"
+        f"Objective: {str(packet.get('objective', ''))[:4000]}\n"
+        f"Outcome status: {outcome.get('status')}; changed paths: "
+        f"{outcome.get('changed_paths')}; issue #{receipt['linked_issue_number']}, "
+        f"PR #{receipt['pr_number']}, head {receipt['head_sha']}.")
+    text = complete(prompt).strip()
+    if text == "NO_LESSON":
+        return None
+    if text.startswith("```"):
+        text = text.strip("`").split("\n", 1)[-1].rsplit("```", 1)[0]
+    try:
+        raw = json.loads(text)
+        lesson = {
+            "Lesson Learned": raw["title"],
+            "What Happened": raw["what_happened"],
+            "What To Do Next Time": raw["what_to_do_next_time"],
+            "Guardrail": raw["guardrail"],
+            "Supporting Cases": raw["supporting_cases"],
+            "Area": raw["area"],
+            "Learning Type": raw["learning_type"],
+            "Applies To": ("Notion",),
+            "Source Link": f"https://github.com/{GITHUB_REPOSITORY}/pull/{receipt['pr_number']}",
+        }
+        from scripts.agent_os_notion_lessons_write.catalog import validate_entry
+        validate_entry({"target_lesson_id": None, "properties": lesson})
+    except Exception:
+        return None
+    if lesson["Area"] not in _LESSON_AREAS or lesson["Learning Type"] not in _LESSON_TYPES:
+        return None
+    return lesson
+
+
+def _notion_request(token: str, method: str, path: str,
+                    payload: dict | None = None) -> tuple[int, dict]:
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(
+        "https://api.notion.com/v1" + path, method=method,
+        data=None if payload is None else json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {token}",
+                 "Notion-Version": "2025-09-03",
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return exc.code, {}
+
+
+def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
+                           agent_identity: str, task_binding: dict,
+                           request_fn: Callable = _notion_request) -> dict:
+    """Duplicate scan -> one create (activated) -> exact readback. No retry.
+
+    Reuses the existing catalog validation and property builder (LikeC4 v10
+    writer.execute path). Status/Surface activation is set here under the
+    owner's explicit direction that the agent lesson must be retrievable by
+    another agent; that deviates from the dormant-by-default catalog route.
+    """
+    from scripts.agent_os_notion_lessons_write.catalog import validate_entry
+    from scripts.agent_os_notion_lessons_write.writer import _lesson_properties
+    validate_entry({"target_lesson_id": None, "properties": lesson})
+    if not token or not source_id:
+        raise HostedWriterBlocked("hosted-writer-notion-unavailable")
+    title = lesson["Lesson Learned"]
+    status, found = request_fn(token, "POST", f"/data_sources/{source_id}/query", {
+        "filter": {"property": "Lesson Learned", "title": {"equals": title}},
+        "page_size": 2})
+    if status != 200:
+        raise HostedWriterBlocked(f"hosted-writer-notion-query-{status}")
+    results = found.get("results") or []
+    if results:
+        page = results[0]
+        return {"status": "duplicate-existing", "written": False,
+                "page_id": page.get("id"), "url": page.get("url"),
+                "title": title, "agent": agent_identity, **task_binding}
+    properties = _lesson_properties(lesson)
+    properties["Status"] = {"select": {"name": "Applied"}}
+    properties["Surface Before Work?"] = {"checkbox": True}
+    properties["Owner / Agent"] = {"rich_text": [
+        {"type": "text", "text": {"content": agent_identity[:500]}}]}
+    status, page = request_fn(token, "POST", "/pages", {
+        "parent": {"type": "data_source_id", "data_source_id": source_id},
+        "properties": properties})
+    if status not in (200, 201) or not page.get("id"):
+        # Ambiguous or refused write: never retry, surface the class.
+        raise HostedWriterBlocked(f"hosted-writer-notion-create-{status}")
+    page_id = page["id"]
+    status, readback = request_fn(token, "GET", f"/pages/{page_id}")
+    props = readback.get("properties") or {}
+    def _title() -> str:
+        items = (props.get("Lesson Learned") or {}).get("title") or []
+        return "".join(i.get("plain_text", "") for i in items if isinstance(i, dict))
+    verified = (
+        status == 200 and _title() == title
+        and ((props.get("Status") or {}).get("select") or {}).get("name") == "Applied"
+        and (props.get("Surface Before Work?") or {}).get("checkbox") is True)
+    lesson_id = (props.get("Lesson ID") or {}).get("unique_id") or {}
+    return {"status": "written" if verified else "written-unverified",
+            "written": True, "readback_verified": verified,
+            "page_id": page_id, "url": readback.get("url") or page.get("url"),
+            "lesson_id": f"LL-{lesson_id.get('number')}" if lesson_id.get("number") else None,
+            "title": title, "agent": agent_identity, **task_binding}
+
+
+def _cli_lesson_write(args: argparse.Namespace) -> dict:
+    """Publish-job leg: agent-authored lesson (from writer result) to Notion.
+
+    The provider/agent never holds NOTION_TOKEN; this job does. Receipt is
+    printed and appended to the PR comment by the workflow.
+    """
+    result = _read_json(args.result)
+    receipt = _read_json(args.receipt)
+    if type(result) is not dict or type(receipt) is not dict:
+        raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
+    lesson = result.get("lesson")
+    if not lesson:
+        return {"status": "no-lesson", "written": False}
+    lesson = dict(lesson)
+    if isinstance(lesson.get("Applies To"), list):
+        lesson["Applies To"] = tuple(lesson["Applies To"])
+    return write_lesson_to_notion(
+        lesson, token=os.getenv("NOTION_TOKEN", ""),
+        source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
+        agent_identity=f"hosted-writer:{result.get('provider', 'unknown')}",
+        task_binding={"pr_number": receipt["pr_number"],
+                      "issue_number": receipt["linked_issue_number"],
+                      "head_sha": receipt["head_sha"],
+                      "task_digest": receipt["task_digest"]})
+
+
+def _cli_lesson_canary(args: argparse.Namespace) -> dict:
+    """Real Notion write leg on a genuine lesson from this hosted-writer work.
+
+    Idempotent by exact-title duplicate scan. Content is fixed here, so this
+    proves the Notion write + activation + readback leg only; agent authorship
+    is proven by author_lesson tests and live once a provider credential
+    exists. Labeled plainly in the receipt.
+    """
+    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
+        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    lesson = {
+        "Lesson Learned": "Admission success is not execution: verify the coding job actually runs",
+        "What Happened": ("CKR6 admission succeeded for months while the only coding job "
+                          "required a self-hosted protected runner that was never provisioned, "
+                          "so no coding ever ran and nothing failed visibly."),
+        "What To Do Next Time": ("After admission, verify the downstream execution job exists, "
+                                 "is enabled, has its credential, and produces a worker receipt "
+                                 "bound to the exact head before claiming the writer works."),
+        "Guardrail": ("A green admission or prewrite receipt never proves coding happened. "
+                      "Require claim reservation, provider receipt, patch, and exact-head "
+                      "validation evidence; a skipped job means not executed."),
+        "Supporting Cases": ("Verifying a chat-to-writer lane end to end; "
+                             "Do not apply: checking only that a CKR6 result was admitted"),
+        "Area": "Automation",
+        "Learning Type": "Deployment lesson",
+        "Applies To": ("Notion",),
+        "Source Link": f"https://github.com/{GITHUB_REPOSITORY}/pull/4564",
+    }
+    return write_lesson_to_notion(
+        lesson, token=os.getenv("NOTION_TOKEN", ""),
+        source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
+        agent_identity="hosted-writer:lesson-canary (fixed content, write-leg proof)",
+        task_binding={"pr_number": 4564, "issue_number": 4563,
+                      "head_sha": os.getenv("GITHUB_SHA", ""),
+                      "task_digest": "lesson-canary"})
+
 def _cli_publish(args: argparse.Namespace) -> dict:
     """Publish the bounded patch only if the PR head is unchanged.
 
@@ -858,12 +1069,18 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("canary")
     sub.add_parser("provider-probe")
     sub.add_parser("notion-probe")
+    sub.add_parser("lesson-canary")
+    lw = sub.add_parser("lesson-write")
+    lw.add_argument("--result", required=True)
+    lw.add_argument("--receipt", required=True)
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
                   "publish": _cli_publish, "canary": _cli_canary,
                   "provider-probe": _cli_provider_probe,
-                  "notion-probe": _cli_notion_probe}[args.mode](args)
+                  "notion-probe": _cli_notion_probe,
+                  "lesson-canary": _cli_lesson_canary,
+                  "lesson-write": _cli_lesson_write}[args.mode](args)
     except HostedWriterBlocked as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc)}, sort_keys=True))
         return 1

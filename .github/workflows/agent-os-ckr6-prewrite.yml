@@ -368,6 +368,16 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
+      - name: Write agent-authored lesson into Notion (provider never holds this token)
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-write \
+            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            | tee "$RUNNER_TEMP/lesson-receipt.json"
       - name: Apply patch to the PR branch only if the head is unchanged
         env:
           GITHUB_TOKEN: ${{ github.token }}

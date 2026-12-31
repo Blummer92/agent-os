@@ -37,6 +37,33 @@ and no coding happens. `issue_comment` workflows run from `main`, so
 live ingress works only after this change merges; before merge, only the manual
 canary workflow proves the mechanics on disposable targets.
 
+## LikeC4 path followed
+
+`docs/architecture/overlay/model/views-01-03-ckr6.c4` v01 (chatbot caller ->
+composer -> owner request comment -> Actions classify/execute -> producer ->
+result -> consumer/admission), v03 (begin-coding selector -> prewrite job ->
+prewrite_decision -> receipt -> receipt guard -> claim job -> protected host
+revalidation -> Scheduler stage -> Executor -> worker), v06 in
+`views-04-06-qa.c4` (verified outcome -> EngineeringLearningIntake ->
+lesson_decision), v10 in `views-09-10-ckr2.c4` (catalog validate_entry ->
+writer -> Notion Lessons Learned), v09 (live Notion row -> normalize ->
+bound relevant lessons for the next agent). Deviations, stated plainly: the
+v03 claim job runs GitHub-hosted instead of the never-provisioned self-hosted
+protected runner (same edges, claim fenced by create-only ref), and the agent
+lesson is written activated (Status Applied, Surface Before Work on) under
+the owner's explicit direction instead of the v10 dormant catalog route, so
+another agent can actually retrieve it.
+
+## Agent lesson into Notion
+
+After coding, the writer agent authors its own lesson in-session (one bounded
+provider call; NO_LESSON and invalid output write nothing). The publish job —
+which holds NOTION_TOKEN, the provider never does — duplicate-scans by exact
+title, creates the page with existing catalog validation/property builder,
+sets Status Applied + Surface Before Work, and readback-verifies title,
+status, and surface. Ambiguous create never retries. Receipt binds page ID,
+URL, Lesson ID, agent identity, PR/issue/head/task digest.
+
 ## Use from any supported chat client with the owner's GitHub connection
 
 The client identity (`chatgpt`, `muse`, `instinct`, `claude`) identifies the

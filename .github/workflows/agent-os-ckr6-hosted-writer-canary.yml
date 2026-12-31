@@ -103,6 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m agent_os_execution_service.ckr6_actions_hosted_writer notion-probe
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-canary
           python -m agent_os_execution_service.ckr6_actions_hosted_writer provider-probe \
             | tee "$RUNNER_TEMP/provider-probe.json"
           python - <<'PY'
