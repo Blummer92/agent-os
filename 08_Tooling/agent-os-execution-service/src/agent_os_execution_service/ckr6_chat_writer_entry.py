@@ -8,10 +8,7 @@ steps independently after the comment is posted.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
-import json
-import sys
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -22,8 +19,6 @@ from .ckr6_actions_prewrite import (
     _request_scope,
 )
 from .ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
-from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
-from .ckr6_production.http import UrllibHttpClient
 
 CALLING_AGENTS = frozenset({"chatgpt", "claude", "instinct", "muse"})
 _SCHEMA = "agent-os.chat-writer-entry.v1"
@@ -135,32 +130,3 @@ def prepare_chat_writer_entry(
         task_digest=digest, selector_comment=selector,
     )
 
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Compose a verified, non-authorizing CKR6 chat-writer selector")
-    for flag, kind in (("--pr-number", int), ("--linked-issue-number", int),
-                       ("--head-sha", str), ("--request-comment-id", int)):
-        parser.add_argument(flag, type=kind, required=True)
-    parser.add_argument("--agent", required=True, choices=sorted(CALLING_AGENTS))
-    args = parser.parse_args(argv)
-    try:
-        transport = GitHubRestTransport(
-            UrllibHttpClient(timeout=15, max_response_bytes=4 * 1024 * 1024),
-            repository=GITHUB_REPOSITORY, token_source=env_token_source(),
-        )
-        result = prepare_chat_writer_entry(
-            calling_agent=args.agent, pr_number=args.pr_number,
-            linked_issue_number=args.linked_issue_number,
-            head_sha=args.head_sha, request_comment_id=args.request_comment_id,
-            transport=transport,
-        )
-    except ChatWriterEntryBlocked as exc:
-        print(json.dumps({"status": "blocked", "reason": str(exc)}, sort_keys=True))
-        return 2
-    print(json.dumps(result.to_dict(), sort_keys=True))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

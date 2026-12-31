@@ -226,6 +226,14 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         return {**blocked, "reason": "prewrite-source-unavailable"}
 
 
+def default_transport() -> GitHubRestTransport:
+    """The one live GitHub read transport for Actions entry points."""
+    return GitHubRestTransport(
+        UrllibHttpClient(timeout=15, max_response_bytes=4 * 1024 * 1024),
+        repository=GITHUB_REPOSITORY, token_source=env_token_source(),
+    )
+
+
 def main() -> int:
     # GitHub-native issue_comment events execute only default-branch source.
     if (os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY
@@ -240,10 +248,7 @@ def main() -> int:
         if len(raw) > _MAX_EVENT_BYTES:
             raise PrewriteBlocked("prewrite-event-oversized")
         event = json.loads(raw)
-        transport = GitHubRestTransport(
-            UrllibHttpClient(timeout=15, max_response_bytes=4 * 1024 * 1024),
-            repository=GITHUB_REPOSITORY, token_source=env_token_source(),
-        )
+        transport = default_transport()
         reader = gate.PaginatedIssueCommentReader(token_provider=gate._EnvTokenProvider())
         decision = prewrite_decision(event, transport=transport, reader=reader)
     except (OSError, ValueError, KeyError, TypeError):

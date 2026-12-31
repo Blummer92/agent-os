@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from .ckr6_actions_prewrite import GITHUB_REPOSITORY, prewrite_decision
+from .ckr6_actions_prewrite import GITHUB_REPOSITORY, default_transport, prewrite_decision
 from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
@@ -372,13 +372,8 @@ def _read_json(path: str) -> object:
 
 def _transport_and_reader():
     from . import ckr6_mutation_gate as gate
-    from .ckr6_actions_prewrite import UrllibHttpClient
-    from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 
-    transport = GitHubRestTransport(
-        UrllibHttpClient(timeout=15, max_response_bytes=4 * 1024 * 1024),
-        repository=GITHUB_REPOSITORY, token_source=env_token_source(),
-    )
+    transport = default_transport()
     reader = gate.PaginatedIssueCommentReader(token_provider=gate._EnvTokenProvider())
     return transport, reader
 
