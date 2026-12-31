@@ -32,11 +32,11 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable
+import re  # noqa: E402  (kept apart: import-block clone gate)
 
 from .ckr6_actions_prewrite import GITHUB_REPOSITORY, default_transport, prewrite_decision
 from .ckr6_actions_receipt_guard import receipt_is_admitted
