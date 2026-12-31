@@ -1,5 +1,5 @@
 {
- "commit": "286b7f75c40ff5898246188095d7470e53502a6f",
+ "commit": "5ddc52a565c115a0e1d9dbbda97801334a87a5f5",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -5583,6 +5583,13 @@
     "function"
    ]
   ],
+  "_composed_without_lessons": [
+   [
+    "agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway._composed_without_lessons",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__gateway.py.json",
+    "method"
+   ]
+  ],
   "_compute_batch_rollup": [
    [
     "workflow_scheduler.cli._compute_batch_rollup",
@@ -6524,6 +6531,13 @@
     "agent_os_execution_service.lesson_learning_loop._fetch_comment_record",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_loop.py.json",
     "function"
+   ]
+  ],
+  "_fields": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.ResultPublicationScope._fields",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "method"
    ]
   ],
   "_file_sha256": [
@@ -9788,6 +9802,27 @@
     "function"
    ]
   ],
+  "_repair_packet": [
+   [
+    "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._repair_packet",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_scheduler_host.py.json",
+    "method"
+   ]
+  ],
+  "_repair_wake": [
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection._repair_wake",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "method"
+   ]
+  ],
+  "_repair_with_lessons": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._repair_with_lessons",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ]
+  ],
   "_replay_remote_dependency_preparation": [
    [
     "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
@@ -10357,6 +10392,13 @@
     "function"
    ]
   ],
+  "_result_is_success": [
+   [
+    "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_is_success",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__scheduler_coding_worker_adapter.py.json",
+    "staticmethod"
+   ]
+  ],
   "_result_matches_request": [
    [
     "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
@@ -10661,6 +10703,13 @@
    [
     "workflow_scheduler.adapters.notion_readonly_adapter._sanitized_notion_token",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__notion_readonly_adapter.py.json",
+    "function"
+   ]
+  ],
+  "_scheduler": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._scheduler",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -11497,6 +11546,13 @@
     "workflow_scheduler.governance.dev_validation_codespaces.run_dev_validation_over_codespaces._unobserved_failure",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json",
     "function"
+   ]
+  ],
+  "_unvalidated_head": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._unvalidated_head",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
+    "method"
    ]
   ],
   "_urllib_http_get": [
@@ -12704,6 +12760,13 @@
     "workflow_scheduler.cli.WorkflowSchedulerCLI.approve",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__cli.py.json",
     "method"
+   ]
+  ],
+  "approved_lesson_hints": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_producer.approved_lesson_hints",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_producer.py.json",
+    "function"
    ]
   ],
   "approved_lesson_request": [
@@ -16287,6 +16350,11 @@
     "function"
    ],
    [
+    "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_ci_repair_stage.invoke",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ],
+   [
     "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_control_path.py.json",
     "method"
@@ -16557,6 +16625,11 @@
   "lesson_task": [
    [
     "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.install.lesson_task",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.repair_ports.lesson_task",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
     "function"
    ]
@@ -17861,6 +17934,13 @@
     "function"
    ]
   ],
+  "prepare_repair": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.prepare_repair",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "prepared": [
    [
     "agent_os_execution_service.coding_worker_lesson_session.LessonSession.prepared",
@@ -18508,6 +18588,13 @@
     "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.read_comment_page",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
     "method"
+   ]
+  ],
+  "read_existing_repair": [
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.repair_ports.read_existing_repair",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "function"
    ]
   ],
   "read_facts": [
@@ -19404,6 +19491,20 @@
     "function"
    ]
   ],
+  "repair_metadata": [
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.repair_metadata",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "method"
+   ]
+  ],
+  "repair_ports": [
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.repair_ports",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "method"
+   ]
+  ],
   "report_only_issue_number": [
    [
     "scripts.agent_os_issue_acceptance.parse_pr.report_only_issue_number",
@@ -19487,6 +19588,11 @@
    ],
    [
     "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.install.lesson_task.require_current",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.repair_ports.lesson_task.require_current",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
     "function"
    ],
@@ -19623,7 +19729,7 @@
   ],
   "reread_carriage": [
    [
-    "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_ci_repair_stage.reread_carriage",
+    "agent_os_execution_service.ckr6_scheduler_dispatch._repair_with_lessons.reread_carriage",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
     "function"
    ]
@@ -21046,6 +21152,13 @@
     "function"
    ]
   ],
+  "this_pr": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._latest_run.this_pr",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
+    "function"
+   ]
+  ],
   "time_utils": [
    [
     "workflow_scheduler.time_utils",
@@ -21187,6 +21300,13 @@
     "workflow_scheduler.governance.sudo_admission_inspection.unavailable_sudo_admission",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__sudo_admission_inspection.py.json",
     "function"
+   ]
+  ],
+  "unguided_repair_launcher": [
+   [
+    "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.unguided_repair_launcher",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_scheduler_host.py.json",
+    "method"
    ]
   ],
   "unique": [
@@ -21762,6 +21882,11 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_service.bind_ci_debugging_callback.wake",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection._repair_wake.wake",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
     "function"
    ]
   ],
