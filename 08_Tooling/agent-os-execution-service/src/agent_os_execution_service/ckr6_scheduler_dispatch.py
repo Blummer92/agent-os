@@ -34,7 +34,9 @@ class CodingDispatchBlocked(ValueError):
 # off again. Deliberately not a setting.
 REPAIR_HAS_LESSON_LOCK = True
 
-_SCHEDULER_CLAIM_KEYS = frozenset({
+# Canonical Scheduler claim shape: every route that binds a claim (dispatch,
+# assignment completion, scoped publication) checks against this one set.
+SCHEDULER_CLAIM_KEYS = frozenset({
     "workflow_id", "task_id", "owner", "request_id", "repository",
     "pr_number", "head_sha", "issue_number", "assignment_id",
 })
@@ -207,6 +209,20 @@ def _require_current_bound(repository: Any, scheduler_claim: dict,
     _require_bound_task(repository, scheduler_claim, bound, recovery=True)
 
 
+def _dispatch_guards(repository: Any, scheduler_claim: dict,
+                     require_current: Callable[[], object]) -> tuple[Callable, Callable]:
+    """The (before_provider, authorize_dispatch) pair both launch routes bind.
+
+    One canonical construction so the claimed and repair routes cannot drift
+    on which currentness or authorization check guards a provider launch.
+    """
+    return (
+        lambda bound: _require_current_bound(
+            repository, scheduler_claim, require_current, bound),
+        lambda bound: _authorize_dispatch(repository, scheduler_claim, bound),
+    )
+
+
 def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any],
                           request: CodingWorkerRequest,
                           carriage: GuidanceCarriage) -> bool:
@@ -334,9 +350,8 @@ def _run_claimed_stage(
         task = repository.get_task(worker_request.task_id)
         return task is not None and task.status is TaskStatus.RUNNING
 
-    before_provider = lambda bound: _require_current_bound(
-        repository, scheduler_claim, require_current, bound)
-    authorize_dispatch = lambda bound: _authorize_dispatch(repository, scheduler_claim, bound)
+    before_provider, authorize_dispatch = _dispatch_guards(
+        repository, scheduler_claim, require_current)
 
     def authorized_provider(bound: CodingWorkerRequest) -> CodingWorkerResult:
         authorize_dispatch(bound)
@@ -536,7 +551,7 @@ def verified_head_binding(
             or type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is CodingWorkerOperation.REPAIR
             or type(scheduler_claim) is not dict
-            or set(scheduler_claim) != _SCHEDULER_CLAIM_KEYS):
+            or set(scheduler_claim) != SCHEDULER_CLAIM_KEYS):
         raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
 
     scheduler_claim = dict(scheduler_claim)
@@ -648,7 +663,7 @@ def scheduler_claim_guard(
     It authorizes no dispatch: the execution seam repeats its own checks.
     """
     if (type(scheduler_claim) is not dict
-            or set(scheduler_claim) != _SCHEDULER_CLAIM_KEYS
+            or set(scheduler_claim) != SCHEDULER_CLAIM_KEYS
             or type(worker_request) is not CodingWorkerRequest):
         raise CodingDispatchBlocked("ckr6-scheduler-claim-guard-invalid")
     captured = dict(scheduler_claim)
@@ -898,9 +913,8 @@ def run_verified_ci_repair_stage(
             raise CodingDispatchBlocked("ckr6-repair-reconciliation-not-complete")
         return "pass"
 
-    before_provider = lambda bound: _require_current_bound(
-        repository, scheduler_claim, require_current, bound)
-    authorize_dispatch = lambda bound: _authorize_dispatch(repository, scheduler_claim, bound)
+    before_provider, authorize_dispatch = _dispatch_guards(
+        repository, scheduler_claim, require_current)
 
     _require_bound_task(repository, scheduler_claim, worker_request)
     if material:

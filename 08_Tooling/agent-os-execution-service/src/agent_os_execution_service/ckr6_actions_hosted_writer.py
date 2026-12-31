@@ -1287,6 +1287,23 @@ def _provider_credentials() -> tuple[str, str]:
     return credential, openai_credential
 
 
+def _lesson_challenge_sink() -> tuple[list[dict], Callable]:
+    """Canonical hosted lesson-challenge staging (Zachary, 2026-12-31).
+
+    A retrieved lesson the coder disputes is challenged and repaired, never
+    switched off: reuse the existing host challenge route (request-review
+    sink -> owner review -> challenge_revision in-place lesson revision).
+    The sink stages copies of the proposals into the run artifact; the
+    lesson stays Applied and retrievable throughout.
+    """
+    lesson_challenges: list[dict] = []
+
+    def challenge_sink(_request: Any, proposals: tuple[dict, ...]) -> None:
+        lesson_challenges.extend(dict(item) for item in proposals)
+
+    return lesson_challenges, challenge_sink
+
+
 def _cli_preflight(args: argparse.Namespace) -> dict:
     """Validate credential + provider CLI before the claim exists (F29/F51).
 
@@ -1296,17 +1313,6 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
     """
     credential, openai_credential = _provider_credentials()
     version = None
-    # Lesson challenge (Zachary, 2026-12-31): a retrieved lesson the coder
-    # disputes is challenged and repaired, never switched off. Reuse the
-    # existing host challenge route (request-review sink -> owner review ->
-    # challenge_revision in-place lesson revision); the hosted sink stages
-    # proposals into the run artifact and records the outcome. The lesson
-    # stays Applied and retrievable throughout.
-    lesson_challenges: list[dict] = []
-
-    def challenge_sink(_request: Any, proposals: tuple[dict, ...]) -> None:
-        lesson_challenges.extend(dict(item) for item in proposals)
-
     if credential:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable or not Path(executable).exists():
@@ -1440,16 +1446,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             changed_paths=workspace_changed_paths(workspace),
         )
 
-    # Lesson challenge (Zachary, 2026-12-31): a retrieved lesson the coder
-    # disputes is challenged and repaired, never switched off. Reuse the
-    # existing host challenge route (request-review sink -> owner review ->
-    # challenge_revision in-place lesson revision); the hosted sink stages
-    # proposals into the run artifact and records the outcome. The lesson
-    # stays Applied and retrievable throughout.
-    lesson_challenges: list[dict] = []
-
-    def challenge_sink(_request: Any, proposals: tuple[dict, ...]) -> None:
-        lesson_challenges.extend(dict(item) for item in proposals)
+    lesson_challenges, challenge_sink = _lesson_challenge_sink()
 
     if credential:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")

@@ -18,17 +18,17 @@ from typing import Any
 from .ckr6_actions_prewrite import _pr_binding, prewrite_decision
 from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .ckr6_scheduler_dispatch import (
-    CodingDispatchBlocked, require_protected_scheduler_store, verified_head_binding,
+    SCHEDULER_CLAIM_KEYS, CodingDispatchBlocked, require_protected_scheduler_store,
+    verified_head_binding,
 )
 from .coding_worker_contract import (
     CodingWorkerRequest, CodingWorkerResult, CodingWorkerStatus,
 )
 
 
-_CLAIM_KEYS = frozenset({
-    "workflow_id", "task_id", "owner", "request_id", "repository",
-    "pr_number", "head_sha", "issue_number",
-})
+# The prewrite claim is the canonical Scheduler claim minus the assignment
+# binding only the verified-head route carries.
+_CLAIM_KEYS = SCHEDULER_CLAIM_KEYS - {"assignment_id"}
 
 
 class PublicationBlocked(ValueError):
@@ -200,7 +200,7 @@ def publish_verified_repair_result(
     from .coding_worker_contract import CodingWorkerOperation
     from .ckr_guidance_delivery import LAUNCH_BOUND, NO_APPLICABLE_LESSON, guidance_identity_sha256
 
-    expected_claim_keys = _CLAIM_KEYS | {"assignment_id"}
+    expected_claim_keys = SCHEDULER_CLAIM_KEYS
     if (type(service) is not Ckr6AutonomyService
             or type(scheduler_claim) is not dict
             or set(scheduler_claim) != expected_claim_keys

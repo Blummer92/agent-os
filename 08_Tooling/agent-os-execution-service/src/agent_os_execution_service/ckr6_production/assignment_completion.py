@@ -20,6 +20,7 @@ import json
 import re
 from typing import Any, Callable, Mapping
 
+from ..ckr6_scheduler_dispatch import SCHEDULER_CLAIM_KEYS
 from .learning import VerifiedEngineeringOutcome
 from .autonomous_aggregate import AggregateReceipt
 
@@ -30,10 +31,6 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 # journal. Publication is a separate process and never gates closure.
 _STAGED_LEARNING = frozenset({
     "learning-proposal-staged", "learning-outcome-recorded", "learning-event-already-staged",
-})
-_CLAIM_KEYS = frozenset({
-    "workflow_id", "task_id", "owner", "request_id", "repository",
-    "pr_number", "head_sha", "issue_number", "assignment_id",
 })
 
 
@@ -102,7 +99,7 @@ class AssignmentCompletion:
                  verify_published_output: Callable[[str], bool] | None = None) -> None:
         from .host import TrustedTaskMetadata
 
-        if (type(scheduler_claim) is not dict or set(scheduler_claim) != _CLAIM_KEYS
+        if (type(scheduler_claim) is not dict or set(scheduler_claim) != SCHEDULER_CLAIM_KEYS
                 or type(task_metadata) is not TrustedTaskMetadata
                 or not callable(read_verified_qa)
                 or not callable(getattr(trusted_coder_host, "after_verified_qa", None))
