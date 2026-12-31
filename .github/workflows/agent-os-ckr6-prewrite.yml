@@ -422,6 +422,7 @@ jobs:
           path: |
             ${{ runner.temp }}/writer-out/writer.patch
             ${{ runner.temp }}/writer-out/writer-result.json
+            ${{ runner.temp }}/writer-out/lesson-challenges.json
           if-no-files-found: warn
           retention-days: 1
 

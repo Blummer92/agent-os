@@ -1296,6 +1296,17 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
     """
     credential, openai_credential = _provider_credentials()
     version = None
+    # Lesson challenge (Zachary, 2026-12-31): a retrieved lesson the coder
+    # disputes is challenged and repaired, never switched off. Reuse the
+    # existing host challenge route (request-review sink -> owner review ->
+    # challenge_revision in-place lesson revision); the hosted sink stages
+    # proposals into the run artifact and records the outcome. The lesson
+    # stays Applied and retrievable throughout.
+    lesson_challenges: list[dict] = []
+
+    def challenge_sink(_request: Any, proposals: tuple[dict, ...]) -> None:
+        lesson_challenges.extend(dict(item) for item in proposals)
+
     if credential:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable or not Path(executable).exists():
@@ -1429,6 +1440,17 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             changed_paths=workspace_changed_paths(workspace),
         )
 
+    # Lesson challenge (Zachary, 2026-12-31): a retrieved lesson the coder
+    # disputes is challenged and repaired, never switched off. Reuse the
+    # existing host challenge route (request-review sink -> owner review ->
+    # challenge_revision in-place lesson revision); the hosted sink stages
+    # proposals into the run artifact and records the outcome. The lesson
+    # stays Applied and retrievable throughout.
+    lesson_challenges: list[dict] = []
+
+    def challenge_sink(_request: Any, proposals: tuple[dict, ...]) -> None:
+        lesson_challenges.extend(dict(item) for item in proposals)
+
     if credential:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable:
@@ -1449,6 +1471,8 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             authenticated=True, working_directory=str(workspace),
             receipt_writer=receipt_writer, receipt_reader=receipt_reader,
             workspace_reader=workspace_reader, timeout_seconds=300, max_turns=32,
+            lesson_challenge_mode="request-review",
+            lesson_challenge_review_sink=challenge_sink,
             environment={
                 "PATH": os.getenv("PATH", "/usr/bin:/bin"),
                 "HOME": os.getenv("HOME", "/tmp"),
@@ -1505,6 +1529,17 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             "merge_authorized": False,
             "publication_authorized": False,
         }
+    outcome["lesson_challenge_count"] = len(lesson_challenges)
+    outcome["lesson_challenge_status"] = (
+        "staged-for-owner-review" if lesson_challenges
+        else "none" if credential else "unavailable-openai-lane")
+    if lesson_challenges:
+        (out_dir / "lesson-challenges.json").write_text(json.dumps({
+            "status": "staged-for-owner-review",
+            "route": "owner lesson-review, then in-place lesson revision; "
+                     "lesson stays Applied and retrievable",
+            "proposals": lesson_challenges,
+        }, sort_keys=True, default=str))
     outcome["provider"] = redact_secrets(provider_name)
     outcome["operation"] = request.operation.value
     # QA C/D: failed/blocked/empty work publishes nothing and teaches
@@ -1606,14 +1641,9 @@ def _cli_canary(args: argparse.Namespace) -> dict:
         replay_blocked = str(exc) == "native-claim-already-reserved"
     # Disposable canary ref cleanup; production claim refs are never deleted.
     import urllib.request
-    req = urllib.request.Request(
-        f"{_GITHUB_API}/repos/{GITHUB_REPOSITORY}/git/refs/"
-        + first["ref"].removeprefix("refs/"),
-        headers={"Authorization": f"Bearer {token}",
-                 "Accept": "application/vnd.github+json",
-                 "User-Agent": "agent-os-hosted-writer-canary"},
-        method="DELETE",
-    )
+    req = _github_api_request(
+        token, "DELETE",
+        "git/refs/" + first["ref"].removeprefix("refs/"))
     with urllib.request.urlopen(req, timeout=15) as response:
         cleaned = response.status == 204
     return {
@@ -1663,17 +1693,13 @@ def _cli_notion_probe(args: argparse.Namespace) -> dict:
     if not token or not source:
         return result
     import urllib.request
-    req = urllib.request.Request(
+    status, schema = _http_json(urllib.request.Request(
         f"{_NOTION_API}/data_sources/{source}",
         headers={"Authorization": f"Bearer {token}",
                  "Notion-Version": "2025-09-03"},
-        method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            schema = json.loads(response.read())
-            result["http_status"] = response.status
-    except Exception as exc:
-        result["http_status"] = getattr(exc, "code", None)
+        method="GET"))
+    result["http_status"] = status
+    if status != 200:
         return result
     props = schema.get("properties") or {}
     result["schema_read"] = True
@@ -2447,32 +2473,27 @@ def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
     return lesson, "authored"
 
 
-def author_lesson(complete: Callable[[str], str], *, packet: dict,
-                  outcome: dict, receipt: dict, diff_context: str = "",
-                  prior_context: str = "",
-                  failure_evidence: str = "") -> dict | None:
-    lesson, _status = author_lesson_result(
-        complete, packet=packet, outcome=outcome, receipt=receipt,
-        diff_context=diff_context, prior_context=prior_context,
-        failure_evidence=failure_evidence)
-    return lesson
+
+def _http_json(req: Any, *, timeout: int = 30) -> tuple[int, dict]:
+    """One bounded JSON HTTP leg for the ad-hoc Notion/GitHub probes."""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return getattr(response, "status", 200), json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return exc.code, {}
 
 
 def _notion_request(token: str, method: str, path: str,
                     payload: dict | None = None) -> tuple[int, dict]:
-    import urllib.error
     import urllib.request
-    req = urllib.request.Request(
+    return _http_json(urllib.request.Request(
         _NOTION_API + path, method=method,
         data=None if payload is None else json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {token}",
                  "Notion-Version": "2025-09-03",
-                 "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            return response.status, json.loads(response.read() or b"{}")
-    except urllib.error.HTTPError as exc:
-        return exc.code, {}
+                 "Content-Type": "application/json"}))
 
 
 def _normalize_title(title: str) -> str:
@@ -2801,8 +2822,6 @@ def _cli_publish(args: argparse.Namespace) -> dict:
     Runs in the publish job, which holds the GitHub write token and no
     provider credential. Non-force push: a moved branch rejects.
     """
-    import urllib.request
-
     _require_trusted_event()
     receipt = _read_json(args.receipt)
     if type(receipt) is not dict:
@@ -2822,9 +2841,11 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         raise HostedWriterBlocked("hosted-writer-publish-token-missing")
 
     def api(method: str, path: str, payload: object = None) -> dict:
-        req = _github_api_request(token, method, path, payload)
-        with urllib.request.urlopen(req, timeout=30) as response:
-            return json.loads(response.read() or b"{}")
+        status, body = _http_json(
+            _github_api_request(token, method, path, payload))
+        if not 200 <= status < 300:
+            raise HostedWriterBlocked("hosted-writer-publish-github-api-unavailable")
+        return body
 
     def comment(body: str) -> None:
         api("POST", f"issues/{receipt['pr_number']}/comments", {"body": body})
@@ -2934,7 +2955,16 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             "Hosted writer published one commit under the reserved claim.\n\n"
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
             f"- Changed paths: {', '.join(_safe_paths(result.get('changed_paths')) )}\n"
-            + mismatch_line + validation_line
+            + mismatch_line
+            + (f"- Lesson challenge staged for owner review: "
+               f"{result['lesson_challenge_count']} proposal(s); the "
+               "challenged lesson stays Applied until the owner review "
+               "repairs it in place.\n"
+               if result.get("lesson_challenge_status")
+               == "staged-for-owner-review"
+               and type(result.get("lesson_challenge_count")) is int
+               and result["lesson_challenge_count"] > 0 else "")
+            + validation_line
             + "- If validation fails, post a fresh CKR6 request and "
             "begin-coding selector at the new head; the new head binds a "
             "new claim.")

@@ -19,7 +19,7 @@ from typing import Any
 
 from . import ckr6_mutation_gate as gate
 from .ckr6_github_bridge import GITHUB_REPOSITORY, COMMAND_PREFIX, parse_envelope, _command_payload
-from .ckr6_producer_verification import verify_producer
+from .ckr6_producer_verification import MAX_AGE, ProducerUnproven, utc_time, verify_producer
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
 
@@ -113,7 +113,14 @@ def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool
 def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
                    request_id: int, task_hash: str, selector_at: str
                    ) -> tuple[int, str, str, str]:
-    """Bind the immutable CKR6 command, its exact task and current PR head."""
+    """Bind the immutable CKR6 command, its exact task and current PR head.
+
+    The selector timestamp is part of the proof, not decoration: the
+    selector comment must not predate the CKR6 request it selects, and
+    must fall within the producer evidence window (MAX_AGE) after it --
+    the same freshness semantics verify_producer applies. A stale or
+    backdated selector fails closed here, before any admission.
+    """
     record = _record(transport.read_comment(request_id))
     user = _record(record.get("user"))
     thread_url = record.get("issue_url")
@@ -142,6 +149,12 @@ def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
         raise PrewriteBlocked("prewrite-request-invalid") from None
     heads = {m.group(0).lower() for m in gate._HEAD_REFERENCE_RE.finditer(
         envelope.task_reference)}
+    try:
+        selected_at, request_at = utc_time(selector_at), utc_time(record["created_at"])
+    except ProducerUnproven:
+        raise PrewriteBlocked("prewrite-selector-invalid") from None
+    if not request_at <= selected_at <= request_at + MAX_AGE:
+        raise PrewriteBlocked("prewrite-selector-stale")
     if (envelope.repository != GITHUB_REPOSITORY
             or envelope.operation != "issue-start"
             or envelope.issue_number != thread

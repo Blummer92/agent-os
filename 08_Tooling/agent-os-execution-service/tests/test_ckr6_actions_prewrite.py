@@ -832,8 +832,8 @@ def test_head_changes_inside_gate_before_receipt(monkeypatch):
 
 
 def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
-    """Call contract: both _request_scope checks receive the selector's exact
-    created_at (never None), so the scope proof is bound to this selector."""
+    """Both _request_scope checks receive the selector's exact created_at,
+    and _request_scope validates it against the request time (below)."""
     selector = event()
     observed = []
     original_scope = gate._request_scope
@@ -849,6 +849,50 @@ def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
     assert result["admitted"] is True
     assert observed == [selector["comment"]["created_at"]] * 2
     assert observed == ["2026-12-09T16:00:00Z", "2026-12-09T16:00:00Z"]
+
+
+@pytest.mark.parametrize("selector_at,reason", [
+    ("2026-12-09T15:58:59Z", "prewrite-selector-stale"),   # before request
+    ("2026-12-10T15:59:01Z", "prewrite-selector-stale"),   # > MAX_AGE after
+    ("not-a-time", "prewrite-selector-invalid"),
+    ("2026-12-09T16:00:00", "prewrite-selector-invalid"),  # no timezone
+])
+def test_selector_timestamp_is_bound_to_request(monkeypatch, selector_at, reason):
+    """The selector time is validated, not merely passed: a backdated,
+    stale or unparseable selector fails closed before admission."""
+    selector = event()
+    selector["comment"]["created_at"] = selector_at
+    selector["comment"]["updated_at"] = selector_at
+
+    class Transport(FakeTransport):
+        def read_comment(self, comment_id):
+            if comment_id == 701:
+                return deepcopy(selector["comment"])
+            return super().read_comment(comment_id)
+
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    result = gate.prewrite_decision(
+        selector, transport=Transport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == reason
+
+
+def test_selector_at_exact_max_age_boundary_admits(monkeypatch):
+    selector = event()
+    selector["comment"]["created_at"] = "2026-12-10T15:59:00Z"
+    selector["comment"]["updated_at"] = "2026-12-10T15:59:00Z"
+
+    class Transport(FakeTransport):
+        def read_comment(self, comment_id):
+            if comment_id == 701:
+                return deepcopy(selector["comment"])
+            return super().read_comment(comment_id)
+
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        selector, transport=Transport(), reader=FakeReader([]))
+    assert result["admitted"] is True
 
 
 # ---------------------------------------------------------------------------

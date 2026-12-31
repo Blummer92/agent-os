@@ -228,6 +228,19 @@ block, same rules everywhere; it mirrors the enforced writer.
 > success, and never use closing keywords (Fixes/Closes/Resolves) for any
 > issue in lesson text, commits, or PR bodies.
 
+## Lesson challenge
+
+A retrieved lesson the coder disputes is challenged and repaired, never
+switched off. The Claude lane runs the existing host challenge route in
+`request-review` mode: verified challenge proposals stage into the run
+artifact (`lesson-challenges.json`), the writer result records
+`lesson_challenge_status=staged-for-owner-review` with the count, and the
+publish comment names it. The owner lesson-review route then repairs the
+lesson in place through the existing challenge-revision publisher; the
+lesson stays Applied and retrievable throughout. The OpenAI lane has no
+lesson session, so it records `unavailable-openai-lane` instead of
+pretending a challenge ran.
+
 ## Rollback
 
 Disable `AGENT_OS_CKR6_HOSTED_WRITER_ENABLED`, or revert the hosted jobs and

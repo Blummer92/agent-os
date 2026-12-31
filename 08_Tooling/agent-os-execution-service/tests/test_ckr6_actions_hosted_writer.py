@@ -309,20 +309,20 @@ _LESSON_JSON = """{"title": "Verify execution, not admission",
 def test_agent_authors_validated_lesson_and_no_lesson(_admitted):
     packet = {"objective": "fix writer"}
     outcome = {"status": "completed", "changed_paths": ["mod.py"]}
-    lesson = hosted.author_lesson(
-        lambda _p: _LESSON_JSON, packet=packet, outcome=outcome, receipt=_admitted)
+    lesson = hosted.author_lesson_result(
+        lambda _p: _LESSON_JSON, packet=packet, outcome=outcome, receipt=_admitted)[0]
     assert lesson["Lesson Learned"] == "Verify execution, not admission"
     assert lesson["Source Link"].endswith(f"/pull/{_admitted['pr_number']}")
-    assert hosted.author_lesson(
+    assert hosted.author_lesson_result(
         lambda _p: "NO_LESSON", packet=packet, outcome=outcome,
-        receipt=_admitted) is None
-    assert hosted.author_lesson(
+        receipt=_admitted)[0] is None
+    assert hosted.author_lesson_result(
         lambda _p: "not json", packet=packet, outcome=outcome,
-        receipt=_admitted) is None
+        receipt=_admitted)[0] is None
     bad_area = _LESSON_JSON.replace("Governance", "Nope")
-    assert hosted.author_lesson(
+    assert hosted.author_lesson_result(
         lambda _p: bad_area, packet=packet, outcome=outcome,
-        receipt=_admitted) is None
+        receipt=_admitted)[0] is None
 
 
 def test_lesson_authoring_sees_bounded_diff_and_prior_pr_diffs(_admitted):
@@ -365,11 +365,11 @@ def test_lesson_authoring_sees_bounded_diff_and_prior_pr_diffs(_admitted):
         BrokenTransport(), changed_paths=["mod.py"], current_pr=1) == ""
 
     prompts = []
-    lesson = hosted.author_lesson(
+    lesson = hosted.author_lesson_result(
         lambda p: prompts.append(p) or _LESSON_JSON,
         packet={"objective": "fix writer"},
         outcome={"status": "completed", "changed_paths": ["mod.py"]},
-        receipt=_admitted, diff_context=context, prior_context=prior)
+        receipt=_admitted, diff_context=context, prior_context=prior)[0]
     assert lesson is not None
     assert "new_line_marker" in prompts[0]
     assert "older_pr_marker" in prompts[0]
@@ -377,9 +377,9 @@ def test_lesson_authoring_sees_bounded_diff_and_prior_pr_diffs(_admitted):
 
 
 def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
-    lesson = hosted.author_lesson(
+    lesson = hosted.author_lesson_result(
         lambda _p: _LESSON_JSON, packet={"objective": "x"},
-        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)
+        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)[0]
     calls = []
 
     def fake(token, method, path, payload=None):
@@ -460,16 +460,16 @@ def test_supporting_cases_must_be_retrievable(_admitted):
     bad = _LESSON_JSON.replace(
         "Apply when admission reports success but the hosted writer coding job is skipped silently and the coder never executes, so no worker patch is produced",
         "Verifying a writer lane")
-    assert hosted.author_lesson(
+    assert hosted.author_lesson_result(
         lambda _p: bad, packet={"objective": "x"},
         outcome={"status": "completed", "changed_paths": []},
-        receipt=_admitted) is None
+        receipt=_admitted)[0] is None
 
 
 def test_lesson_write_ambiguous_create_never_retries(_admitted):
-    lesson = hosted.author_lesson(
+    lesson = hosted.author_lesson_result(
         lambda _p: _LESSON_JSON, packet={"objective": "x"},
-        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)
+        outcome={"status": "completed", "changed_paths": []}, receipt=_admitted)[0]
     posts = []
 
     def failing(token, method, path, payload=None):
@@ -629,10 +629,10 @@ def _existing_row(title, cases, guardrail, status="Applied", surface=True):
 
 
 def _lesson(_admitted):
-    return hosted.author_lesson(
+    return hosted.author_lesson_result(
         lambda _p: _LESSON_JSON, packet={"objective": "x"},
         outcome={"status": "completed", "changed_paths": ["mod.py"]},
-        receipt=_admitted)
+        receipt=_admitted)[0]
 
 
 def test_qa_4_6_18_dedupe_contradiction_preserve_archived(_admitted):
@@ -3051,3 +3051,57 @@ def test_negative_mutmut_redact_former_equivalent_sites_behavior():
     assert hosted.contains_secret(
         "password: |\n  example words here") is False
     assert hosted.contains_secret("password: |\n  short") is False
+
+
+def test_lesson_challenge_wired_into_hosted_writer(tmp_path, _admitted, monkeypatch):
+    """Zachary 2026-12-31: implement the challenge in the writer. The
+    Claude lane runs the existing host challenge route in request-review
+    mode; proposals stage to the artifact, outcome recorded, lesson not
+    switched off."""
+    import argparse, json as _json
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as host_mod
+    ws = _workspace(tmp_path)
+    out_dir = tmp_path / "out"; out_dir.mkdir()
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(_json.dumps(_admitted))
+    event_path = tmp_path / "event.json"; event_path.write_text(_json.dumps(event()))
+    captured = {}
+
+    class FakeHost:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+        _invoke = staticmethod(lambda r: None)
+        _verify = staticmethod(lambda *a: True)
+        guided_launcher = staticmethod(lambda *a: None)
+
+    monkeypatch.setattr(host_mod, "ProtectedClaudeCodingWorkerHost", FakeHost)
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "k")
+    monkeypatch.setenv("AGENT_OS_CLAUDE_EXECUTABLE", "/bin/true")
+    monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "2.1.358 (Claude Code)")
+    monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
+        type("T", (), {"read_issue": staticmethod(
+            lambda _n: {"title": "t", "body": "b"})})(), object()))
+    monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
+    monkeypatch.setattr(hosted, "ci_failure_evidence", lambda *_a: None)
+
+    def stage(*_a, **_k):
+        captured["lesson_challenge_review_sink"](
+            object(), ({"lesson_id": "LL-146", "critique": "stale"},))
+        return {"status": "completed", "request_id": "r", "task_id": "t",
+                "changed_paths": [], "patch": b"", "worker_executed": True,
+                "merge_authorized": False, "publication_authorized": False}
+
+    monkeypatch.setattr(hosted, "run_coding_stage", stage)
+    args = argparse.Namespace(
+        event=str(event_path), receipt=str(receipt_path), workspace=str(ws),
+        state=str(tmp_path / "s"), out=str(out_dir), guidance=None)
+    outcome = hosted._cli_code(args)
+    assert captured["lesson_challenge_mode"] == "request-review"
+    assert callable(captured["lesson_challenge_review_sink"])
+    assert outcome["lesson_challenge_status"] == "staged-for-owner-review"
+    assert outcome["lesson_challenge_count"] == 1
+    staged = _json.loads((out_dir / "lesson-challenges.json").read_text())
+    assert staged["proposals"][0]["lesson_id"] == "LL-146"
+    assert "stays Applied" in staged["route"]
