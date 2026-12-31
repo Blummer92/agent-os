@@ -2126,8 +2126,18 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     """
     from scripts.agent_os_notion_lessons_write.catalog import validate_entry
     from scripts.agent_os_notion_lessons_write.writer import _lesson_properties
+    # QA F48: the mismatch flag travels in the lesson row itself, on
+    # every write path (the CLI leg also appends it; it pops the flag
+    # first, so this never doubles).
+    mismatch = lesson.get("_diff_objective_mismatch")
     lesson = {k: v for k, v in lesson.items()
               if not k.startswith("_diff_objective")}
+    if type(mismatch) is str and mismatch and not contains_secret(mismatch):
+        note = f" Diff/objective mismatch: {mismatch}"
+        room = 500 - len(str(lesson.get("What Happened", "")))
+        if room > 30 and note[:room] not in str(lesson.get("What Happened", "")):
+            lesson["What Happened"] = (
+                str(lesson["What Happened"]) + note[:room])
     validate_entry({"target_lesson_id": None, "properties": lesson})
     rejection = validate_lesson(
         lesson, changed_paths=task_binding.get("changed_paths"))
