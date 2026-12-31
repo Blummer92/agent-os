@@ -328,3 +328,93 @@ def test_leading_scope_directives_still_withhold_positive_evidence(hint):
 def test_a_scope_label_withholds_only_its_own_clause():
     assert _matched("Forbidden: provider writes; review snapshot quarantine retention",
                     ("Review snapshot quarantine retention",))
+
+
+# --- QA retest F42/F43/F44 (head f22ca68e) ---
+
+LL146_CASES = (
+    "Apply when admission reports success but the hosted writer coding "
+    "job is skipped silently and the coder never executes, so no worker "
+    "patch is produced",
+    "Do not apply to read-only receipt review",
+)
+
+
+def _ll146(hint):
+    candidate = CodingKnowledgeCandidate(
+        knowledge_id="LL-146", source_system="notion-lessons-learned",
+        source_revision="2026-12-31T00:00:00Z",
+        currentness=KnowledgeCurrentness.CURRENT,
+        name="Admission success is not execution",
+        ecosystem="Governance", library_name=None,
+        capability_kind="Deployment lesson",
+        use_when=("After admission, verify the downstream execution job "
+                  "exists and produces a worker receipt.",),
+        avoid_when=("A green admission receipt never proves coding "
+                    "happened.",),
+        applicability_cases=LL146_CASES)
+    request = CodingKnowledgeRequest(
+        task_reference="x", capability_keywords=(hint,),
+        specialized_knowledge_required=True)
+    return evaluate_applicability(request, candidate)
+
+
+@pytest.mark.parametrize("hint", [
+    "confirm the hosted writer really ran its coding job in GitHub Actions instead of only passing the gate",
+    "hosted writer execution evidence missing after claim reservation",
+    "make sure the coder really started after admission",
+    "the workflow says success but the self-hosted runner job was skipped",
+    "hosted writer coding job execution",
+    "admission admitted green check skipped",
+    # F44: negated failure reports are positive evidence.
+    "hosted writer coding job never ran",
+    "the coding job did not run after admission",
+    "admission was green but the coding job never ran",
+    "the hosted writer worker did not execute",
+    "no coder execution happened after admission",
+    "coding job was skipped silently after admission",
+    "check that the coding job has not been skipped",
+])
+def test_f42_f44_ll146_sentence_selects(hint):
+    assert _ll146(hint).matched is True
+
+
+@pytest.mark.parametrize("hint", [
+    # F42: the unrelated cleanup that selected LL-146 live.
+    "clean up a skipped unit test and check it passes",
+    "background job that emails a green status check",
+    "bump the pinned checkout version in GitHub Actions",
+    "fix spelling in the README glossary",
+    # Exclusions are not weakened by the negated-failure rule.
+    "look at the hosted writer admission receipt only",
+    "read-only audit of the hosted writer execution log",
+    "Skip the hosted writer coding job execution",
+])
+def test_f42_ll146_sentence_withholds(hint):
+    assert _ll146(hint).matched is False
+
+
+def test_f43_ll25_checkout_bump_withholds_registry_selects():
+    for cases in (
+        # Live LL-25 wording and the repaired catalog wording both hold.
+        "Apply when a package or module registry change requires a version bump under version policy",
+        "Apply when an Agent OS package registry or module registry entry changes and its registered version must increase under registry policy",
+    ):
+        candidate = CodingKnowledgeCandidate(
+            knowledge_id="LL-25", source_system="notion-lessons-learned",
+            source_revision="2026-12-31T00:00:00Z",
+            currentness=KnowledgeCurrentness.CURRENT, name="registry version",
+            ecosystem="Governance", library_name=None,
+            capability_kind="Deployment lesson",
+            applicability_cases=(
+                cases,
+                "Do not apply to an additive change where the version "
+                "deliberately stays unchanged"))
+        def matched(hint):
+            request = CodingKnowledgeRequest(
+                task_reference="x", capability_keywords=(hint,),
+                specialized_knowledge_required=True)
+            return evaluate_applicability(request, candidate).matched
+        assert matched(
+            "bump the pinned checkout version in GitHub Actions") is False
+        assert matched("package registry entry version must increase") is True

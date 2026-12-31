@@ -772,7 +772,7 @@ LESSONS = MappingProxyType({
     "v57-ll-025-20261209": MappingProxyType({
         "target_lesson_id": "LL-25",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when a package or module registry change requires a version bump under version policy; Do not apply to an additive change where the version deliberately stays unchanged",
+            "Supporting Cases": "Apply when an Agent OS package registry or module registry entry changes and its registered version must increase under registry policy; Do not apply to an additive change where the version deliberately stays unchanged",
         }),
     }),
     "v57-ll-027-20261209": MappingProxyType({

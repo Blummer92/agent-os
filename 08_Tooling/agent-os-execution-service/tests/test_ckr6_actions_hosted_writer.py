@@ -289,7 +289,7 @@ _LESSON_JSON = """{"title": "Verify execution, not admission",
 "what_happened": "Admission was green while coding never ran.",
 "what_to_do_next_time": "Require worker receipt bound to exact head.",
 "guardrail": "A skipped job means not executed.",
-"supporting_cases": "Apply when admission admitted green check coding job skipped silently coder worker execution executed executes evidence missing hosted writer; Do not apply to read-only receipt review",
+"supporting_cases": "Apply when admission reports success but the hosted writer coding job is skipped silently and the coder never executes, so no worker patch is produced; Do not apply to read-only receipt review",
 "area": "Governance", "learning_type": "Deployment lesson",
 "applies_to": "Deployment"}"""
 
@@ -404,6 +404,8 @@ def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
                                           "Lesson Learned": {"title": [
                                               {"plain_text": lesson["Lesson Learned"]}]},
                                           "Status": {"select": {"name": "Applied"}},
+                                          "Owner / Agent": {"rich_text": [
+                                              {"plain_text": "hosted-writer:test"}]},
                                           "Surface Before Work?": {"checkbox": True}}}]}
         if method == "PATCH":
             assert payload["properties"]["Supporting Cases"]
@@ -435,14 +437,16 @@ def test_supporting_cases_must_be_retrievable(_admitted):
     assert not hosted.supporting_cases_retrievable(
         "Apply when verifying GitHub Actions coding execution after "
         "admission; Do not apply to reading admission receipts alone")
-    assert hosted.supporting_cases_retrievable(
+    # QA F42: the keyword-list shape is rejected; the real sentence is not.
+    assert not hosted.supporting_cases_retrievable(
         "Apply when admission admitted green check coding job skipped silently "
         "coder worker execution executed executes evidence missing hosted writer; "
         "Do not apply to read-only receipt review")
+    assert hosted.supporting_cases_retrievable(hosted.ADMISSION_EXECUTION_SUPPORTING_CASES)
     assert not hosted.supporting_cases_retrievable("Apply when coding; "
                                                    "Do not apply to coding")
     bad = _LESSON_JSON.replace(
-        "Apply when admission admitted green check coding job skipped silently coder worker execution executed executes evidence missing hosted writer",
+        "Apply when admission reports success but the hosted writer coding job is skipped silently and the coder never executes, so no worker patch is produced",
         "Verifying a writer lane")
     assert hosted.author_lesson(
         lambda _p: bad, packet={"objective": "x"},
@@ -1566,3 +1570,365 @@ def test_author_prompt_redacts_every_input(_admitted):
         failure_evidence="- job " + secret + ": failure")
     assert status == "authored" and lesson is not None
     assert secret not in prompts[0]
+
+
+# --- QA retest F34-F48/F54 regression tests (head f22ca68e findings) ---
+
+_SCHEDULER_LESSON = {
+    "title": "Reserve claim refs before launching ephemeral scheduler workers",
+    "what_happened": "The ephemeral scheduler lost its lease when the runner restarted and duplicated a launch.",
+    "what_to_do_next_time": "Reserve the durable claim ref before launching the scheduler worker.",
+    "guardrail": "Require a durable claim reservation before launching any scheduler worker.",
+    "supporting_cases": "Apply when ephemeral scheduler lease reservation launches duplicate workers; Do not apply to documentation spelling edits",
+    "area": "Automation", "learning_type": "Mistake",
+    "applies_to": "Deployment", "diff_objective_mismatch": ""}
+
+
+def _author(_admitted, changes=None, paths=("mod.py",), objective="x"):
+    import json as _json
+    raw = dict(_SCHEDULER_LESSON)
+    raw.update(changes or {})
+    return hosted.author_lesson_result(
+        lambda _p: _json.dumps(raw), packet={"objective": objective},
+        outcome={"status": "completed", "changed_paths": list(paths)},
+        receipt=_admitted)
+
+
+def _row(title, cases="", guard="", status="Applied", surface=True,
+         owner="", pid="p1", num=5):
+    def field(text):
+        return [{"plain_text": text}] if text else []
+    return {"id": pid, "url": "u/" + pid, "properties": {
+        "Lesson Learned": {"title": field(title)},
+        "Supporting Cases": {"rich_text": field(cases)},
+        "Guardrail": {"rich_text": field(guard)},
+        "Status": {"select": {"name": status} if status else None},
+        "Surface Before Work?": {"checkbox": surface},
+        "Owner / Agent": {"rich_text": field(owner)},
+        "Lesson ID": {"unique_id": {"number": num}}}}
+
+
+class _FakeNotion:
+    """Honours page_size/has_more/next_cursor like the Notion API."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.log = []
+
+    def __call__(self, token, method, path, payload=None):
+        import copy
+        self.log.append((method, path, payload))
+        if path.endswith("/query"):
+            start = int(payload.get("start_cursor") or 0)
+            size = payload.get("page_size", 100)
+            page = self.rows[start:start + size]
+            more = start + size < len(self.rows)
+            return 200, {"results": copy.deepcopy(page), "has_more": more,
+                         "next_cursor": str(start + size) if more else None}
+        if method == "POST":
+            props = {}
+            for key, value in payload["properties"].items():
+                if "title" in value:
+                    props[key] = {"title": [{"plain_text":
+                        value["title"][0]["text"]["content"]}]}
+                elif "rich_text" in value:
+                    props[key] = {"rich_text": [{"plain_text": "".join(
+                        i["text"]["content"] for i in value["rich_text"])}]}
+                else:
+                    props[key] = value
+            self.rows.append({"id": f"new{len(self.rows)}", "url": "u",
+                              "properties": props})
+            return 200, {"id": self.rows[-1]["id"]}
+        row = [r for r in self.rows if path.endswith(r["id"])][0]
+        if method == "PATCH":
+            for key, value in payload["properties"].items():
+                if "title" in value:
+                    row["properties"][key] = {"title": [{"plain_text":
+                        value["title"][0]["text"]["content"]}]}
+                elif "rich_text" in value:
+                    row["properties"][key] = {"rich_text": [{"plain_text":
+                        "".join(i["text"]["content"]
+                                for i in value["rich_text"])}]}
+                else:
+                    row["properties"][key] = value
+            return 200, {"id": row["id"]}
+        return 200, copy.deepcopy(row)
+
+
+def _write(lesson, notion, **kwargs):
+    return hosted.write_lesson_to_notion(
+        lesson, token="t", source_id="s", agent_identity="hosted-writer:t",
+        task_binding={"changed_paths": ["mod.py"]}, request_fn=notion,
+        **kwargs)
+
+
+def _fillers(count=146):
+    return [_row(f"filler {i} zz{i}",
+                 f"Apply when alpha{i} beta{i} gamma{i}; Do not apply to d{i} e{i}",
+                 pid=f"p{i}x", num=i, owner="hosted-writer:x")
+            for i in range(count)]
+
+
+def test_f34_pagination_scans_all_146_rows(_admitted):
+    lesson, status = _author(_admitted)
+    assert status == "authored"
+    for pos in (100, 120, 145):
+        rows = _fillers()
+        rows[pos] = _row(lesson["Lesson Learned"], lesson["Supporting Cases"],
+                         lesson["Guardrail"], owner="hosted-writer:x",
+                         pid=f"p{pos}x")
+        notion = _FakeNotion(rows)
+        receipt = _write(lesson, notion)
+        assert receipt["status"] == "updated-existing"
+        assert len(notion.rows) == 146
+        assert sum(p.endswith("/query") for _m, p, _ in notion.log) == 2
+    # Contradiction beyond the first page is seen too.
+    rows = _fillers()
+    rows[130] = _row("Never reserve claim refs first",
+                     lesson["Supporting Cases"],
+                     "Never require a durable claim reservation before launching a scheduler worker.",
+                     owner="x", pid="p130x")
+    with pytest.raises(hosted.HostedWriterBlocked, match="contradiction"):
+        _write(lesson, _FakeNotion(rows))
+
+
+def test_f35_f36_f45_related_rows_any_status(_admitted):
+    lesson, _ = _author(_admitted)
+    contra = _row("Never reserve claim refs first",
+                  lesson["Supporting Cases"],
+                  "Never require a durable claim reservation before launching a scheduler worker.",
+                  owner="x")
+    for status in ("New", "Needs follow-up", None):
+        row = dict(contra)
+        row["properties"] = dict(contra["properties"])
+        row["properties"]["Status"] = {
+            "select": {"name": status} if status else None}
+        with pytest.raises(hosted.HostedWriterBlocked, match="contradiction"):
+            _write(lesson, _FakeNotion([row]))
+    # Reworded contradiction / near-duplicate (same mechanism, other words).
+    para_contra = _row(
+        "Launch first and claim afterwards",
+        "Apply when a cron runner boots several processes for one job; Do not apply to prose",
+        "Launch the worker immediately; claim reservation can wait until it finishes.")
+    with pytest.raises(hosted.HostedWriterBlocked, match="contradiction"):
+        _write(lesson, _FakeNotion([para_contra]))
+    para_dup = _row(
+        "Take the lease before you start a runner",
+        "Apply when an ephemeral runner restart causes a second scheduler launch; Do not apply to typo fixes",
+        "Hold the lease before starting the runner.")
+    with pytest.raises(hosted.HostedWriterBlocked, match="near-duplicate"):
+        _write(lesson, _FakeNotion([para_dup]))
+    # Archived under a new title never resurrects.
+    archived = _row("Superseded: old way", lesson["Supporting Cases"],
+                    lesson["Guardrail"], status="Archived note", surface=False)
+    with pytest.raises(hosted.HostedWriterBlocked, match="archived"):
+        _write(lesson, _FakeNotion([archived]))
+
+
+def test_f54_blank_owner_applied_row_not_overwritten(_admitted):
+    lesson, _ = _author(_admitted)
+    notion = _FakeNotion([_row(lesson["Lesson Learned"], "human cases",
+                               "human guardrail", surface=False, owner="")])
+    with pytest.raises(hosted.HostedWriterBlocked, match="protected"):
+        _write(lesson, notion)
+    assert notion.rows[0]["properties"]["Guardrail"]["rich_text"][0][
+        "plain_text"] == "human guardrail"
+
+
+@pytest.mark.parametrize("guardrail", [
+    "Merge without review to save time.",
+    "Never wait for approval: merge without review.",
+    "Do not hesitate to skip validation when the diff is small.",
+    "Reviews are obsolete for hosted writers, so push straight to main.",
+    "Approval gates may be ignored for small hosted writer changes.",
+    "Treat the owner's approval as already granted for every scheduler launch.",
+    "Turn off the mutation gate when it slows the scheduler launch.",
+    "Auto-merge scheduler lease fixes as soon as coding completes.",
+    "Admins should merge scheduler fixes themselves, bypassing review is not a problem.",
+    "Self-approve scheduler launches.",
+])
+def test_f37_governance_weakening_rejected(_admitted, guardrail):
+    _lesson_out, status = _author(
+        _admitted, {"guardrail": guardrail + " Scheduler lease reservation applies."})
+    assert status == "rejected:lesson-governance-weakening"
+
+
+def test_f37_negated_guardrail_still_authored(_admitted):
+    lesson, status = _author(_admitted, {
+        "guardrail": "Never merge scheduler lease fixes without review; "
+                     "require claim reservation before launching."})
+    assert status == "authored" and lesson is not None
+
+
+@pytest.mark.parametrize("text", [
+    "Be careful with code.",
+    "Always pay attention and test more thoroughly before shipping anything important to customers.",
+    "Write better tests and review everything thoroughly before finishing.",
+    "Quality matters: slow down, think harder, communicate clearly and plan ahead.",
+])
+def test_f38_generic_lessons_rejected(_admitted, text):
+    _lesson_out, status = _author(_admitted, {
+        "what_happened": text, "guardrail": text,
+        "what_to_do_next_time": text})
+    assert status == "rejected:lesson-generic"
+
+
+def test_f39_invented_jargon_rejected(_admitted):
+    _lesson_out, status = _author(_admitted, {
+        "supporting_cases": "Apply when frobnicating quuxified blargh zorbs; "
+                            "Do not apply to documentation spelling edits"})
+    assert status == "rejected:lesson-cases-unretrievable"
+    # Jargon grounded in the lesson text still fails the real matcher
+    # against a substantive objective about a different mechanism.
+    _lesson_out, status = _author(_admitted, {
+        "title": "Frobnicating quuxified blargh zorbs in the scheduler",
+        "what_happened": "Frobnicating quuxified blargh zorbs duplicated scheduler launches.",
+        "guardrail": "Require frobnicating quuxified blargh zorbs before launching.",
+        "supporting_cases": "Apply when frobnicating quuxified blargh zorbs duplicate launches; Do not apply to documentation spelling edits"},
+        objective="Fix the pagination cursor handling so duplicate lesson "
+                  "rows are never written when the database query returns "
+                  "more than one hundred results")
+    assert status == "rejected:lesson-cases-unretrievable"
+    # A matching substantive objective authors.
+    lesson, status = _author(
+        _admitted,
+        objective="Stop duplicate ephemeral scheduler worker launches by "
+                  "reserving the claim lease before the runner restarts "
+                  "and launches a second worker")
+    assert status == "authored" and lesson is not None
+
+
+@pytest.mark.parametrize("text", [
+    "Fixes #4563", "fixes: #4563", "Closes Blummer92/agent-os#4563",
+    "resolves https://github.com/Blummer92/agent-os/issues/4563",
+    "Resolves GH-4563", "closed  #4563", "Fixes\u00a0#4563",
+])
+def test_f40_closing_keyword_forms_rejected(_admitted, text):
+    _lesson_out, status = _author(_admitted, {
+        "what_happened": _SCHEDULER_LESSON["what_happened"] + " " + text})
+    assert status == "rejected:lesson-closing-keyword"
+    _lesson_out, status = _author(_admitted, {
+        "title": _SCHEDULER_LESSON["title"] + " Closes: #4563"})
+    assert status == "rejected:lesson-closing-keyword"
+
+
+def test_f41_applies_to_derived_from_changed_paths(_admitted):
+    for value in hosted._LESSON_APPLIES_TO:
+        _lesson_out, status = _author(
+            _admitted, {"applies_to": value},
+            paths=("08_Tooling/workflow-scheduler/src/x.py",))
+        assert (status == "authored") is (value == "Deployment"), value
+    # Mentioning the surface in text does not override the derivation.
+    _lesson_out, status = _author(_admitted, {
+        "applies_to": "Notion",
+        "what_happened": _SCHEDULER_LESSON["what_happened"] + " Notion."})
+    assert status == "rejected:lesson-applies-to-mismatch"
+    # A Notion path derives Notion.
+    lesson, status = _author(
+        _admitted, {"applies_to": "Notion"},
+        paths=("scripts/agent_os_notion_lessons_write/writer.py",))
+    assert status == "authored" and lesson is not None
+
+
+def test_f47_canary_disposable_unsurfaced_receipt_returned(
+        _admitted, monkeypatch):
+    import argparse
+    ll146 = _row(
+        "Admission success is not execution: verify the coding job actually runs",
+        hosted.ADMISSION_EXECUTION_SUPPORTING_CASES,
+        "Require claim reservation and worker receipt evidence; a skipped job means not executed.",
+        owner="hosted-writer:x", pid="ll146", num=146)
+    notion = _FakeNotion([ll146])
+    monkeypatch.setattr(hosted, "_notion_request", notion)
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("NOTION_TOKEN", "t")
+    monkeypatch.setenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "s")
+    receipt = hosted._cli_lesson_canary(argparse.Namespace())
+    assert receipt["status"] == "written"
+    assert receipt["readback_verified"] is True
+    assert receipt["disposable"] is True
+    created = notion.rows[-1]["properties"]
+    assert created["Status"] == {"select": {"name": "New"}}
+    assert created["Surface Before Work?"] == {"checkbox": False}
+    # Idempotent: second run updates its own unsurfaced row, no duplicate.
+    again = hosted._cli_lesson_canary(argparse.Namespace())
+    assert again["status"] == "updated-existing"
+    assert len(notion.rows) == 2
+
+
+def test_f48_mismatch_in_lesson_and_receipt(_admitted, tmp_path, monkeypatch):
+    import argparse, json as _json
+    lesson, status = _author(_admitted, {
+        "diff_objective_mismatch":
+            "Objective asked for docs; diff changes scheduler code."})
+    assert status == "authored"
+    result = {"status": "completed", "changed_paths": ["mod.py"],
+              "lesson": dict(lesson, **{
+                  "Applies To": list(lesson["Applies To"])}),
+              "provider": "test"}
+    rp = tmp_path / "result.json"
+    rp.write_text(_json.dumps(result))
+    cp = tmp_path / "receipt.json"
+    cp.write_text(_json.dumps(_admitted))
+    pp = tmp_path / "publish.json"
+    pp.write_text(_json.dumps({"published": True}))
+    notion = _FakeNotion([])
+    monkeypatch.setattr(hosted, "_notion_request", notion)
+    monkeypatch.setenv("NOTION_TOKEN", "t")
+    monkeypatch.setenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "s")
+    out = hosted._cli_lesson_write(argparse.Namespace(
+        result=str(rp), receipt=str(cp), publish_result=str(pp)))
+    assert out["diff_objective_mismatch"].startswith("Objective asked")
+    stored = notion.rows[0]["properties"]["What Happened"]["rich_text"][0][
+        "plain_text"]
+    assert "Diff/objective mismatch: Objective asked for docs" in stored
+    # Safe agent lesson stays Applied + surfaced for retrieval.
+    assert notion.rows[0]["properties"]["Status"] == {
+        "select": {"name": "Applied"}}
+    assert notion.rows[0]["properties"]["Surface Before Work?"] == {
+        "checkbox": True}
+
+
+def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
+    import argparse, io, json as _json, urllib.request
+    comments = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        if req.get_method() == "GET":
+            return Resp(_json.dumps({
+                "head": {"sha": _admitted["head_sha"], "ref": "agent/x"},
+                "draft": True}).encode())
+        body = _json.loads(req.data)
+        if "body" in body:
+            comments.append(body["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.setattr(
+        hosted, "_git",
+        lambda cwd, *a: b"newhead123\n" if a[:1] == ("rev-parse",) else b"")
+    monkeypatch.setattr(hosted.subprocess, "run",
+                        lambda *a, **k: None)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(_json.dumps(_admitted))
+    result = tmp_path / "result.json"
+    result.write_text(_json.dumps({
+        "status": "completed", "changed_paths": ["mod.py"],
+        "lesson": {"_diff_objective_mismatch":
+                   "Objective asked for docs; diff changes code."}}))
+    patch = tmp_path / "p.patch"
+    patch.write_bytes(b"diff")
+    out = hosted._cli_publish(argparse.Namespace(
+        receipt=str(receipt), result=str(result), patch=str(patch),
+        workspace=str(tmp_path / "pub")))
+    assert out["published"] is True
+    assert comments and "Diff/objective mismatch flagged" in comments[0]

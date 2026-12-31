@@ -1036,8 +1036,14 @@ _APPLICABILITY_SCAFFOLD = frozenset({
 _APPLICABILITY_GENERIC_PROCESS = frozenset({
     "exact", "head", "heads", "validation", "evidence",
     # Platform names (QA 16, 2026-12-31): "github"+"actions" alone
-    # satisfied LL-146's positive case for an unrelated checkout bump.
+    # satisfied the admission lesson's positive case for an unrelated checkout bump.
     "github", "actions",
+    # QA F42/F43 (2026-12-31): "check"+"skipped" selected the admission lesson for a
+    # skipped-unit-test cleanup, and "version"+"bump" selected the registry lesson
+    # (package registry) for a checkout-version bump. check/green/bump
+    # are process-generic verbs/states, not mechanisms; the distinctive
+    # companions (skipped, admission, registry, package) still evidence.
+    "check", "green", "bump",
 })
 _APPLICABILITY_NEGATION = re.compile(
     r"\b(?:never|do not|must not|should not|don['\u2019\u02bc]t|avoid|skip|reject|not|no)\b"
@@ -1247,6 +1253,26 @@ def _negation_marker_count(words: list[str]) -> int:
     return count
 
 
+_FAILURE_REPORT_SUBJECTS = frozenset({
+    "job", "worker", "coder", "runner", "writer", "coding", "execution",
+})
+_FAILURE_REPORT_VERBS = frozenset({
+    "ran", "run", "runs", "execute", "executes", "executed", "executing",
+    "started", "provisioned", "pass", "passed", "passes", "happened",
+    "skipped", "missing", "produced",
+})
+
+
+def _negated_failure_report(clause: str) -> bool:
+    words = _CONTEXT_TOKEN.findall(clause)
+    if not words or words[0] in _HINT_SCOPE_DIRECTIVES:
+        return False
+    if _HINT_OUT_OF_SCOPE.search(clause):
+        return False
+    return bool(_FAILURE_REPORT_SUBJECTS.intersection(words)
+                and _FAILURE_REPORT_VERBS.intersection(words))
+
+
 def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
     """Tokens a capability hint actually asserts, negation removed."""
     unquoted = _strip_quoted_spans(hint.casefold())
@@ -1284,6 +1310,17 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
             continue
         subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
         if any(_subclause_negated(subclause) for subclause in subclauses):
+            # QA F44: a negated failure report ("hosted writer coding
+            # job never ran", "no coder execution happened", "execution
+            # evidence missing") asserts the failure condition itself,
+            # so its mechanism tokens are positive evidence. Narrow by
+            # construction: an execution subject plus a negated
+            # execution verb, positive hints only -- veto tokenization
+            # and scope directives are untouched, and negating a
+            # failure noun ("no failed repair attempt") still evidences
+            # nothing because no execution subject/verb pair is present.
+            if not exclusion and _negated_failure_report(clause):
+                tokens |= _applicability_tokens(clause, exclusion=exclusion)
             continue  # negated segment: asserts the opposite, evidences nothing
         for subclause in subclauses:
             if _HINT_PRE_STATE.search(subclause):

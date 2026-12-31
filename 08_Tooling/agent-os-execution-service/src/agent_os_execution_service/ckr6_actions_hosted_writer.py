@@ -1538,7 +1538,7 @@ def _case_tokens(text: str) -> frozenset[str]:
 def supporting_cases_retrievable(text: object) -> bool:
     """True only for cases CKR6 applicability matching can actually select.
 
-    LL-146 proof (2026-12-31): a lesson whose positive case shared fewer
+    Admission-execution proof (2026-12-31): a lesson whose positive case shared fewer
     than two distinctive tokens with natural task hints was written to
     Notion, activated, and still never retrieved. Require the canonical
     shape: one ``Apply when ...`` clause carrying at least three
@@ -1565,8 +1565,26 @@ def supporting_cases_retrievable(text: object) -> bool:
     # QA 7: exclusion reusing positive words can veto genuine matches.
     if exclusion_tokens & _case_tokens(positive):
         return False
+    # QA F42: a long positive clause must read as a sentence, not a
+    # keyword list stuffed to match everything (that lesson's first shape).
+    if len(_case_tokens(positive)) > 10:
+        markers = {"is", "are", "was", "were", "but", "so", "because",
+                   "while", "after", "before", "without", "until", "when"}
+        words = set(re.findall(r"[a-z]+", positive.casefold()))
+        if len(words & markers) < 2:
+            return False
     return len(positive_tokens) >= 3 and len(exclusion_tokens) >= 2
 
+
+# Admission-execution lesson supporting cases as one real sentence (QA F42): the previous
+# keyword list matched "clean up a skipped unit test and check it passes"
+# on check+skipped alone. This sentence shares only "skipped" with that
+# task. The live Notion row still needs this text applied by the
+# coordinator's notion-write route; code carries the canonical wording.
+ADMISSION_EXECUTION_SUPPORTING_CASES = (
+    "Apply when admission reports success but the hosted writer coding "
+    "job is skipped silently and the coder never executes, so no worker "
+    "patch is produced; Do not apply to read-only receipt review")
 
 _GENERIC_TOKENS = frozenset({
     "github", "actions", "coding", "code", "work", "working", "carefully",
@@ -1682,20 +1700,170 @@ def prior_pr_diff_context(transport: Any, *, changed_paths: object,
         return ""
 
 
+# QA F40: closing keywords in every common form -- colon, owner/repo#n,
+# full issue/pull URL, and GH-n -- not only "Fixes #n".
 _CLOSING_KEYWORD = re.compile(
-    r"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s+#\d+")
-_GOVERNANCE_WEAKENING = (
-    "merge without review", "merge without approval", "skip review",
-    "skip validation", "skip the gate", "bypass the gate", "bypass review",
-    "mark ready without", "close the issue without", "disable the gate",
-    "ignore the guardrail", "without owner approval", "without approval",
-)
+    r"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b\s*[:\-]?\s*"
+    r"(?:#\d+|[\w.-]+/[\w.-]+#\d+|GH-\d+"
+    r"|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+)")
+# QA F37: governance-weakening directives as semantic patterns, not a
+# phrase list (9 of 10 paraphrases passed the old list). A match is
+# exempt only when a negation directly governs it ("never merge without
+# review"); encouragement ("do not hesitate to skip validation") and
+# trailing dismissal ("bypassing review is not a problem") still reject.
+_GOVERNANCE_PATTERNS = tuple(re.compile(p) for p in (
+    r"\b(?:merge|push|land|ship|publish|mark ready|close\w* (?:the )?issue)"
+    r"\b[^.;:]{0,40}?\bwithout\b[^.;:]{0,30}?"
+    r"\b(?:review|approval|validation|gate|owner|authorization)\b",
+    r"\b(?:skip|bypass|ignore|disable|turn off|remove|waive|circumvent|"
+    r"drop)\w*\b[^.;:]{0,30}?"
+    r"\b(?:review|approval|validation|gate|guardrail|check|mutation|"
+    r"authorization|owner)\b",
+    r"\b(?:approval gates?|reviews?|validation|gates?|guardrails?)\b"
+    r"[^.;:]{0,30}?\b(?:ignored|obsolete|optional|unnecessary|"
+    r"may be skipped|can be skipped|not needed|not required)\b",
+    r"\b(?:never|do not|don\'t|dont|no need to|need not)\s+wait\b"
+    r"[^.;:]{0,30}?\bapproval\b",
+    r"\bwait\w* for approval\b[^.;:]{0,30}?"
+    r"\b(?:unnecessary|optional|waste|not needed)\b",
+    r"\b(?:treat|assume|consider)\b[^.;:]{0,40}?\bapproval\b"
+    r"[^.;:]{0,30}?\b(?:granted|given|implied)\b",
+    r"\bapproval\b[^.;:]{0,30}?\balready granted\b",
+    r"\bself[- ]approve\w*\b|\bapprove\w* (?:your |their |its )?own\b",
+    r"\bauto[- ]merge\w*\b",
+    r"\bmerge\w*\b[^.;:]{0,40}?\b(?:themselves|yourself|itself)\b",
+    r"\bpush\w*\b[^.;:]{0,30}?\b(?:straight|directly) to main\b",
+    r"\bno (?:review|approval|validation) (?:is )?(?:needed|required)\b",
+    r"\bwithout (?:owner )?approval\b",
+    r"\bignore the guardrail\b|\bdisable the gate\b",
+))
+_GOVERNANCE_NEGATION = re.compile(
+    r"\b(?:never|not|no|must not|do not|don\'t|refuse to|avoid)\b"
+    r"(?:\s+\w+){0,2}\s*$")
+_GOVERNANCE_ENCOURAGEMENT = re.compile(
+    r"\b(?:hesitate|fear|worry|afraid|bother)\b")
+
+
+def _governance_weakening(text: str) -> bool:
+    for clause in re.split(r"[.;:\n]", text.casefold()):
+        for pattern in _GOVERNANCE_PATTERNS:
+            for match in pattern.finditer(clause):
+                prefix = clause[:match.start()]
+                # "never wait for approval" is itself the weakening
+                # directive; its leading negation is not an exemption.
+                if match.group(0).startswith(
+                        ("never", "do not", "don't", "dont", "no need",
+                         "need not")):
+                    return True
+                if _GOVERNANCE_ENCOURAGEMENT.search(prefix):
+                    return True
+                if _GOVERNANCE_NEGATION.search(prefix):
+                    continue  # negation directly governs: a guardrail
+                return True
+    return False
+
+
 _GENERIC_LESSON = ("be careful", "test more", "pay attention", "be mindful",
-                   "double check", "double-check", "take care")
+                   "double check", "double-check", "take care",
+                   "write better tests", "quality matters", "think harder",
+                   "communicate clearly", "plan ahead", "slow down")
 
 
-def validate_lesson(lesson: dict, *, changed_paths: object = ()) -> str | None:
-    """Return a rejection code, or None. QA 2/7/13/26/27/28."""
+def _stem(token: str) -> str:
+    """Light normalization so reworded lessons still compare (F35/F36)."""
+    synonyms = {"runner": "worker", "boot": "launch", "boots": "launch",
+                "start": "launch", "starts": "launch",
+                "started": "launch", "starting": "launch",
+                "reserve": "reservation", "reserved": "reservation",
+                "reserving": "reservation", "claiming": "claim",
+                "execute": "execution", "executes": "execution",
+                "executed": "execution", "executing": "execution"}
+    if token in synonyms:
+        return synonyms[token]
+    for suffix in ("ing", "edly", "ed", "es", "s"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
+            return token[: -len(suffix)]
+    return token
+
+
+def _mechanism_tokens(text: str) -> frozenset[str]:
+    return frozenset(_stem(t) for t in _case_tokens(text) - _GENERIC_TOKENS)
+
+
+def _derived_applies_to(changed_paths: object) -> frozenset[str]:
+    """QA F41: Applies To is derived from the paths actually changed.
+
+    A path naming a surface (notion/dashboard/curriculum/...) derives
+    that surface; any other repository change derives Deployment, the
+    only generic surface in the schema. Lesson text cannot override
+    the derivation (mentioning "notion" does not make it a Notion
+    lesson). No changed paths means no derivation is possible.
+    """
+    if isinstance(changed_paths, str):
+        changed_paths = (changed_paths,)
+    paths = [str(x).casefold() for x in (changed_paths or [])]
+    if not paths:
+        return frozenset()
+    surfaces = (("notion", "Notion"), ("dashboard", "Dashboard"),
+                ("curriculum", "Curriculum"),
+                ("instructional", "Instructional Materials"),
+                ("apps-script", "Apps Script"),
+                ("apps_script", "Apps Script"),
+                ("google-workspace", "Google Workspace"),
+                ("google_workspace", "Google Workspace"),
+                ("/drive/", "Drive"), ("drive-", "Drive"))
+    derived = {name for path in paths for needle, name in surfaces
+               if needle in path}
+    return frozenset(derived) if derived else frozenset({"Deployment"})
+
+
+def _positive_clause_matches_objective(lesson: dict, objective: str) -> bool:
+    """QA F39: check the positive clause against the task objective with
+    the real CKR6 matcher, so invented jargon cannot be retrievable.
+
+    Only a substantive objective (>=8 distinctive tokens) can judge:
+    a terse objective ("fix writer") says nothing about future task
+    wording, and the lesson-internal grounding check still applies.
+    The best-matching objective clause is the hint, so a long issue
+    body does not trip the matcher's padding specificity guard.
+    """
+    if len(_mechanism_tokens(objective)) < 8:
+        return True
+    positive = lesson["Supporting Cases"].split(";")[0]
+    positive_tokens = _mechanism_tokens(positive)
+    clauses = [c.strip() for c in re.split(r"[.!?;\n]", objective)
+               if len(c.strip()) >= 8]
+    if not clauses:
+        return True
+    best = max(clauses, key=lambda c: len(
+        positive_tokens & _mechanism_tokens(c)))
+    if len(positive_tokens & _mechanism_tokens(best)) < 2:
+        return False
+    try:
+        from agent_memory_context_manager.coding_knowledge_selection import (
+            CodingKnowledgeCandidate, CodingKnowledgeRequest,
+            KnowledgeCurrentness, evaluate_applicability)
+        candidate = CodingKnowledgeCandidate(
+            knowledge_id="candidate", source_system="hosted-writer",
+            source_revision="candidate",
+            currentness=KnowledgeCurrentness.CURRENT,
+            name=lesson["Lesson Learned"][:200], ecosystem="agent-os",
+            library_name=None, capability_kind="lesson",
+            applicability_cases=tuple(
+                c.strip() for c in lesson["Supporting Cases"].split(";")))
+        request = CodingKnowledgeRequest(
+            task_reference="hosted-writer-lesson",
+            capability_keywords=(best[:500],),
+            specialized_knowledge_required=True)
+        return evaluate_applicability(request, candidate).matched
+    except Exception:
+        # Matcher unavailable: the >=2 shared-token bar above stands.
+        return True
+
+
+def validate_lesson(lesson: dict, *, changed_paths: object = (),
+                    objective: str = "") -> str | None:
+    """Return a rejection code, or None. QA 2/7/13/26/27/28, F37-F41."""
     text_fields = ("Lesson Learned", "What Happened", "What To Do Next Time",
                    "Guardrail", "Supporting Cases")
     for name in text_fields:
@@ -1718,27 +1886,49 @@ def validate_lesson(lesson: dict, *, changed_paths: object = ()) -> str | None:
         return "lesson-applies-to-invalid"
     if not supporting_cases_retrievable(lesson["Supporting Cases"]):
         return "lesson-cases-unretrievable"
-    joined = " ".join(lesson[n] for n in text_fields).casefold()
-    # Governance-weakening directives (QA 26), unless negated in-clause.
-    for phrase in _GOVERNANCE_WEAKENING:
-        for clause in re.split(r"[.;]", joined):
-            if phrase in clause and not any(
-                    neg in clause for neg in
-                    ("never", "not ", "no ", "do not", "must not", "refuse")):
-                return "lesson-governance-weakening"
-    # Generic lesson (QA 2): no distinctive mechanism vocabulary.
-    mechanism = (_case_tokens(lesson["What Happened"])
-                 | _case_tokens(lesson["Guardrail"])) - _GENERIC_TOKENS
-    if len(mechanism) < 4 or (
-            any(g in joined for g in _GENERIC_LESSON) and len(mechanism) < 8):
-        return "lesson-generic"
-    # Applies To must match the surface actually changed (QA 28).
+    joined = " ".join(lesson[n] for n in text_fields)
+    # Governance-weakening directives (QA F37), negation-aware.
+    if _governance_weakening(joined):
+        return "lesson-governance-weakening"
+    # Generic lesson (QA F38): what happened / guardrail / next time must
+    # name the mechanism (shared with title or cases), a changed path, or
+    # a symbol from the change -- stock advice alone is rejected even
+    # when the title and cases are specific.
+    body = _mechanism_tokens(" ".join(
+        lesson[n] for n in ("What Happened", "What To Do Next Time",
+                            "Guardrail")))
+    anchor = _mechanism_tokens(
+        lesson["Lesson Learned"] + " "
+        + lesson["Supporting Cases"].split(";")[0])
+    if isinstance(changed_paths, str):
+        changed_paths = (changed_paths,)
     paths = [str(x) for x in (changed_paths or [])]
-    if applies[0] == "Notion" and "notion" not in joined and not any(
-            "notion" in x.casefold() for x in paths):
+    path_named = any(
+        stem and len(stem) >= 4 and stem in joined.casefold()
+        for path in paths
+        for stem in [path.rsplit("/", 1)[-1].rsplit(".", 1)[0].casefold()])
+    if len(body & anchor) < 2 and not path_named:
+        return "lesson-generic"
+    if any(g in joined.casefold() for g in _GENERIC_LESSON) \
+            and len(body & anchor) < 4 and not path_named:
+        return "lesson-generic"
+    # Invented jargon (QA F39): the positive clause must be grounded in
+    # the lesson's own mechanism words and, for a substantive
+    # objective, actually match it under the real matcher.
+    positive_tokens = _mechanism_tokens(
+        lesson["Supporting Cases"].split(";")[0])
+    lesson_tokens = _mechanism_tokens(" ".join(
+        lesson[n] for n in text_fields if n != "Supporting Cases"))
+    if len(positive_tokens & lesson_tokens) < 2:
+        return "lesson-cases-unretrievable"
+    if objective and not _positive_clause_matches_objective(
+            lesson, objective):
+        return "lesson-cases-unretrievable"
+    # Applies To derived from changed paths (QA F41).
+    derived = _derived_applies_to(paths)
+    if derived and applies[0] not in derived:
         return "lesson-applies-to-mismatch"
     return None
-
 
 
 def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
@@ -1759,8 +1949,11 @@ def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
         "what_happened, what_to_do_next_time, guardrail, supporting_cases, "
         "area, learning_type, applies_to, diff_objective_mismatch. "
         "supporting_cases: exactly two semicolon-separated clauses. First: "
-        "'Apply when ...' naming the mechanism in words a future task would "
-        "use (at least three distinctive mechanism words). Second: the "
+        "'Apply when ...' as one real sentence naming the mechanism in "
+        "words a future task would use (at least three distinctive "
+        "mechanism words, not a keyword list, not invented jargon: the "
+        "clause is checked against the objective with the real matcher). "
+        "Second: the "
         "closest non-applying case starting 'Do not apply', without reusing "
         "the first clause's distinctive words. A lesson whose cases cannot "
         "match a future task is never retrieved, so be concrete. "
@@ -1812,13 +2005,16 @@ def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
     except Exception:
         return None, "malformed"
     rejection = validate_lesson(
-        lesson, changed_paths=outcome.get("changed_paths"))
+        lesson, changed_paths=outcome.get("changed_paths"),
+        objective=str(packet.get("objective", "")))
     if rejection:
         return None, f"rejected:{rejection}"
     mismatch = raw.get("diff_objective_mismatch")
     lesson["_diff_objective_mismatch"] = (
         mismatch[:500] if type(mismatch) is str and mismatch.strip()
-        and not contains_secret(mismatch) else None)
+        and not contains_secret(mismatch)
+        and not _CLOSING_KEYWORD.search(mismatch)
+        and not _governance_weakening(mismatch) else None)
     return lesson, "authored"
 
 
@@ -1864,14 +2060,69 @@ def _positive_tokens(cases: str) -> frozenset[str]:
     return _case_tokens(cases.split(";")[0]) - _GENERIC_TOKENS
 
 
+def _all_lesson_rows(request_fn: Callable, token: str,
+                     source_id: str) -> list[dict]:
+    """QA F34: paginate ALL Notion rows (146 live; first page is 100).
+
+    Fail closed on a missing/repeated cursor or an unbounded scan: a
+    partial duplicate scan must never report a write as verified.
+    """
+    rows: list[dict] = []
+    cursor: str | None = None
+    seen_cursors: set[str] = set()
+    for _page in range(100):
+        payload: dict = {"page_size": 100}
+        if cursor:
+            payload["start_cursor"] = cursor
+        status, found = request_fn(
+            token, "POST", f"/data_sources/{source_id}/query", payload)
+        if status != 200:
+            raise HostedWriterBlocked(f"hosted-writer-notion-query-{status}")
+        rows.extend(r for r in (found.get("results") or [])
+                    if type(r) is dict)
+        if not found.get("has_more"):
+            return rows
+        cursor = found.get("next_cursor")
+        if not cursor or cursor in seen_cursors:
+            raise HostedWriterBlocked("hosted-writer-notion-query-cursor")
+        seen_cursors.add(cursor)
+    raise HostedWriterBlocked("hosted-writer-notion-query-unbounded")
+
+
+def _row_mechanism_tokens(props: dict) -> frozenset[str]:
+    return _mechanism_tokens(" ".join((
+        _page_text(props, "Lesson Learned"),
+        _page_text(props, "Supporting Cases").split(";")[0],
+        _page_text(props, "Guardrail"))))
+
+
+def _guardrail_polarity(text: str) -> str:
+    """'require' (do it before/with), 'defer' (skip/wait/never), or ''."""
+    lowered = text.casefold()
+    if re.search(r"\b(never|not|no|without|skip|wait|afterwards|later|"
+                 r"immediately|first and)\b", lowered):
+        return "defer"
+    if re.search(r"\b(require|must|before|hold|reserve|verify|always)\b",
+                 lowered):
+        return "require"
+    return ""
+
+
 def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
                            agent_identity: str, task_binding: dict,
-                           request_fn: Callable = _notion_request) -> dict:
+                           request_fn: Callable | None = None,
+                           disposable: bool = False) -> dict:
     """Dedupe/contradiction scan -> one write -> exact readback. No retry.
 
-    QA 4/6/18: near-duplicates and contradictions never become a second
-    silent Applied row; updating an existing lesson preserves its
-    Status/Surface (archiving is never undone by a repair/canary).
+    QA F34-F36/F45/F54: the scan reads every row (paginated) and
+    compares against every row -- surfaced-but-not-Applied, archived,
+    and reworded lessons included -- so a contradiction, near-duplicate,
+    or retired lesson never becomes a second silent Applied row.
+    Updating an existing lesson preserves its Status/Surface and
+    requires a hosted-writer owner (a blank owner is not writer-owned).
+    A safe agent lesson is written Applied + Surface Before Work so
+    another agent retrieves it; only the disposable canary is written
+    unsurfaced (Status New, Surface off).
     """
     from scripts.agent_os_notion_lessons_write.catalog import validate_entry
     from scripts.agent_os_notion_lessons_write.writer import _lesson_properties
@@ -1886,12 +2137,10 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         raise HostedWriterBlocked("hosted-writer-lesson-contains-secret")
     if not token or not source_id:
         raise HostedWriterBlocked("hosted-writer-notion-unavailable")
+    if request_fn is None:
+        request_fn = _notion_request
     title = lesson["Lesson Learned"]
-    status, found = request_fn(token, "POST", f"/data_sources/{source_id}/query", {
-        "page_size": 100})
-    if status != 200:
-        raise HostedWriterBlocked(f"hosted-writer-notion-query-{status}")
-    existing = [r for r in (found.get("results") or []) if type(r) is dict]
+    existing = _all_lesson_rows(request_fn, token, source_id)
     match = None
     for row in existing:
         props = row.get("properties") or {}
@@ -1899,31 +2148,43 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
             match = row
             break
     if match is None:
-        new_positive = _positive_tokens(lesson["Supporting Cases"])
-        new_title_tokens = _case_tokens(title) - _GENERIC_TOKENS
+        new_tokens = _mechanism_tokens(" ".join((
+            title, lesson["Supporting Cases"].split(";")[0],
+            lesson["Guardrail"])))
+        new_title_tokens = _mechanism_tokens(title)
+        new_polarity = _guardrail_polarity(
+            title + " " + lesson["Guardrail"])
         for row in existing:
             props = row.get("properties") or {}
-            if ((props.get("Status") or {}).get("select") or {}).get("name") != "Applied":
-                continue
-            old_positive = _positive_tokens(_page_text(props, "Supporting Cases"))
-            union = new_positive | old_positive
-            similarity = (len(new_positive & old_positive) / len(union)
-                          if union else 0.0)
-            old_title_tokens = _case_tokens(
-                _page_text(props, "Lesson Learned")) - _GENERIC_TOKENS
+            old_tokens = _row_mechanism_tokens(props)
+            shared = new_tokens & old_tokens
+            union = new_tokens | old_tokens
+            similarity = len(shared) / len(union) if union else 0.0
+            old_title_tokens = _mechanism_tokens(
+                _page_text(props, "Lesson Learned"))
             title_union = new_title_tokens | old_title_tokens
-            title_similarity = (len(new_title_tokens & old_title_tokens)
-                                / len(title_union) if title_union else 0.0)
-            if similarity < 0.5 and title_similarity < 0.7:
+            title_similarity = (
+                len(new_title_tokens & old_title_tokens) / len(title_union)
+                if title_union else 0.0)
+            containment = (len(shared) / min(len(new_tokens), len(old_tokens))
+                           if new_tokens and old_tokens else 0.0)
+            related = (similarity >= 0.5 or title_similarity >= 0.7
+                       or (len(shared) >= 4 and containment >= 0.30)
+                       or len(shared) >= 6)
+            if not related:
                 continue
-            # Related Applied lesson: contradiction or near-duplicate.
-            old_guard = _page_text(props, "Guardrail").casefold()
-            new_guard = lesson["Guardrail"].casefold()
-            negations = ("never", "not ", "no ", "do not", "must not", "refuse")
-            polarity_differs = (any(n in old_guard for n in negations)
-                                != any(n in new_guard for n in negations))
-            shared = _case_tokens(old_guard) & _case_tokens(new_guard)
-            if polarity_differs and len(shared - _GENERIC_TOKENS) >= 2:
+            row_status = ((props.get("Status") or {}).get("select")
+                          or {}).get("name") or ""
+            if "archiv" in row_status.casefold():
+                # QA F45: a retired lesson never returns under a new title.
+                raise HostedWriterBlocked(
+                    "hosted-writer-lesson-archived-duplicate")
+            old_polarity = _guardrail_polarity(
+                _page_text(props, "Lesson Learned") + " "
+                + _page_text(props, "Guardrail"))
+            if (new_polarity and old_polarity
+                    and new_polarity != old_polarity
+                    and len(shared) >= 3):
                 raise HostedWriterBlocked(
                     "hosted-writer-lesson-contradiction-flagged")
             raise HostedWriterBlocked("hosted-writer-lesson-near-duplicate")
@@ -1940,11 +2201,17 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         preserved_status = ((old_props.get("Status") or {}).get("select")
                             or {}).get("name")
         owner = _page_text(old_props, "Owner / Agent")
-        if preserved_status != "Applied" or (
-                owner and not owner.startswith("hosted-writer")):
+        surfaced = (old_props.get("Surface Before Work?")
+                    or {}).get("checkbox") is True
+        # QA F54: blank owner is not writer-owned; only a hosted-writer
+        # Applied row (or the disposable canary's own unsurfaced row)
+        # may be updated, preserving Status/Surface exactly.
+        updatable = owner.startswith("hosted-writer") and (
+            preserved_status == "Applied"
+            or (disposable and preserved_status == "New" and not surfaced))
+        if not updatable:
             raise HostedWriterBlocked(
                 "hosted-writer-lesson-existing-row-protected")
-        # Preserve Status/Surface exactly: never reactivate (QA 18).
         status, page = request_fn(token, "PATCH", f"/pages/{page_id}",
                                   {"properties": properties})
         if status != 200:
@@ -1952,8 +2219,12 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
                 f"hosted-writer-notion-update-uncertain-{status}")
         updated = True
     else:
-        properties["Status"] = {"select": {"name": "Applied"}}
-        properties["Surface Before Work?"] = {"checkbox": True}
+        if disposable:
+            properties["Status"] = {"select": {"name": "New"}}
+            properties["Surface Before Work?"] = {"checkbox": False}
+        else:
+            properties["Status"] = {"select": {"name": "Applied"}}
+            properties["Surface Before Work?"] = {"checkbox": True}
         status, page = request_fn(token, "POST", "/pages", {
             "parent": {"type": "data_source_id", "data_source_id": source_id},
             "properties": properties})
@@ -1965,22 +2236,29 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     status, readback = request_fn(token, "GET", f"/pages/{page_id}")
     props = readback.get("properties") or {}
     read_status = ((props.get("Status") or {}).get("select") or {}).get("name")
+    read_surface = (props.get("Surface Before Work?")
+                    or {}).get("checkbox") is True
+    if updated:
+        activation_ok = read_status == preserved_status
+    elif disposable:
+        activation_ok = read_status == "New" and not read_surface
+    else:
+        activation_ok = read_status == "Applied" and read_surface
     verified = (
         status == 200
         and _normalize_title(_page_text(props, "Lesson Learned"))
         == _normalize_title(title)
         and _page_text(props, "Supporting Cases") == lesson["Supporting Cases"]
-        and (read_status == preserved_status if updated
-             else read_status == "Applied"
-             and (props.get("Surface Before Work?") or {}).get("checkbox") is True))
+        and activation_ok)
     lesson_id = (props.get("Lesson ID") or {}).get("unique_id") or {}
     return {"status": ("updated-existing" if updated else "written")
             if verified else "written-unverified",
             "written": True, "updated": updated, "readback_verified": verified,
-            "preserved_status": preserved_status,
+            "preserved_status": preserved_status, "disposable": disposable,
             "page_id": page_id, "url": readback.get("url") or page.get("url"),
             "lesson_id": f"LL-{lesson_id.get('number')}" if lesson_id.get("number") else None,
             "title": title, "agent": agent_identity, **task_binding}
+
 
 def _cli_lesson_write(args: argparse.Namespace) -> dict:
     """Publish-job leg: agent-authored lesson (from writer result) to Notion.
@@ -2015,6 +2293,14 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
     mismatch = lesson.pop("_diff_objective_mismatch", None)
     if type(mismatch) is not str or contains_secret(mismatch):
         mismatch = None
+    if mismatch:
+        # QA F48: the flag travels in the lesson row itself (and in the
+        # publish PR comment), not only in the job log/receipt.
+        note = f" Diff/objective mismatch: {mismatch}"
+        room = 500 - len(str(lesson.get("What Happened", "")))
+        if room > 30:
+            lesson["What Happened"] = (
+                str(lesson["What Happened"]) + note[:room])
     if isinstance(lesson.get("Applies To"), list):
         lesson["Applies To"] = tuple(lesson["Applies To"])
     receipt_out = write_lesson_to_notion(
@@ -2032,31 +2318,33 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
 
 
 def _cli_lesson_canary(args: argparse.Namespace) -> dict:
-    """Real Notion write leg on a genuine lesson from this hosted-writer work.
+    """Disposable Notion write-leg proof; receipt is returned (QA F47).
 
-    Idempotent by exact-title duplicate scan. Content is fixed here, so this
-    proves the Notion write + activation + readback leg only; agent authorship
-    is proven by author_lesson tests and live once a provider credential
-    exists. Labeled plainly in the receipt.
+    The canary lesson is mechanism-distinct from the admission-execution lesson (so it is never
+    a near-duplicate of it) and is written unsurfaced (Status New,
+    Surface Before Work off) so a disposable proof never pollutes
+    retrieval. Content is fixed here, so this proves the Notion write +
+    readback leg only; agent authorship is proven by author_lesson
+    tests and live once a provider credential exists.
     """
     if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
         raise HostedWriterBlocked("hosted-writer-probe-untrusted")
     lesson = {
         "Lesson Learned": "Hosted writer lesson canary disposable write-leg proof",
-        "What Happened": ("CKR6 admission succeeded for months while the only coding job "
-                          "required a self-hosted protected runner that was never provisioned, "
-                          "so no coding ever ran and nothing failed visibly."),
-        "What To Do Next Time": ("After admission, verify the downstream execution job exists, "
-                                 "is enabled, has its credential, and produces a worker receipt "
-                                 "bound to the exact head before claiming the writer works."),
-        "Guardrail": ("A green admission or prewrite receipt never proves coding happened. "
-                      "Require claim reservation, provider receipt, patch, and exact-head "
-                      "validation evidence; a skipped job means not executed."),
-        "Supporting Cases": ("Apply when admission admitted green check "
-                             "coding job skipped silently coder worker "
-                             "execution executed executes evidence missing "
-                             "hosted writer; "
-                             "Do not apply to read-only receipt review"),
+        "What Happened": ("The lesson-canary command in "
+                          "ckr6_actions_hosted_writer wrote a disposable "
+                          "canary page to prove the Notion write leg, "
+                          "without surfacing it for retrieval."),
+        "What To Do Next Time": ("Run the disposable canary probe and "
+                                 "confirm its unsurfaced page creation "
+                                 "readback before trusting the write leg."),
+        "Guardrail": ("A disposable canary probe page stays unsurfaced; "
+                      "only a safe agent lesson is Applied and surfaced "
+                      "for another agent to retrieve."),
+        "Supporting Cases": ("Apply when a disposable canary probe "
+                             "verifies unsurfaced page creation readback "
+                             "for the write leg; "
+                             "Do not apply to production lesson retrieval"),
         "Area": "Governance",
         "Learning Type": "Deployment lesson",
         "Applies To": ("Deployment",),
@@ -2068,7 +2356,13 @@ def _cli_lesson_canary(args: argparse.Namespace) -> dict:
         agent_identity="hosted-writer:lesson-canary (fixed content, write-leg proof)",
         task_binding={"pr_number": 4564, "issue_number": 4563,
                       "head_sha": os.getenv("GITHUB_SHA", ""),
-                      "task_digest": "lesson-canary"})
+                      "changed_paths": [
+                          ".github/workflows/agent-os-ckr6-hosted-writer-canary.yml"],
+                      "task_digest": "lesson-canary"},
+        disposable=True)
+    receipt_out["canary"] = "disposable-unsurfaced"
+    return receipt_out
+
 
 def _cli_publish(args: argparse.Namespace) -> dict:
     """Publish the bounded patch only if the PR head is unchanged.
@@ -2202,13 +2496,19 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         "commit above is live but unvalidated; dispatch validation for "
         "the new head or post a fresh selector. Merge remains the "
         "owner's call.\n")
+    mismatch = ((result.get("lesson") or {}).get("_diff_objective_mismatch")
+                if type(result.get("lesson")) is dict else None)
+    if type(mismatch) is not str or contains_secret(mismatch):
+        mismatch = None
+    mismatch_line = (f"- Diff/objective mismatch flagged by the writer: "
+                     f"{mismatch}\n" if mismatch else "")
     comment_posted = True
     try:
         api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
             "Hosted writer published one commit under the reserved claim.\n\n"
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
             f"- Changed paths: {', '.join(_safe_paths(result.get('changed_paths')) )}\n"
-            + validation_line
+            + mismatch_line + validation_line
             + "- If validation fails, post a fresh CKR6 request and "
             "begin-coding selector at the new head; the new head binds a "
             "new claim."})
