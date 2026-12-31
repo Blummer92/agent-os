@@ -196,17 +196,18 @@ class GitHubRestTransport:
     def read_pull(self, pr_number: int) -> dict[str, Any]:
         return self._record(self._call("GET", f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"))
 
-    def read_pull_commits(self, pr_number: int, page: int) -> list[dict[str, Any]]:
-        if type(page) is not int or page < 1:
-            raise GitHubTransportError("github-page-out-of-bounds")
-        batch = self._call(
-            "GET",
-            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
-            f"/commits?per_page=100&page={page}",
-        )
+    def _record_list(self, path: str) -> list[dict[str, Any]]:
+        batch = self._call("GET", path)
         if type(batch) is not list or any(not isinstance(item, dict) for item in batch):
             raise GitHubTransportError("github-response-invalid")
         return batch
+
+    def read_pull_commits(self, pr_number: int, page: int) -> list[dict[str, Any]]:
+        if type(page) is not int or page < 1:
+            raise GitHubTransportError("github-page-out-of-bounds")
+        return self._record_list(
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
+            f"/commits?per_page=100&page={page}")
 
     def read_base_comparison(self, base_sha: str, head_sha: str) -> dict[str, Any]:
         """Compare immutable SHAs; the first page carries the changed-file list."""
@@ -291,11 +292,9 @@ class GitHubRestTransport:
         if type(page) is not int or not 1 <= page <= _MAX_COMMENT_PAGES:
             raise GitHubTransportError("github-page-out-of-bounds")
         self.calls["list_page"] += 1
-        batch = self._call("GET", f"/repos/{self._repository}/issues/{self._positive(issue)}"
-                                  f"/comments?per_page={_COMMENT_PAGE_SIZE}&page={page}")
-        if type(batch) is not list or any(not isinstance(item, dict) for item in batch):
-            raise GitHubTransportError("github-response-invalid")
-        return batch
+        return self._record_list(
+            f"/repos/{self._repository}/issues/{self._positive(issue)}"
+            f"/comments?per_page={_COMMENT_PAGE_SIZE}&page={page}")
 
     # ------------------------------------------------ Ckr6Admitter transport
     def post_issue_comment(self, repository: str, issue_number: int, body: str) -> int:

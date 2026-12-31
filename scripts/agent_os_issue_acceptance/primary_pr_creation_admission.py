@@ -363,10 +363,8 @@ def live_primary_issue_link_failure(pr_number: int, transport) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     """Exit 0 only when the live PR text links one open primary issue."""
-    parser = argparse.ArgumentParser(description="Verify a live PR's primary issue linkage.")
-    parser.add_argument("--repository", required=True)
-    parser.add_argument("--pr-number", type=int, required=True)
-    args = parser.parse_args(argv)
+    args = exact_file_draft_route.parse_cli_args(
+        argv, "Verify a live PR's primary issue linkage.")
     failure = (
         "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
         else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route.live_transport())

@@ -296,12 +296,18 @@ def live_transport():
 
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+def parse_cli_args(argv, description=None, *, expected_head=False):
+    """The one --repository/--pr-number parser both linkage commands share."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--pr-number", type=int, required=True)
-    parser.add_argument("--expected-head", default="")
-    args = parser.parse_args(argv)
+    if expected_head:
+        parser.add_argument("--expected-head", default="")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_cli_args(argv, expected_head=True)
     if args.repository != REPO:
         print('{"route":"blocked","reason_code":"repository-not-allowed"}')
         return 1
