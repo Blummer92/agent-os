@@ -391,6 +391,55 @@ def test_4379_campaigns_cover_the_intake_path_once_and_are_canonical():
     } <= set(seen)
 
 
+def test_4537_admission_campaign_has_both_nonoverlapping_lanes():
+    """Admission status mutation QA must exercise the PR's actual new seams.
+
+    A5/X4: the port registers under its own PR number (the workflow
+    derives the campaign from it), never the superseded #4373 key.
+    """
+    assert "ckr6-pr4373" not in c.CAMPAIGNS
+    campaign = c.CAMPAIGNS["ckr6-pr4537"]
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ckr6-lesson-delivery-mutmut.yml").read_text()
+    assert "4537" in workflow and "4373" not in workflow
+    assert set(campaign) == {"positive", "negative"}
+    seen = set()
+    for lane in ("positive", "negative"):
+        cfg = campaign[lane]
+        assert cfg["tests"] and cfg["intent"]
+        targets = c.campaign_targets(cfg)
+        assert targets
+        for module, functions in targets.items():
+            for function in functions:
+                pair = (module, function)
+                assert pair not in seen, f"duplicate admission target: {pair}"
+                seen.add(pair)
+        assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(cfg))
+    assert (
+        "agent_os_execution_service.ckr6_production.admission_status",
+        "AdmissionStatusWriter.publish",
+    ) in seen
+    assert (
+        "agent_os_execution_service.ckr6_production.autonomous_cli",
+        "_publish_admission",
+    ) in seen
+    assert (
+        "agent_os_execution_service.ckr6_production.autonomous_service",
+        "Ckr6AutonomyService.read_live_head",
+    ) in seen
+    assert (
+        "agent_os_execution_service.ckr6_production.autonomous_service",
+        "Ckr6AutonomyService.read_live_binding",
+    ) in seen
+    assert (
+        "agent_os_execution_service.ckr6_production.github_transport",
+        "GitHubRestTransport.list_commit_statuses",
+    ) in seen
+    assert (
+        "agent_os_execution_service.ckr6_production.github_transport",
+        "GitHubRestTransport.create_commit_status",
+    ) in seen
+
+
 # Diagnostic targets: broad whole-function campaigns that stay mutated,
 # reported and replayed in CI without gating. Focused targets keep
 # their exact historical semantics; a lane with no diagnostic targets
