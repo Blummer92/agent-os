@@ -498,13 +498,6 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
         _require(previous is not None, "ckr6-assignment-previous-unknown")
         waiting = (installed.worker_request.operation is CodingWorkerOperation.REPAIR
                    and previous.status is TaskStatus.DRAFT)
-        if not waiting:
-            settled = (TaskStatus.COMPLETED, TaskStatus.FAILED,
-                       TaskStatus.GOVERNANCE_BLOCKED, TaskStatus.CANCELLED)
-            for row in repository.list_workflows():
-                _require(all(task.status in settled
-                             for task in repository.list_workflow_tasks(row["workflow_id"])),
-                         "ckr6-assignment-other-active")
         approval = service._approval(claim["repository"], pr)
         _require(task_approval_identity(approval) == installed.task_approval_id,
                  "ckr6-assignment-approval-conflict")
@@ -548,11 +541,26 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
         except (OSError, ValueError, subprocess.SubprocessError):
             raise AssignmentRefused("ckr6-repair-checkout-not-at-failed-head") from None
         _require(changed == (), "ckr6-assignment-checkout-not-clean")
+        if not waiting:
+            settled = (TaskStatus.COMPLETED, TaskStatus.FAILED,
+                       TaskStatus.GOVERNANCE_BLOCKED, TaskStatus.CANCELLED)
+            for row in repository.list_workflows():
+                _require(all(task.status in settled
+                             or (task.action == "coding-worker:repair"
+                                 and task.status is TaskStatus.DRAFT)
+                             for task in repository.list_workflow_tasks(row["workflow_id"])),
+                         "ckr6-assignment-other-active")
+            # An exempted DRAFT repair task cannot launch on its own: the
+            # wake binds the installed assignment's attempt. It is either
+            # this repair's registration from a confirm that crashed before
+            # the assignment was written (_register re-verifies its binding
+            # and approval before reuse) or a superseded confirmation the
+            # owner replaced by confirming a newer run.
+        task = repository.get_task(request.task_id)
+        _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
         if confirm is None:
             return {"state": "repair-awaiting-confirmation", **answer}
         _require(confirm == identity, "ckr6-repair-confirmation-mismatch")
-        task = repository.get_task(request.task_id)
-        _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
         _register(repository, planned, service._clock(), identity)
         _write_assignment(planned)
         return {"state": "already-prepared" if waiting else "repair-prepared", **answer}

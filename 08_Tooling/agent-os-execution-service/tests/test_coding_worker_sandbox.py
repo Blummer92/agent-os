@@ -155,6 +155,7 @@ def test_only_listed_variables_reach_the_worker(host):
              "HOME": "/root", "PATH": "/tmp"}
     (_, seen), = host.inside(["env"], env=given)
     assert seen["ANTHROPIC_API_KEY"] == "synthetic-model-key" and seen["PATH"] == "/usr/bin:/bin"
+    assert seen["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1", "checkout instructions never reach the worker"
     assert not set(seen) & (set(given) - {"ANTHROPIC_API_KEY", "HOME", "PATH"})
     assert seen["HOME"] == seen["TMPDIR"] and Path(seen["HOME"]).parent == host.scratch
 

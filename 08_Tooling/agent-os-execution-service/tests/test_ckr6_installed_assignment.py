@@ -1219,7 +1219,11 @@ def _published(host, conclusion="failure", jobs=()):
     (*GREEN, _job("Block new production duplication", "failure"), _job("Agent OS aggregate gate", "failure")),
     (_job("Run validation plan", "failure"), _job("Run aggregate validation", "skipped")),
     (),
-], ids=["tests", "duplication", "plan", "no-job-ran"])
+    # No required job ran: an advisory failure alone does not prove validation.
+    (_job("pyan3 call-graph advisory", "failure"),),
+    (_job("Run validation plan", "skipped"), _job("Run aggregate validation", "skipped"),
+     _job("Agent OS aggregate gate", "failure")),
+], ids=["tests", "duplication", "plan", "no-job-ran", "required-absent", "required-skipped"])
 def test_failed_validation_is_never_reported_as_waiting_or_ready(host, jobs):
     run, check = _published(host, jobs=jobs)
     expected = ("validation-failed", f"ckr6-validation-run-failed: {check['id']}")

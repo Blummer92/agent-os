@@ -242,14 +242,19 @@ class AssignmentConnection:
         only while the grant ref is unchanged. One publication uses the grant
         up: a branch that was reset to the claim head needs a new request.
         """
-        from scripts.agent_os_github_git_objects.models import AtomicCommitStatus
         from scripts.agent_os_github_git_objects.transport import GitObjectTransportError
         from ..ckr6_scoped_publisher import (
             PublicationBlocked, publish_verified_head_result, publish_verified_repair_result,
         )
 
         def live_head() -> str:
-            return read_transport.read_pull(self._claim["pr_number"])["head"]["sha"]
+            pull = read_transport.read_pull(self._claim["pr_number"])
+            # The output belongs on the approved branch: a reassociated PR
+            # head with matching content is not this writer's publication.
+            if pull["head"].get("ref") != service._approval(
+                    self._claim["repository"], self._claim["pr_number"]).head_ref:
+                raise PublicationBlocked("ckr6-publish-branch-mismatch")
+            return pull["head"]["sha"]
 
         def published(state: str) -> str:
             self._receipts.record_published(self._request)
@@ -287,8 +292,9 @@ class AssignmentConnection:
                 **options)
         except GitObjectTransportError:
             outcome = None
-        if outcome is not None and outcome.status is AtomicCommitStatus.REF_UPDATED:
-            return published("result-published")
+        # Even a reported REF_UPDATED is settled by PR-head readback before
+        # the grant is recorded used: a transport that reports success
+        # without the branch moving must not burn the one publication.
         head = live_head()
         if head != self._claim["head_sha"] and self._published(git_transport, head):
             return published("result-published")

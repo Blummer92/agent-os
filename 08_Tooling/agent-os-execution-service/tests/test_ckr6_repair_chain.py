@@ -302,3 +302,44 @@ def test_a_second_red_run_needs_and_gets_its_own_confirmation(host, monkeypatch)
     assert run.world.gh.head == D
     assert len(run.launches()) == 3
     assert (run.root / "workspaces" / "current" / "src" / "b.py").read_text() == "b = 4\n"
+
+
+def test_duplication_failure_is_repairable_and_a_crashed_confirm_resumes(host, monkeypatch):
+    monkeypatch.setitem(PARENT, C, B)
+    monkeypatch.setitem(FILES, C, ["src/b.py"])
+    run = host(Repairing)
+    run.publish_b()
+    run.reconcile()
+    # Only the duplication job failed: reconcile names it validation-failed,
+    # so prepare-repair must be able to register the same failure.
+    check = run.world.gh.check("agent-os-validation.yml", B, "failure")
+    run.world.gh.jobs[check["id"]] = [
+        _job("Run validation plan", "success"),
+        _job("Run aggregate validation", "success"),
+        _job("Block new production duplication", "failure"),
+        _job("Agent OS aggregate gate", "failure")]
+    failed_run = str(check["id"])
+    run.world.tick()
+    assert run.reconcile() == ("validation-failed", f"ckr6-validation-run-failed: {failed_run}")
+    run.checkout_published_head()
+    offered = run.prepare_repair(failed_run)[1]
+    assert offered["state"] == "repair-awaiting-confirmation", offered
+    assert "Block new production duplication" in offered["failure"]
+
+    # A confirm that crashes after registering the repair task but before
+    # writing the assignment is finished by confirming again, not wedged.
+    before = (run.root / "assignment.json").read_bytes()
+    code, prepared = run.prepare_repair(failed_run, "--confirm", offered["repair_approval_id"])
+    assert (code, prepared["state"]) == (0, "repair-prepared"), prepared
+    (run.root / "assignment.json").write_bytes(before)
+    code, resumed = run.prepare_repair(failed_run, "--confirm", offered["repair_approval_id"])
+    assert (code, resumed["state"]) == (0, "repair-prepared"), resumed
+    assert run.installed_assignment().worker_request.task_id == offered["task_id"]
+
+    # Once that repair has run and failed, the same confirmation is consumed:
+    # the offer must refuse instead of promising what confirm refuses.
+    import sqlite3
+    with sqlite3.connect(run.root / "scheduler" / "tasks.sqlite") as db:
+        db.execute("UPDATE tasks SET status='failed' WHERE id=?", (offered["task_id"],))
+    code, outcome = run.prepare_repair(failed_run)
+    assert code != 0 and outcome["reason"] == "ckr6-repair-already-used", outcome

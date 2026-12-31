@@ -42,6 +42,7 @@ from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
 from .autonomous_runner import CycleOutcome, GateRunNotRunnable, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
+from .ci_failure_source import REQUIRED_VALIDATION_JOBS as _REQUIRED_VALIDATION_JOBS
 from .owner_authorization import OwnerAuthorizedIntake
 from .protected_state import ProtectedApprovalState, ProtectedStateBlocked
 from .task_approval import (
@@ -58,12 +59,9 @@ _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
 _AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
-# The jobs that gate needs. Other jobs are advisory, and the gate itself can stay
-# closed for CKR6 alone, so neither says that validation of a head failed.
-_REQUIRED_VALIDATION_JOBS = frozenset({
-    "Run validation plan", "Run aggregate validation", "Run frontend checks",
-    "Block new production duplication",
-})
+# _REQUIRED_VALIDATION_JOBS is shared with repair registration
+# (ci_failure_source): a failure named here must be one prepare-repair can
+# register.
 # Completion states that report on a published head, which validation must not contradict.
 _PUBLISHED_HEAD_STATES = frozenset({"qa-pending", "learning-pending", "awaiting-governed-merge"})
 # Only the owner's own decision withdraws a published result. An unreadable or
@@ -432,7 +430,10 @@ class Ckr6AutonomyService:
         """
         pull = self._transport.read_pull(pr_number)
         if pull["head"]["sha"] != outcome.head_sha:
-            return None  # superseded; the newer head is reported on its own
+            # Superseded: the published-head state must not stand for a head
+            # that is no longer current, whatever its validation said.
+            return ReconcileOutcome(pr_number, "validation-pending", outcome.head_sha,
+                                    "ckr6-head-superseded")
         run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
         if run is None or run.get("conclusion") == "success":
             return None
@@ -440,9 +441,16 @@ class Ckr6AutonomyService:
             return (ReconcileOutcome(pr_number, "validation-pending", outcome.head_sha)
                     if outcome.state == "awaiting-governed-merge" else None)
         jobs = self._transport.list_run_jobs(str(run["id"]))
-        # A run that failed without any job, such as a broken workflow file, checked nothing.
-        if jobs and all(job.get("conclusion") in ("success", "skipped") for job in jobs
-                        if job.get("name") in _REQUIRED_VALIDATION_JOBS):
+        required = [job.get("conclusion") for job in jobs
+                    if job.get("name") in _REQUIRED_VALIDATION_JOBS]
+        # Only the gate or an advisory job failed: validation itself passed.
+        # That needs a required job that actually succeeded; a run whose
+        # required jobs are absent or all skipped checked nothing, exactly
+        # like a run that failed without any job (a broken workflow file).
+        # A cancelled or timed-out run is never that exemption: it did not
+        # finish validating, whatever its finished jobs say.
+        if run.get("conclusion") == "failure" and "success" in required and all(
+                conclusion in ("success", "skipped") for conclusion in required):
             return None
         return ReconcileOutcome(pr_number, "validation-failed", outcome.head_sha,
                                 f"ckr6-validation-run-failed: {run['id']}")
@@ -570,9 +578,21 @@ class Ckr6AutonomyService:
         if workflow == GATE_WORKFLOW_FILE:
             run_id = select_run(pull, listing)
         else:
-            run_id = max((r["id"] for r in listing["workflow_runs"]
-                          if r.get("head_sha") == pull["head"]["sha"]
-                          and r.get("path") == f".github/workflows/{workflow}"), default=None)
+            # The listing query is a filter, not proof: a same-head run of
+            # another branch or pull request must not mask this PR's result.
+            # Verify the fields the query cannot bind before trusting a row.
+            def this_pr(run: Mapping[str, object]) -> bool:
+                prs = run.get("pull_requests")
+                return (run.get("head_sha") == pull["head"]["sha"]
+                        and run.get("path") == f".github/workflows/{workflow}"
+                        and run.get("event") == "pull_request"
+                        and run.get("head_branch") == pull["head"]["ref"]
+                        and (not prs or any(isinstance(pr, Mapping)
+                                            and pr.get("number") == pull.get("number")
+                                            for pr in prs)))
+
+            run_id = max((r["id"] for r in listing["workflow_runs"] if this_pr(r)),
+                         default=None)
         return None if run_id is None else self._transport.read_workflow_run(str(run_id))
 
     def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool,
