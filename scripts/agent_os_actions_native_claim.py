@@ -7,19 +7,14 @@ or GitHub's response is lost; no automatic retry or ref deletion is allowed.
 """
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import os
-import re
-import sys
-import urllib.error
-import urllib.request
-from pathlib import Path
-from typing import Any, Callable
+import argparse, hashlib, json, os, re, sys, urllib.error, urllib.request
+from typing import Callable
 
-from agent_os_execution_service.ckr6_actions_receipt_guard import receipt_is_admitted
 from agent_os_execution_service.ckr6_actions_prewrite import GITHUB_REPOSITORY
+from agent_os_execution_service.ckr6_actions_receipt_guard import receipt_is_admitted
+from agent_os_execution_service.ckr6_private_github_handoff import (
+    read_bounded_regular_file, strict_json_loads,
+)
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z", re.ASCII)
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
@@ -170,12 +165,12 @@ def main(argv: list[str] | None = None) -> int:
             raise ReservationBlocked("native-claim-event-untrusted")
         source = os.environ.get("GITHUB_SHA", "")
         attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "0"))
-        def read_json(path: str) -> object:
-            raw = Path(path).read_bytes()
-            if not 0 < len(raw) <= _MAX_FILE:
-                raise ReservationBlocked("native-claim-file-invalid")
-            return json.loads(raw)
-        event, receipt = read_json(args.event), read_json(args.receipt)
+        event = strict_json_loads(
+            read_bounded_regular_file(args.event, max_bytes=_MAX_FILE),
+            max_bytes=_MAX_FILE)
+        receipt = strict_json_loads(
+            read_bounded_regular_file(args.receipt, max_bytes=_MAX_FILE),
+            max_bytes=_MAX_FILE)
         client = GitHubRefClient(os.getenv("GITHUB_TOKEN", ""))
         result = reserve_once(
             event, receipt, source_sha=source, attempt=attempt,
