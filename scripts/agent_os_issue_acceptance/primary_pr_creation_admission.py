@@ -305,7 +305,7 @@ def evaluate_batch_primary_pr_packaging(
 
 
 def live_primary_issue_link_failure(
-    pr_number: int, get_json: Callable[[str], Mapping[str, object]]
+    pr_number: int, get_json: Callable[[str], object]
 ) -> str | None:
     """Return why a live PR lacks one open primary issue, or ``None`` when it has one.
 
@@ -315,6 +315,8 @@ def live_primary_issue_link_failure(
     api = f"https://api.github.com/repos/{exact_file_draft_route.REPO}"
     try:
         pull = get_json(f"{api}/pulls/{pr_number}")
+        if not isinstance(pull, Mapping):
+            return "api-object-invalid"
         author = pull.get("user")
         if isinstance(author, Mapping) and all(author.get(k) == v for k, v in _DEPENDABOT.items()):
             return None
@@ -327,6 +329,8 @@ def live_primary_issue_link_failure(
             exact_file_draft_route.verify(pr_number, get_json, check_git=False)
             return None
         issue = get_json(f"{api}/issues/{issue_number}")
+        if not isinstance(issue, Mapping):
+            return "api-object-invalid"
         if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
             return LINK_TARGET_NOT_OPEN_ISSUE
         # Commit messages close issues too once they reach the default
@@ -363,12 +367,6 @@ def live_primary_issue_link_failure(
     return None
 
 
-def _live_reader(url: str):
-    """Object endpoints read as mappings; the commits endpoint as a list."""
-    if "/commits?" in url:
-        return exact_file_draft_route._get_json_list(url)
-    return exact_file_draft_route._get_json(url)
-
 
 def main(argv: list[str] | None = None) -> int:
     """Exit 0 only when the live PR text links one open primary issue."""
@@ -378,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failure = (
         "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
-        else live_primary_issue_link_failure(args.pr_number, _live_reader)
+        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route._get_json)
     )
     print(json.dumps({"linked": failure is None, "pr_number": args.pr_number,
                       "reason_code": failure}, sort_keys=True))

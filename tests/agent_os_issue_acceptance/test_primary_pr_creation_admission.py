@@ -413,9 +413,7 @@ def test_exact_file_draft_without_a_verified_grant_is_refused():
 
 @pytest.mark.parametrize(("body", "code", "linked"), [(FILLED, 0, True), (TEMPLATE, 1, False)])
 def test_linkage_command_reads_the_live_text_and_sets_the_exit_code(monkeypatch, capsys, body, code, linked):
-    reader = _reader(_pull(body), OPEN_ISSUE)
-    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json", reader)
-    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json_list", reader)
+    monkeypatch.setattr(admission.exact_file_draft_route, "_get_json", _reader(_pull(body), OPEN_ISSUE))
     assert admission.main(["--repository", route.REPO, "--pr-number", "4514"]) == code
     assert json.loads(capsys.readouterr().out)["linked"] is linked
 
@@ -533,14 +531,23 @@ def test_commit_messages_without_stray_closing_wording_pass(body, commits):
     assert live_primary_issue_link_failure(4514, _reader(pull, OPEN_ISSUE, commits=commits)) is None
 
 
-def test_live_reader_reads_commits_as_a_list(monkeypatch):
-    # The commits endpoint returns a JSON array; the object reader refuses
-    # it, which is how the hosted linkage step failed on a valid PR.
+
+def test_one_transport_serves_object_and_list_endpoints(monkeypatch):
+    # The commits endpoint returns a JSON array; the single transport must
+    # not refuse it, and shape checks live at the callers.
     route_module = admission.exact_file_draft_route
-    monkeypatch.setattr(route_module, "_fetch_json",
-                        lambda url: [{"commit": {"message": "x"}}] if "/commits?" in url else {"ok": True})
-    assert admission._live_reader("https://api.github.com/repos/Blummer92/agent-os/pulls/1/commits?per_page=100&page=1") == [{"commit": {"message": "x"}}]
-    assert admission._live_reader("https://api.github.com/repos/Blummer92/agent-os/pulls/1") == {"ok": True}
-    monkeypatch.setattr(route_module, "_fetch_json", lambda url: {"not": "a list"})
-    with pytest.raises(ValueError, match="api-object-invalid"):
-        route_module._get_json_list("https://api.github.com/repos/Blummer92/agent-os/pulls/1/commits?per_page=100&page=1")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    payloads = {"commits": b'[{"commit": {"message": "x"}}]', "pulls/1": b'{"ok": true}'}
+    class _Response:
+        def __init__(self, body): self._body = body
+        def read(self, _n): return self._body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fake_urlopen(req, timeout=0):
+        return _Response(payloads["commits"] if "/commits?" in req.full_url else payloads["pulls/1"])
+    monkeypatch.setattr(route_module.urllib.request, "urlopen", fake_urlopen)
+    base = "https://api.github.com/repos/Blummer92/agent-os/pulls/1"
+    assert route_module._get_json(base + "/commits?per_page=100&page=1") == [{"commit": {"message": "x"}}]
+    assert route_module._get_json(base) == {"ok": True}
+    assert not hasattr(route_module, "_get_json_list")
+    assert not hasattr(admission, "_live_reader")

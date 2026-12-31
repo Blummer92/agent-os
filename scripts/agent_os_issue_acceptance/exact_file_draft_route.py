@@ -246,7 +246,7 @@ def inspect_git(
 
 
 def verify(
-    pr_number: int, get_json: Callable[[str], Mapping[str, object]],
+    pr_number: int, get_json: Callable[[str], object],
     *, expected_head: str = "", check_git: bool = True,
     run: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
 ) -> dict[str, object]:
@@ -284,7 +284,8 @@ def verify(
     }
 
 
-def _fetch_json(url: str) -> object:
+def _get_json(url: str) -> object:
+    """The one GitHub transport: fetch JSON; callers check the shape they need."""
     _require(url.startswith(f"https://api.github.com/repos/{REPO}/"),
              "api-url-not-allowed")
     token = os.getenv("GITHUB_TOKEN")
@@ -304,17 +305,6 @@ def _fetch_json(url: str) -> object:
         raise VerificationFailure("api-read-unavailable") from None
     return obj
 
-
-def _get_json(url: str) -> Mapping[str, object]:
-    obj = _fetch_json(url)
-    _require(isinstance(obj, dict), "api-object-invalid")
-    return obj
-
-
-def _get_json_list(url: str) -> list:
-    obj = _fetch_json(url)
-    _require(isinstance(obj, list), "api-object-invalid")
-    return obj
 
 
 def main(argv: list[str] | None = None) -> int:
