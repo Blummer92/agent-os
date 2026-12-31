@@ -284,10 +284,7 @@ jobs:
           fi
           python -m agent_os_execution_service.ckr6_actions_hosted_writer preflight
 
-  # F27: guidance is fetched in this provider-inaccessible job. It holds
-  # NOTION_TOKEN and no provider credential; the coding job holds the
-  # provider credential and no Notion token, and receives only the bound
-  # guidance bundle artifact. Runs before the claim.
+  # Preclaim check retains no private lesson data across jobs.
   hosted-guidance:
     name: Fetch bound CKR6 guidance (provider holds no Notion token)
     needs: [prewrite-admission, hosted-preflight]
@@ -321,7 +318,7 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
-      - name: Fetch selected guidance into a bound bundle
+      - name: Check selected guidance availability before claim
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
@@ -331,14 +328,7 @@ jobs:
           python -m agent_os_execution_service.ckr6_actions_hosted_writer guidance-fetch \
             --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
-            --out "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
-      - name: Preserve bound guidance bundle for the coding job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: agent-os-ckr6-guidance-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ckr6-guidance/guidance-bundle.json
-          if-no-files-found: error
-          retention-days: 1
+            --check-only
       - name: Comment guidance failure on the PR
         if: ${{ failure() }}
         env:
@@ -413,11 +403,6 @@ jobs:
         with:
           name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-host
-      - name: Retrieve bound guidance bundle from the guidance job
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: agent-os-ckr6-guidance-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ckr6-guidance
       - name: Check out exact admitted PR head as the writer workspace
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -444,8 +429,19 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
           echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
-      # No NOTION_TOKEN or lessons data-source id in this job: selected
-      # guidance arrives only as the bound bundle artifact (F27).
+      # Resolve again on this trusted checkout and scope the Notion
+      # credential to this step. The next step consumes the local file.
+      - name: Prepare runner-local private guidance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer guidance-fetch \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --out "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
       - name: Run writer (provider holds no GitHub write or Notion token)
         env:
           GITHUB_TOKEN: ${{ github.token }}

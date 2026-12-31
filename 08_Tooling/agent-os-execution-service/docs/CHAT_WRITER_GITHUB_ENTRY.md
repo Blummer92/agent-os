@@ -53,6 +53,13 @@ lesson is written activated (Status Applied, Surface Before Work on) under
 the owner's explicit direction instead of the v10 dormant catalog route, so
 another agent can actually retrieve it.
 
+The hosted guidance job checks the selected lessons before reserving a claim.
+The coding runner then refreshes that selection in a trusted step with only the
+Notion read credential. The next step consumes and removes the private local
+bundle before launching the provider. The scheduler verifies the revision and
+guidance digest against the authenticated result. The bundle is never uploaded
+as an Actions artifact.
+
 ## Agent lesson into Notion
 
 After coding, the writer agent authors its own lesson in-session (one bounded

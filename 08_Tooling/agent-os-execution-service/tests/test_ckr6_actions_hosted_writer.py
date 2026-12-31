@@ -1216,10 +1216,18 @@ def test_f27_f29_f30_f51_workflow_job_separation_and_order():
     assert "secrets.NOTION_TOKEN" in guidance
     assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in guidance
     assert "CKR4_MODEL_API_KEY" not in guidance
-    assert "secrets.NOTION_TOKEN" not in coding
-    assert "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID" not in coding
-    assert "--guidance" in coding and "guidance-bundle.json" in coding
-    assert "guidance-fetch" in guidance
+    assert "guidance-fetch" in guidance and "--check-only" in guidance
+    assert "actions/upload-artifact" not in guidance
+    reader = coding[coding.index("Prepare runner-local private guidance"):
+                    coding.index("Run writer (provider holds no GitHub write or Notion token)")]
+    provider = coding[coding.index("Run writer (provider holds no GitHub write or Notion token)"):]
+    assert "secrets.NOTION_TOKEN" in reader
+    assert "CKR4_MODEL_API_KEY" not in reader
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in reader
+    assert "secrets.NOTION_TOKEN" not in provider
+    assert "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID" not in provider
+    assert "--guidance" in provider and "guidance-bundle.json" in provider
+    assert "agent-os-ckr6-guidance-${{" not in wf
     # F30: upload always, publish reporting always after failure.
     assert "if: ${{ always() }}" in coding
     assert "always()" in publish
@@ -1287,8 +1295,12 @@ def test_f27_guidance_fetch_cli_writes_bound_bundle(
     summary = hosted._cli_guidance_fetch(args)
     assert summary["status"] == "not-needed"
     assert summary["claim_reserved"] is False
-    bundle = _json.loads(out.read_text())
-    assert hosted.guidance_reader_from_bundle(bundle, _admitted)("LL-146") == ()
+    assert out.stat().st_mode & 0o777 == 0o600
+    assert hosted._consume_guidance_file(out, _admitted)("LL-146") == ()
+    assert not out.exists()
+    host_check = argparse.Namespace(event=str(event_path), receipt=str(receipt_path), out=None)
+    assert hosted._cli_guidance_fetch(host_check)["status"] == "not-needed"
+    assert not out.exists()
     # Sufficient with no Notion reader configured refuses before claim.
     _row, result = _sufficient_result()
     monkeypatch.setattr(dispatch, "authenticated_ckr6_result",

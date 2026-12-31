@@ -260,18 +260,19 @@ def redact_secrets(text: str) -> str:
     return "\n".join(out)
 
 
+def _patch_text(patch: object) -> str:
+    if isinstance(patch, (bytes, bytearray)):
+        return bytes(patch).decode("utf-8", "replace")
+    return patch if type(patch) is str else ""
+
+
 def patch_added_lines_contain_secret(patch: object) -> bool:
     """True if a patch ADDS a secret-looking line or path (F33).
 
     Removed and context lines are not judged: deleting a credential, or
     touching a file that already holds one, must not block publication.
     """
-    if isinstance(patch, (bytes, bytearray)):
-        text = bytes(patch).decode("utf-8", "replace")
-    elif type(patch) is str:
-        text = patch
-    else:
-        return False
+    text = _patch_text(patch)
     added = []
     for line in text.splitlines():
         if line.startswith("diff --git ") or line.startswith("+++ "):
@@ -1103,6 +1104,14 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
     return paths
 
 
+def _provider_credentials() -> tuple[str, str]:
+    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
+    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    if not credential and not openai_credential:
+        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+    return credential, openai_credential
+
+
 def _cli_preflight(args: argparse.Namespace) -> dict:
     """Validate credential + provider CLI before the claim exists (F29/F51).
 
@@ -1110,10 +1119,7 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
     failed npm install (the workflow step before this one), a missing
     executable or a too-old CLI version therefore burns no claim.
     """
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
-    if not credential and not openai_credential:
-        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+    credential, openai_credential = _provider_credentials()
     version = None
     if credential:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
@@ -1129,9 +1135,9 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
 def _cli_guidance_fetch(args: argparse.Namespace) -> dict:
     """Guidance job leg (F27): NOTION_TOKEN lives here, never with provider.
 
-    Fetches the selected lesson rows for the authenticated CKR6 result and
-    writes the bound bundle artifact the coding job consumes. Runs before
-    the claim, so unavailable guidance burns no claim either.
+    Check availability before reserving a claim. When run in the coding
+    job's trusted read step, keep the refreshed bundle in a private local file
+    consumed by the next step.
     """
     _require_trusted_event()
     if os.getenv(PROVIDER_CREDENTIAL_ENV) or os.getenv(OPENAI_CREDENTIAL_ENV):
@@ -1154,14 +1160,28 @@ def _cli_guidance_fetch(args: argparse.Namespace) -> dict:
         except Exception:
             guidance_reader = None
     bundle = build_guidance_bundle(receipt, result, guidance_reader)
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(bundle, sort_keys=True))
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        data = json.dumps(bundle, sort_keys=True).encode()
+        if len(data) > _MAX_JSON_BYTES:
+            raise HostedWriterBlocked("hosted-writer-guidance-bundle-oversized")
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
     return {"status": bundle["status"],
             "selected_lesson_ids": [item["lesson_id"]
                                     for item in bundle["selected_lessons"]],
             "guidance_identity_sha256": bundle["guidance_identity_sha256"],
             "claim_reserved": False}
+
+
+def _consume_guidance_file(path: Path, receipt: dict) -> Callable:
+    from .ckr6_private_github_handoff import read_bounded_regular_file, strict_json_loads
+
+    raw = read_bounded_regular_file(path, max_bytes=_MAX_JSON_BYTES)
+    path.unlink()
+    return guidance_reader_from_bundle(strict_json_loads(raw, max_bytes=_MAX_JSON_BYTES), receipt)
 
 
 def _cli_code(args: argparse.Namespace) -> dict:
@@ -1195,13 +1215,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
 
     _require_trusted_event()
     if os.getenv("NOTION_TOKEN"):
-        # F27: the provider job must never hold the Notion token; guidance
-        # arrives as the bound bundle from the guidance job.
+        # The Notion credential is scoped to the separate trusted read step.
         raise HostedWriterBlocked("hosted-writer-coding-notion-token-refused")
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
-    if not credential and not openai_credential:
-        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+    credential, openai_credential = _provider_credentials()
     event, receipt = _read_json(args.event), _read_json(args.receipt)
     transport, reader = _transport_and_reader()
     receipt = revalidate(event, receipt, transport=transport, reader=reader)
@@ -1277,13 +1293,12 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         provider_invoke, verify_result = provider.invoke, provider.verify
         guided = provider.guided_launcher
         provider_name = f"openai-responses:{provider.model}"
-    # F27: guidance is the bound bundle fetched by the provider-inaccessible
-    # guidance job. This job builds no Notion reader and holds no token.
+    # The trusted read step leaves a private file. Consume and remove it
+    # before any provider invocation.
     guidance_reader = None
     guidance_path = getattr(args, "guidance", None)
     if guidance_path:
-        guidance_reader = guidance_reader_from_bundle(
-            _read_json(guidance_path), receipt)
+        guidance_reader = _consume_guidance_file(Path(guidance_path), receipt)
     try:
         outcome = run_coding_stage(
             event, receipt, transport=transport, reader=reader,
@@ -1604,12 +1619,7 @@ def bounded_diff_context(patch: object, *, max_chars: int = 12000) -> str:
     Owner direction 2026-12-31: the writer must look at the diff when
     writing its lesson, not only objective/status/changed paths.
     """
-    if isinstance(patch, (bytes, bytearray)):
-        text = bytes(patch).decode("utf-8", "replace")
-    elif type(patch) is str:
-        text = patch
-    else:
-        return ""
+    text = _patch_text(patch)
     if not text.strip():
         return ""
     files = [line[6:] for line in text.splitlines()
@@ -2557,7 +2567,9 @@ def main(argv: list[str] | None = None) -> int:
     gf = sub.add_parser("guidance-fetch")
     gf.add_argument("--event", required=True)
     gf.add_argument("--receipt", required=True)
-    gf.add_argument("--out", required=True)
+    output = gf.add_mutually_exclusive_group(required=True)
+    output.add_argument("--out")
+    output.add_argument("--check-only", action="store_true")
     sub.add_parser("canary")
     sub.add_parser("provider-probe")
     sub.add_parser("notion-probe")
