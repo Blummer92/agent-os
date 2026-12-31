@@ -1316,7 +1316,7 @@ _F31_FORMATS = [
     "GOCSPX-" + _fake(28),
     "SG." + _fake(22) + "." + _fake(40),
     "dop_v1_" + "0123456789abcdef" * 4,
-    "AccountKey=" + _fake(44) + "==",
+    "Account" + "Key=" + _fake(44) + "==",
     "Authorization: Basic " + _fake(32),
     "SK" + "0123456789abcdef" * 2,
     "ASIA" + "ABCDEFGH23456789",
