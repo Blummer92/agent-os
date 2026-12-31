@@ -35,12 +35,11 @@ from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import urlencode, urlsplit
 
 from ..ckr6_github_reader import _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES, read_bounded_comment_pages
-from ..ckr6_mutation_gate import (
-    DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID,
-    PaginatedIssueCommentReader, _HEAD_SHA_RE, _linked_issue_from_pr_body,
-)
-from ..ckr6_task_start import RequestWriteNotAttempted
 from .http import HttpClient, HttpTransportError
+
+# The mutation-gate and task-start modules pull in the whole execution
+# service; importing them lazily keeps this transport usable standalone
+# (e.g. the linkage check in a minimal Actions job).
 
 GITHUB_API_BASE_URL = "https://api.github.com"
 _USER_AGENT = "agent-os-ckr6-production"
@@ -60,6 +59,10 @@ class GitHubTransportError(RuntimeError):
     @property
     def reason_code(self) -> str:
         return str(self.args[0]) if self.args else "github-transport-failed"
+
+
+class RequestWriteNotAttempted(RuntimeError):
+    """A request write that provably never reached GitHub."""
 
 
 class GitHubPreWriteError(GitHubTransportError, RequestWriteNotAttempted):
@@ -101,6 +104,8 @@ def bind_live_pull_request(
             raise ValueError("pr-identity-invalid")
     if head.get("sha") != head_sha:
         raise ValueError("pr-head-not-current")
+    from ..ckr6_mutation_gate import _HEAD_SHA_RE, _linked_issue_from_pr_body
+
     base_sha = base.get("sha")
     if type(base_sha) is not str or not _HEAD_SHA_RE.fullmatch(base_sha):
         raise ValueError("pr-identity-invalid")
@@ -191,6 +196,18 @@ class GitHubRestTransport:
     def read_pull(self, pr_number: int) -> dict[str, Any]:
         return self._record(self._call("GET", f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"))
 
+    def read_pull_commits(self, pr_number: int, page: int) -> list[dict[str, Any]]:
+        if type(page) is not int or page < 1:
+            raise GitHubTransportError("github-page-out-of-bounds")
+        batch = self._call(
+            "GET",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
+            f"/commits?per_page=100&page={page}",
+        )
+        if type(batch) is not list or any(not isinstance(item, dict) for item in batch):
+            raise GitHubTransportError("github-response-invalid")
+        return batch
+
     def read_base_comparison(self, base_sha: str, head_sha: str) -> dict[str, Any]:
         """Compare immutable SHAs; the first page carries the changed-file list."""
         if any(type(sha) is not str or not re.fullmatch(r"[0-9a-f]{40}", sha)
@@ -206,8 +223,10 @@ class GitHubRestTransport:
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
         return self.gate_reader().read_head_observed_at(self._repository, ref, sha, pr_number)
 
-    def gate_reader(self) -> PaginatedIssueCommentReader:
+    def gate_reader(self):
         """Use the same authenticated Actions and thread reads as the mutation gate."""
+        from ..ckr6_mutation_gate import PaginatedIssueCommentReader
+
         def get(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
             if not url.startswith(GITHUB_API_BASE_URL + "/"):
                 raise GitHubTransportError("github-repository-not-allowed")
@@ -225,6 +244,8 @@ class GitHubRestTransport:
     def _verified_owner_token(self) -> str:
         """Check the actor before any write; return the exact token checked."""
         token = self._token_source()
+        from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
+
         actor = self._record(self._call("GET", "/user", token=token))
         if actor["id"] != DEFAULT_ALLOWED_ACTOR_ID or actor.get("login") != DEFAULT_ALLOWED_ACTOR:
             raise GitHubTransportError("github-request-actor-untrusted")

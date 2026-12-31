@@ -184,7 +184,9 @@ def test_unlisted_pr_fails_closed():
 
 def test_no_token_leak_and_closed_verdict(capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "SUPERSECRET")
-    monkeypatch.setattr(route, "_get_json", lambda url: {})
+    class _Empty:
+        def read_json(self, path, params): return {}
+    monkeypatch.setattr(route, "github_transport", lambda: _Empty())
     assert route.main(["--repository", route.REPO, "--pr-number", "4092"]) == 1
     captured = capsys.readouterr().out
     assert "SUPERSECRET" not in captured

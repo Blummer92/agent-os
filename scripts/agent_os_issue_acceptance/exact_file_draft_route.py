@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -284,26 +285,34 @@ def verify(
     }
 
 
-def _get_json(url: str) -> object:
-    """The one GitHub transport: fetch JSON; callers check the shape they need."""
-    _require(url.startswith(f"https://api.github.com/repos/{REPO}/"),
-             "api-url-not-allowed")
-    token = os.getenv("GITHUB_TOKEN")
-    _require(type(token) is str and bool(token), "token-unavailable")
-    req = urllib.request.Request(url, headers={
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "agent-os-exact-file-route",
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            body = response.read(512 * 1024 + 1)
-            _require(len(body) <= 512 * 1024, "api-response-oversized")
-            obj = json.loads(body)
-    except (OSError, ValueError, UnicodeError):
-        raise VerificationFailure("api-read-unavailable") from None
-    return obj
+def github_transport():
+    """The existing execution-service transport; no second GitHub client here."""
+    src = pathlib.Path(__file__).resolve().parents[2] / "08_Tooling" / "agent-os-execution-service" / "src"
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        GitHubRestTransport, env_token_source,
+    )
+    from agent_os_execution_service.ckr6_production.http import UrllibHttpClient
+
+    return GitHubRestTransport(
+        UrllibHttpClient(timeout=20, max_response_bytes=512 * 1024),
+        repository=REPO, token_source=env_token_source(),
+    )
+
+
+def _transport_reader(transport) -> Callable[[str], object]:
+    """Adapt the transport's read_json seam to verify()'s URL reader."""
+    def read(url: str) -> object:
+        prefix = "https://api.github.com"
+        _require(url.startswith(f"{prefix}/repos/{REPO}/"), "api-url-not-allowed")
+        try:
+            return transport.read_json(url[len(prefix):], None)
+        except VerificationFailure:
+            raise
+        except Exception as exc:  # transport reason codes stay finite
+            raise VerificationFailure(getattr(exc, "reason_code", "api-read-unavailable")) from None
+    return read
 
 
 
@@ -321,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         print('{"route":"issue-primary","verified":false}')
         return 3
     try:
-        report = verify(args.pr_number, _get_json, expected_head=args.expected_head)
+        report = verify(args.pr_number, _transport_reader(github_transport()), expected_head=args.expected_head)
     except (VerificationFailure, subprocess.TimeoutExpired) as exc:
         code = str(exc) if isinstance(exc, VerificationFailure) else "git-evidence-timeout"
         print(json.dumps({"route":"blocked", "verified": False,

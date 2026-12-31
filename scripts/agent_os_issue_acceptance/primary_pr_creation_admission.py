@@ -304,19 +304,14 @@ def evaluate_batch_primary_pr_packaging(
     )
 
 
-def live_primary_issue_link_failure(
-    pr_number: int, get_json: Callable[[str], object]
-) -> str | None:
+def live_primary_issue_link_failure(pr_number: int, transport) -> str | None:
     """Return why a live PR lacks one open primary issue, or ``None`` when it has one.
 
     Governed exceptions stay narrow: GitHub's Dependabot account, and an
     allowlisted exact-file Draft whose owner grant the existing route verifies.
     """
-    api = f"https://api.github.com/repos/{exact_file_draft_route.REPO}"
     try:
-        pull = get_json(f"{api}/pulls/{pr_number}")
-        if not isinstance(pull, Mapping):
-            return "api-object-invalid"
+        pull = transport.read_pull(pr_number)
         author = pull.get("user")
         if isinstance(author, Mapping) and all(author.get(k) == v for k, v in _DEPENDABOT.items()):
             return None
@@ -326,11 +321,10 @@ def live_primary_issue_link_failure(
             if str(exc) != ISSUE_LINK_MISSING or pr_number not in exact_file_draft_route.WORKSTREAMS:
                 raise
             # Only the grant is needed here; the CKR6 gate still proves the diff.
-            exact_file_draft_route.verify(pr_number, get_json, check_git=False)
+            exact_file_draft_route.verify(
+                pr_number, exact_file_draft_route._transport_reader(transport), check_git=False)
             return None
-        issue = get_json(f"{api}/issues/{issue_number}")
-        if not isinstance(issue, Mapping):
-            return "api-object-invalid"
+        issue = transport.read_issue(issue_number)
         if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
             return LINK_TARGET_NOT_OPEN_ISSUE
         # Commit messages close issues too once they reach the default
@@ -345,9 +339,7 @@ def live_primary_issue_link_failure(
         )
         page = 1
         while True:
-            commits = get_json(f"{api}/pulls/{pr_number}/commits?per_page=100&page={page}")
-            if type(commits) is not list:
-                return CLOSING_REFERENCE_CONFLICT
+            commits = transport.read_pull_commits(pr_number, page)
             for entry in commits:
                 message = ""
                 if isinstance(entry, Mapping) and isinstance(entry.get("commit"), Mapping):
@@ -364,6 +356,8 @@ def live_primary_issue_link_failure(
             page += 1
     except ValueError as exc:  # includes the route's finite VerificationFailure
         return str(exc)
+    except Exception as exc:  # transport failures carry finite reason codes
+        return getattr(exc, "reason_code", "api-read-unavailable")
     return None
 
 
@@ -376,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failure = (
         "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
-        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route._get_json)
+        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route.github_transport())
     )
     print(json.dumps({"linked": failure is None, "pr_number": args.pr_number,
                       "reason_code": failure}, sort_keys=True))

@@ -260,3 +260,15 @@ def test_decision_backstop_refuses_authority_even_when_r07_would_admit(flag):
     assert bridge.ckr6_result_admits_boundary(forged)  # the shared predicate alone would admit
     with pytest.raises(StopBoundary, match="authority-flag-missing-or-nonfalse"):
         a._decide(issue_start(), forged, True, True, Trace(clock))
+
+
+def test_read_pull_commits_pages_and_fails_closed_on_shape():
+    body = json.dumps([{"commit": {"message": "x"}}]).encode()
+    http, t = scripted_transport(HttpResponse(200, {}, body))
+    assert t.read_pull_commits(4533, 1) == [{"commit": {"message": "x"}}]
+    assert http.calls[0][1].endswith(f"/repos/{REPO}/pulls/4533/commits?per_page=100&page=1")
+    _, t = scripted_transport(HttpResponse(200, {}, b'{"not": "a list"}'))
+    with pytest.raises(GitHubTransportError, match="github-response-invalid"):
+        t.read_pull_commits(4533, 1)
+    with pytest.raises(GitHubTransportError, match="github-page-out-of-bounds"):
+        t.read_pull_commits(4533, 0)
