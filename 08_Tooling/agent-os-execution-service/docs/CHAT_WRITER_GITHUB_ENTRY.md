@@ -56,7 +56,16 @@ another agent can actually retrieve it.
 ## Agent lesson into Notion
 
 After coding, the writer agent authors its own lesson in-session (one bounded
-provider call; NO_LESSON and invalid output write nothing). The publish job —
+provider call; NO_LESSON and invalid output write nothing). The authoring
+prompt is grounded in the actual code change: bounded diff stat plus
+truncated, secret-redacted unified diff of the current patch, plus bounded
+older-PR diffs touching the same paths (retrieved through the existing
+GitHub transport; route recorded as `lesson_context_route` in the writer
+result) so the lesson can compare how the diff changed. The existing vector
+route (CKR11 semantic lesson vectors) covers lessons, not PR diffs, and
+requires a separately provisioned and approved local embedding host, so it
+is not usable in Actions; same-path prior-PR retrieval is the smallest
+existing route until a vector host is provisioned and approved. The publish job —
 which holds NOTION_TOKEN, the provider never does — duplicate-scans by exact
 title, creates the page with existing catalog validation/property builder,
 sets Status Applied + Surface Before Work, and readback-verifies title,

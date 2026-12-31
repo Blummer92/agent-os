@@ -313,6 +313,57 @@ def test_agent_authors_validated_lesson_and_no_lesson(_admitted):
         receipt=_admitted) is None
 
 
+def test_lesson_authoring_sees_bounded_diff_and_prior_pr_diffs(_admitted):
+    patch = (b"diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+             b"@@ -1 +1 @@\n-old_line\n+new_line_marker\n"
+             b"+key = 'sk-1234567890abcdefghij'\n")
+    context = hosted.bounded_diff_context(patch)
+    assert "1 file(s), +2/-1" in context
+    assert "new_line_marker" in context
+    assert "sk-1234567890abcdefghij" not in context  # secret-safe redaction
+    big = hosted.bounded_diff_context(b"+x\n" * 20000, max_chars=500)
+    assert "[diff truncated at bound]" in big and len(big) < 700
+    assert hosted.bounded_diff_context(b"") == ""
+    assert hosted.bounded_diff_context(None) == ""
+
+    class FakeTransport:
+        def read_json(self, path, params):
+            if path.endswith("/commits"):
+                return [{"sha": "abc123"}]
+            if path.endswith("/commits/abc123/pulls"):
+                return [{"number": _admitted["pr_number"]}, {"number": 4401}]
+            if path.endswith("/pulls/4401/files"):
+                return [{"filename": "mod.py", "additions": 3, "deletions": 1,
+                         "patch": "@@ -1 +1 @@\n+older_pr_marker"},
+                        {"filename": "other.py", "additions": 1,
+                         "deletions": 0, "patch": "+unrelated"}]
+            raise AssertionError(path)
+
+    prior = hosted.prior_pr_diff_context(
+        FakeTransport(), changed_paths=["mod.py"],
+        current_pr=_admitted["pr_number"])
+    assert "older PR #4401" in prior and "older_pr_marker" in prior
+    assert "unrelated" not in prior
+
+    class BrokenTransport:
+        def read_json(self, path, params):
+            raise RuntimeError("api down")
+
+    assert hosted.prior_pr_diff_context(
+        BrokenTransport(), changed_paths=["mod.py"], current_pr=1) == ""
+
+    prompts = []
+    lesson = hosted.author_lesson(
+        lambda p: prompts.append(p) or _LESSON_JSON,
+        packet={"objective": "fix writer"},
+        outcome={"status": "completed", "changed_paths": ["mod.py"]},
+        receipt=_admitted, diff_context=context, prior_context=prior)
+    assert lesson is not None
+    assert "new_line_marker" in prompts[0]
+    assert "older_pr_marker" in prompts[0]
+    assert "compare how the diff changed" in prompts[0]
+
+
 def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
     lesson = hosted.author_lesson(
         lambda _p: _LESSON_JSON, packet={"objective": "x"},

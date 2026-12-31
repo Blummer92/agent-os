@@ -650,8 +650,16 @@ def _cli_code(args: argparse.Namespace) -> dict:
                 wire="openai-responses",
                 model=os.getenv(OPENAI_MODEL_ENV) or OPENAI_DEFAULT_MODEL,
                 max_tokens=2048).complete
+        prior_context = prior_pr_diff_context(
+            transport, changed_paths=outcome.get("changed_paths"),
+            current_pr=receipt["pr_number"])
+        outcome["lesson_context_route"] = (
+            "current-diff+same-path-prior-prs" if prior_context
+            else "current-diff-only")
         outcome["lesson"] = author_lesson(
-            _lesson_complete, packet=packet, outcome=outcome, receipt=receipt)
+            _lesson_complete, packet=packet, outcome=outcome, receipt=receipt,
+            diff_context=bounded_diff_context(outcome.get("patch")),
+            prior_context=prior_context)
     except Exception:
         outcome["lesson"] = None
     patch = outcome.pop("patch")
@@ -844,8 +852,112 @@ def supporting_cases_retrievable(text: object) -> bool:
     return len(positive_tokens) >= 3 and len(exclusion_tokens) >= 2
 
 
+_SECRET_LINE = re.compile(
+    r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[baprs]-[A-Za-z0-9-]{10,})")
+
+
+def _redact_secret_lines(text: str) -> str:
+    return "\n".join(
+        "[redacted secret-looking line]" if _SECRET_LINE.search(line) else line
+        for line in text.splitlines())
+
+
+def bounded_diff_context(patch: object, *, max_chars: int = 12000) -> str:
+    """Stat + truncated unified diff so the lesson is grounded in the change.
+
+    Owner direction 2026-12-31: the writer must look at the diff when
+    writing its lesson, not only objective/status/changed paths.
+    """
+    if isinstance(patch, (bytes, bytearray)):
+        text = bytes(patch).decode("utf-8", "replace")
+    elif type(patch) is str:
+        text = patch
+    else:
+        return ""
+    if not text.strip():
+        return ""
+    files = [line[6:] for line in text.splitlines()
+             if line.startswith("diff --git ")]
+    added = sum(1 for line in text.splitlines()
+                if line.startswith("+") and not line.startswith("+++"))
+    removed = sum(1 for line in text.splitlines()
+                  if line.startswith("-") and not line.startswith("---"))
+    body = _redact_secret_lines(text)
+    truncated = len(body) > max_chars
+    if truncated:
+        body = body[:max_chars] + "\n[diff truncated at bound]"
+    return (f"diff stat: {len(files)} file(s), +{added}/-{removed} lines"
+            f"{' (truncated)' if truncated else ''}\n{body}")
+
+
+def prior_pr_diff_context(transport: Any, *, changed_paths: object,
+                          current_pr: int, max_chars: int = 6000) -> str:
+    """Bounded older-PR diffs touching the same paths, via existing transport.
+
+    Owner direction 2026-12-31: compare how the diff changed against older
+    PRs. The existing vector route (CKR11 semantic lesson vectors) covers
+    lessons, not PR diffs, and requires a separately provisioned/approved
+    local embedding host, so it is not usable in Actions; this same-path
+    retrieval is the smallest existing route. Fail-soft: any error returns
+    "" and lesson authoring proceeds on the current diff alone.
+    """
+    try:
+        paths = [str(p) for p in (changed_paths or [])][:3]
+        if not paths:
+            return ""
+        pr_numbers: list[int] = []
+        for path in paths:
+            commits = transport.read_json(
+                f"/repos/{GITHUB_REPOSITORY}/commits",
+                {"path": path, "per_page": "5"})
+            if type(commits) is not list:
+                continue
+            for commit in commits:
+                sha = commit.get("sha") if type(commit) is dict else None
+                if not sha:
+                    continue
+                pulls = transport.read_json(
+                    f"/repos/{GITHUB_REPOSITORY}/commits/{sha}/pulls",
+                    {"per_page": "5"})
+                if type(pulls) is not list:
+                    continue
+                for pull in pulls:
+                    number = pull.get("number") if type(pull) is dict else None
+                    if (type(number) is int and number != current_pr
+                            and number not in pr_numbers):
+                        pr_numbers.append(number)
+                if len(pr_numbers) >= 3:
+                    break
+            if len(pr_numbers) >= 3:
+                break
+        sections: list[str] = []
+        for number in pr_numbers[:3]:
+            files = transport.read_json(
+                f"/repos/{GITHUB_REPOSITORY}/pulls/{number}/files",
+                {"per_page": "100"})
+            if type(files) is not list:
+                continue
+            for entry in files:
+                if type(entry) is not dict:
+                    continue
+                if entry.get("filename") not in paths:
+                    continue
+                patch = entry.get("patch")
+                if type(patch) is not str or not patch.strip():
+                    continue
+                sections.append(
+                    f"older PR #{number} {entry['filename']} "
+                    f"(+{entry.get('additions')}/-{entry.get('deletions')}):\n"
+                    + _redact_secret_lines(patch)[:2000])
+        return "\n".join(sections)[:max_chars]
+    except Exception:
+        return ""
+
+
 def author_lesson(complete: Callable[[str], str], *, packet: dict,
-                  outcome: dict, receipt: dict) -> dict | None:
+                  outcome: dict, receipt: dict, diff_context: str = "",
+                  prior_context: str = "") -> dict | None:
     """The writer agent authors its own lesson in its execution session.
 
     One bounded provider call after coding. Returns a validated lesson dict,
@@ -870,7 +982,14 @@ def author_lesson(complete: Callable[[str], str], *, packet: dict,
         f"Objective: {str(packet.get('objective', ''))[:4000]}\n"
         f"Outcome status: {outcome.get('status')}; changed paths: "
         f"{outcome.get('changed_paths')}; issue #{receipt['linked_issue_number']}, "
-        f"PR #{receipt['pr_number']}, head {receipt['head_sha']}.")
+        f"PR #{receipt['pr_number']}, head {receipt['head_sha']}.\n"
+        "Ground the lesson in the actual code change below, not only the "
+        "objective. Where older PR diffs on the same paths are shown, "
+        "compare how the diff changed and name what this change does "
+        "differently.\n"
+        f"Current diff:\n{diff_context or '(no diff captured)'}\n"
+        f"Older PR diffs on the same paths:\n"
+        f"{prior_context or '(none retrieved)'}")
     text = complete(prompt).strip()
     if text == "NO_LESSON":
         return None
