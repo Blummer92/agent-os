@@ -1182,6 +1182,38 @@ CAMPAIGNS["ckr6-pr4374"] = {
     },
 }
 
+# PR #4564 hosted writer: the module no CI mutmut campaign covered (QA
+# F52). Scoped to the guard/evidence functions the hosted-writer tests pin
+# exactly; both lanes share that one test module.
+CAMPAIGNS["ckr6-pr4564"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_actions_hosted_writer": [
+                "ci_failure_evidence", "ci_failure_context",
+                "implementation_packet", "parse_claude_version",
+                "supporting_cases_retrievable",
+            ],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_actions_hosted_writer.py",
+        ],
+        "intent": "failing-check evidence (incl. cancelled/timed_out), repair packet, CLI version parsing and retrievable supporting cases are exact",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_actions_hosted_writer": [
+                "contains_secret", "redact_secrets",
+                "patch_added_lines_contain_secret",
+                "_require_trusted_event", "capture_patch",
+            ],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_actions_hosted_writer.py",
+        ],
+        "intent": "secret-looking values are refused/redacted, untrusted events and out-of-scope or .github patch paths fail closed",
+    },
+}
+
 # PR #4409 is a follow-up, not a stack layer: it moves the worker
 # staging, spawn/wait, reply parsing, hint parsing and audit lookup the
 # canary and startup caller both duplicated into ckr6_worker_process.

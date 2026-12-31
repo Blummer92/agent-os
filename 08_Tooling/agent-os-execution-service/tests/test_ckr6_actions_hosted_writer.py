@@ -1932,3 +1932,305 @@ def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
         workspace=str(tmp_path / "pub")))
     assert out["published"] is True
     assert comments and "Diff/objective mismatch flagged" in comments[0]
+
+
+# --- QA retest F52: hand-mutant survivor guards (labelled hand mutants) ---
+# Each test pins the exact behaviour a surviving hand mutant removed:
+# HM01/HM05/HM06 code command, HM08/HM09/HM10/HM11 publish command,
+# HM14/HM15/HM17 lesson write, HM24 exclusion reuse, HM27 .github scope,
+# HM28 event trust. HM04/HM16/HM19 are pinned by F29/F34-F36/F32 tests.
+
+def test_f52_code_command_same_request_object_and_repair_operation(
+        tmp_path, _admitted, monkeypatch):
+    import argparse, json as _json
+    ws = _workspace(tmp_path)
+    out_dir = tmp_path / "out"; out_dir.mkdir()
+    event_path = tmp_path / "event.json"; event_path.write_text(_json.dumps(event()))
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(_json.dumps(_admitted))
+    bundle = hosted.build_guidance_bundle(
+        _admitted, {"status": "not-needed", "selected_lessons": []}, None)
+    guidance_path = tmp_path / "bundle.json"
+    guidance_path.write_text(_json.dumps(bundle))
+
+    class Transport:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                return {"check_runs": [
+                    {"name": "unit", "conclusion": "cancelled"},
+                    {"name": "slow", "conclusion": "timed_out"},
+                    {"name": "lint", "conclusion": "success"}]}
+            if path.endswith("/status"):
+                return {"state": "success", "statuses": []}
+            raise AssertionError(path)
+
+        def read_issue(self, _n):
+            return {"title": "t", "body": "b"}
+
+    captured = {}
+
+    class FakeProvider:
+        def __init__(self, *, request, **_kw):
+            captured["provider_request"] = request
+            self.model = "gpt-test"
+
+        def invoke(self, request):  # pragma: no cover - stage is stubbed
+            raise AssertionError("stubbed stage must not invoke")
+
+        def verify(self, *_a):  # pragma: no cover
+            return True
+
+        def guided_launcher(self, *_a):  # pragma: no cover
+            raise AssertionError("no guidance expected")
+
+    def fake_stage(_event, _receipt, **kwargs):
+        captured["stage_request"] = kwargs["request"]
+        captured["repair_evidence"] = kwargs["repair_evidence"]
+        return {"status": "no-change-needed", "request_id": "r",
+                "task_id": "t", "changed_paths": [], "patch": b"",
+                "worker_executed": True, "merge_authorized": False,
+                "publication_authorized": False}
+
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
+    monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    monkeypatch.setattr(hosted, "_transport_and_reader",
+                        lambda: (Transport(), object()))
+    monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
+    monkeypatch.setattr(hosted, "OpenAIResponsesCodingProvider", FakeProvider)
+    monkeypatch.setattr(hosted, "run_coding_stage", fake_stage)
+    args = argparse.Namespace(
+        event=str(event_path), receipt=str(receipt_path),
+        workspace=str(ws), state=str(tmp_path / "state"),
+        out=str(out_dir), guidance=str(guidance_path))
+    outcome = hosted._cli_code(args)
+    assert outcome["status"] == "no-change-needed"
+    # HM01: the ONE request bound into the provider reaches the stage.
+    assert captured["stage_request"] is captured["provider_request"]
+    # HM06: failing CI evidence selects REPAIR, never IMPLEMENT.
+    assert captured["stage_request"].operation.value == "repair"
+    # HM05: cancelled and timed_out conclusions are repair evidence.
+    conclusions = {f["conclusion"]
+                   for f in captured["repair_evidence"]["failures"]}
+    assert conclusions == {"cancelled", "timed_out"}
+
+
+def _f52_publish_setup(tmp_path, _admitted, monkeypatch, *, head=None,
+                       draft=True, status="completed", patch_bytes=b"diff"):
+    import argparse, io, json as _json, urllib.request
+    comments, git_calls = [], []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        if req.get_method() == "GET":
+            return Resp(_json.dumps(
+                {"head": {"sha": head or _admitted["head_sha"],
+                          "ref": "agent/x"}, "draft": draft}).encode())
+        body = _json.loads(req.data)
+        if "body" in body:
+            comments.append(body["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    real_git = hosted._git
+
+    def recording_git(workspace, *argv):
+        git_calls.append(argv)
+        return real_git(workspace, *argv)
+
+    monkeypatch.setattr(hosted, "_git", recording_git)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(_json.dumps(_admitted))
+    result = tmp_path / "result.json"
+    result.write_text(_json.dumps({"status": status,
+                                   "changed_paths": ["mod.py"]}))
+    patch = tmp_path / "p.patch"; patch.write_bytes(patch_bytes)
+    args = argparse.Namespace(receipt=str(receipt), result=str(result),
+                              patch=str(patch),
+                              workspace=str(tmp_path / "pub"))
+    return args, comments, git_calls
+
+
+def test_f52_publish_rechecks_head_and_draft(tmp_path, _admitted, monkeypatch):
+    # HM08: a moved head refuses publication before any git work.
+    args, comments, git_calls = _f52_publish_setup(
+        tmp_path, _admitted, monkeypatch, head="b" * 40)
+    with pytest.raises(hosted.HostedWriterBlocked, match="publish-head-changed"):
+        hosted._cli_publish(args)
+    assert not git_calls and not comments
+    # HM09: a non-draft PR refuses publication the same way.
+    args, comments, git_calls = _f52_publish_setup(
+        tmp_path, _admitted, monkeypatch, draft=False)
+    with pytest.raises(hosted.HostedWriterBlocked, match="publish-head-changed"):
+        hosted._cli_publish(args)
+    assert not git_calls and not comments
+
+
+def test_f52_publish_patch_size_limit(tmp_path, _admitted, monkeypatch):
+    # HM11: an oversized patch artifact is refused before apply/push.
+    args, comments, git_calls = _f52_publish_setup(
+        tmp_path, _admitted, monkeypatch,
+        patch_bytes=b"x" * (hosted._MAX_PATCH_BYTES + 1))
+    with pytest.raises(hosted.HostedWriterBlocked, match="patch-oversized"):
+        hosted._cli_publish(args)
+    assert not git_calls
+
+
+def test_f52_publish_push_is_never_forced(tmp_path, _admitted, monkeypatch):
+    # HM10: end-to-end publish against a local bare remote; the recorded
+    # push argv carries no --force and the branch advances normally.
+    import argparse, io, json as _json, urllib.request
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    work = tmp_path / "seed"; work.mkdir()
+    subprocess.run(["git", "init", "-q", str(work)], check=True)
+    (work / "mod.py").write_text("x = 1\n")
+    subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(work), "-c", "user.email=t@t",
+                    "-c", "user.name=t", "commit", "-qm", "base"], check=True)
+    head = subprocess.run(["git", "-C", str(work), "rev-parse", "HEAD"],
+                          capture_output=True, text=True,
+                          check=True).stdout.strip()
+    subprocess.run(["git", "-C", str(work), "push", "-q", str(remote),
+                    "HEAD:refs/heads/agent/x"], check=True)
+    receipt_data = dict(_admitted, head_sha=head)
+    comments, git_calls = [], []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        if req.get_method() == "GET":
+            return Resp(_json.dumps(
+                {"head": {"sha": head, "ref": "agent/x"},
+                 "draft": True}).encode())
+        body = _json.loads(req.data)
+        if "body" in body:
+            comments.append(body["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    real_git = hosted._git
+
+    def shim(workspace, *argv):
+        git_calls.append(argv)
+        if argv and argv[0] in ("fetch", "push"):
+            argv = tuple(str(remote) if a == "origin" else a for a in argv)
+        return real_git(workspace, *argv)
+
+    monkeypatch.setattr(hosted, "_git", shim)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(_json.dumps(receipt_data))
+    result = tmp_path / "result.json"
+    result.write_text(_json.dumps({"status": "completed",
+                                   "changed_paths": ["mod.py"]}))
+    patch = tmp_path / "p.patch"; patch.write_text(_DIFF)
+    out = hosted._cli_publish(argparse.Namespace(
+        receipt=str(receipt), result=str(result), patch=str(patch),
+        workspace=str(tmp_path / "pub")))
+    assert out["status"] == "published" and out["published"] is True
+    pushes = [a for a in git_calls if a and a[0] == "push"]
+    assert len(pushes) == 1
+    assert "--force" not in pushes[0] and "-f" not in pushes[0]
+    pushed = subprocess.run(
+        ["git", "-C", str(remote), "rev-parse", "refs/heads/agent/x"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    assert pushed == out["new_head"] != head
+
+
+def test_f52_lesson_scan_page_size_and_readback_verification(_admitted):
+    lesson, status = _author(_admitted)
+    assert status == "authored"
+    # HM15: the duplicate scan asks Notion for full 100-row pages.
+    notion = _FakeNotion(_fillers(3))
+    receipt = _write(lesson, notion)
+    assert receipt["status"] == "written"
+    queries = [p for _m, path, p in notion.log if path.endswith("/query")]
+    assert queries and all(p["page_size"] == 100 for p in queries)
+    # HM17: a readback that does not match is reported unverified.
+    class LyingNotion(_FakeNotion):
+        def __call__(self, token, method, path, payload=None):
+            status, page = super().__call__(token, method, path, payload)
+            if method == "GET":
+                page = dict(page)
+                page["properties"] = dict(page["properties"])
+                page["properties"]["Status"] = {"select": {"name": "New"}}
+                page["properties"]["Surface Before Work?"] = {
+                    "checkbox": False}
+            return status, page
+
+    receipt = _write(lesson, LyingNotion(_fillers(3)))
+    assert receipt["status"] == "written-unverified"
+    assert receipt["readback_verified"] is False
+
+
+def test_f52_near_duplicate_similarity_threshold(_admitted):
+    # HM14: similarity exactly 0.5 (3 shared of 6 union, shared < 4 so no
+    # containment clause, dissimilar titles) is a near-duplicate.
+    lesson, status = _author(_admitted, changes={
+        "title": "Lease fencing",
+        "what_happened": "Two scheduler workers held one lease at once.",
+        "what_to_do_next_time": "Hold the lease fencing token while working.",
+        "guardrail": "Hold lease fencing.",
+        "supporting_cases": ("Apply when lease fencing scheduler; "
+                             "Do not apply to prose edits")})
+    assert status == "authored", status
+    existing = _row(
+        "Fencing token expiry",
+        "Apply when lease fencing token; Do not apply to prose",
+        "Scheduler fencing token expiry.", owner="x")
+    with pytest.raises(hosted.HostedWriterBlocked, match="near-duplicate"):
+        _write(lesson, _FakeNotion([existing]))
+
+
+def test_f52_exclusion_reuse_and_event_trust_and_github_scope(
+        tmp_path, _admitted, monkeypatch):
+    # HM24: an exclusion reusing positive words can veto genuine matches.
+    assert hosted.supporting_cases_retrievable(
+        "Apply when scheduler lease fencing; "
+        "Do not apply to prose edits") is True
+    assert hosted.supporting_cases_retrievable(
+        "Apply when scheduler lease fencing; "
+        "Do not apply to scheduler lease") is False
+    # HM28: only issue_comment events on main in this repository are trusted.
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/agent/x")
+    with pytest.raises(hosted.HostedWriterBlocked, match="event-untrusted"):
+        hosted._require_trusted_event()
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    hosted._require_trusted_event()
+    # HM27: .github is forbidden in the request contract and at capture,
+    # even when a caller lists it inside the allowed scope.
+    request = hosted.build_worker_request(_admitted, ("mod.py",))
+    assert ".github" in request.forbidden_paths
+    ws = _workspace(tmp_path)
+    (ws / ".github").mkdir()
+    (ws / ".github" / "x.yml").write_text("name: x\n")
+    with pytest.raises(hosted.HostedWriterBlocked, match="out-of-scope"):
+        hosted.capture_patch(ws, (".github", "mod.py"))
+
+
+def test_f52_generic_body_without_anchor_overlap_rejected(_admitted):
+    # HM22: specific-sounding body text that shares no mechanism tokens
+    # with the title/cases (and names no changed path) is generic.
+    lesson, status = _author(_admitted, changes={
+        "what_happened": "The database migration rollback restored a stale snapshot.",
+        "what_to_do_next_time": "Snapshot the database before every migration rollback.",
+        "guardrail": "Require a verified snapshot before migration rollback."})
+    assert lesson is None and status == "rejected:lesson-generic"
