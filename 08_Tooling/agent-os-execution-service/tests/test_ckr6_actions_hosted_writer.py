@@ -289,8 +289,9 @@ _LESSON_JSON = """{"title": "Verify execution, not admission",
 "what_happened": "Admission was green while coding never ran.",
 "what_to_do_next_time": "Require worker receipt bound to exact head.",
 "guardrail": "A skipped job means not executed.",
-"supporting_cases": "Verifying a writer lane; Do not apply: admission-only checks",
-"area": "Automation", "learning_type": "Deployment lesson"}"""
+"supporting_cases": "Apply when verifying GitHub Actions coding execution after admission; Do not apply to reading admission receipts alone",
+"area": "Governance", "learning_type": "Deployment lesson",
+"applies_to": "Deployment"}"""
 
 
 def test_agent_authors_validated_lesson_and_no_lesson(_admitted):
@@ -306,7 +307,7 @@ def test_agent_authors_validated_lesson_and_no_lesson(_admitted):
     assert hosted.author_lesson(
         lambda _p: "not json", packet=packet, outcome=outcome,
         receipt=_admitted) is None
-    bad_area = _LESSON_JSON.replace("Automation", "Nope")
+    bad_area = _LESSON_JSON.replace("Governance", "Nope")
     assert hosted.author_lesson(
         lambda _p: bad_area, packet=packet, outcome=outcome,
         receipt=_admitted) is None
@@ -332,6 +333,8 @@ def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
                      "properties": {
                          "Lesson Learned": {"title": [
                              {"plain_text": lesson["Lesson Learned"]}]},
+                         "Supporting Cases": {"rich_text": [
+                             {"plain_text": lesson["Supporting Cases"]}]},
                          "Status": {"select": {"name": "Applied"}},
                          "Surface Before Work?": {"checkbox": True},
                          "Lesson ID": {"unique_id": {"number": 999}}}}
@@ -343,12 +346,46 @@ def test_lesson_write_duplicate_scan_activation_and_readback(_admitted):
     assert receipt["lesson_id"] == "LL-999" and receipt["page_id"] == "page-1"
 
     def dup(token, method, path, payload=None):
-        return 200, {"results": [{"id": "page-0", "url": "https://notion.so/page-0"}]}
+        if path.endswith("/query"):
+            return 200, {"results": [{"id": "page-0",
+                                      "url": "https://notion.so/page-0"}]}
+        if method == "PATCH":
+            assert payload["properties"]["Supporting Cases"]
+            return 200, {"id": "page-0"}
+        return 200, {"id": "page-0", "url": "https://notion.so/page-0",
+                     "properties": {
+                         "Lesson Learned": {"title": [
+                             {"plain_text": lesson["Lesson Learned"]}]},
+                         "Supporting Cases": {"rich_text": [
+                             {"plain_text": lesson["Supporting Cases"]}]},
+                         "Status": {"select": {"name": "Applied"}},
+                         "Surface Before Work?": {"checkbox": True},
+                         "Lesson ID": {"unique_id": {"number": 146}}}}
 
     again = hosted.write_lesson_to_notion(
         lesson, token="t", source_id="src", agent_identity="hosted-writer:test",
         task_binding={}, request_fn=dup)
-    assert again["status"] == "duplicate-existing" and again["written"] is False
+    assert again["status"] == "updated-existing" and again["updated"] is True
+    assert again["readback_verified"] is True and again["lesson_id"] == "LL-146"
+
+
+def test_supporting_cases_must_be_retrievable(_admitted):
+    # LL-146 as first written: activated in Notion, never selected.
+    assert not hosted.supporting_cases_retrievable(
+        "Verifying a chat-to-writer lane end to end; "
+        "Do not apply: checking only that a CKR6 result was admitted")
+    assert hosted.supporting_cases_retrievable(
+        "Apply when verifying GitHub Actions coding execution after "
+        "admission; Do not apply to reading admission receipts alone")
+    assert not hosted.supporting_cases_retrievable("Apply when coding; "
+                                                   "Do not apply to coding")
+    bad = _LESSON_JSON.replace(
+        "Apply when verifying GitHub Actions coding execution after admission",
+        "Verifying a writer lane")
+    assert hosted.author_lesson(
+        lambda _p: bad, packet={"objective": "x"},
+        outcome={"status": "completed", "changed_paths": []},
+        receipt=_admitted) is None
 
 
 def test_lesson_write_ambiguous_create_never_retries(_admitted):

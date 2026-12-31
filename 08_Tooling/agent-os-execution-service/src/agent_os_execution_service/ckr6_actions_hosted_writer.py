@@ -32,6 +32,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -796,6 +797,51 @@ def _cli_notion_probe(args: argparse.Namespace) -> dict:
 _LESSON_AREAS = ("Automation", "Governance", "Testing", "Documentation")
 _LESSON_TYPES = ("Mistake", "Testing lesson", "Deployment lesson",
                  "Scope/permission lesson", "Trigger lesson", "QA feedback")
+_LESSON_APPLIES_TO = ("Apps Script", "Google Workspace", "Drive", "Notion",
+                      "Curriculum", "Dashboard", "Deployment",
+                      "Instructional Materials")
+# Scaffold words the CKR6 applicability matcher ignores as positive evidence
+# (coding_knowledge_selection._APPLICABILITY_SCAFFOLD); a retrievable lesson
+# needs distinctive mechanism tokens a future task hint will actually use.
+_CASE_SCAFFOLD = frozenset({
+    "apply", "applies", "when", "the", "and", "only", "that", "with",
+    "from", "into", "this", "for", "are", "its", "per", "via", "upon",
+    "each", "such", "than", "then", "after", "before", "should", "must",
+    "will", "would", "can", "not", "never", "use", "used", "using", "also",
+})
+
+
+def _case_tokens(text: str) -> frozenset[str]:
+    return frozenset(
+        token for token in re.findall(r"[a-z0-9]+", text.casefold())
+        if len(token) >= 4 and token not in _CASE_SCAFFOLD)
+
+
+def supporting_cases_retrievable(text: object) -> bool:
+    """True only for cases CKR6 applicability matching can actually select.
+
+    LL-146 proof (2026-12-31): a lesson whose positive case shared fewer
+    than two distinctive tokens with natural task hints was written to
+    Notion, activated, and still never retrieved. Require the canonical
+    shape: one ``Apply when ...`` clause carrying at least three
+    distinctive mechanism tokens, then the closest non-applying clause
+    starting ``Do not apply`` with at least two distinctive tokens of its
+    own (not reused from the positive clause, so it cannot veto genuine
+    matches).
+    """
+    if type(text) is not str:
+        return False
+    clauses = [c.strip() for c in text.split(";") if c.strip()]
+    if len(clauses) != 2:
+        return False
+    positive, exclusion = clauses
+    if not positive.startswith("Apply when "):
+        return False
+    if not exclusion.startswith("Do not apply"):
+        return False
+    positive_tokens = _case_tokens(positive)
+    exclusion_tokens = _case_tokens(exclusion) - positive_tokens
+    return len(positive_tokens) >= 3 and len(exclusion_tokens) >= 2
 
 
 def author_lesson(complete: Callable[[str], str], *, packet: dict,
@@ -812,10 +858,15 @@ def author_lesson(complete: Callable[[str], str], *, packet: dict,
         "agent can learn from it, or reply exactly NO_LESSON if nothing "
         "reusable was learned. Reply ONLY with JSON, fields: title, "
         "what_happened, what_to_do_next_time, guardrail, supporting_cases, "
-        "area, learning_type. Each text field max 500 characters. "
-        "supporting_cases: semicolon-separated clauses; first an apply-when "
-        "case, then the closest non-applying case starting with 'Do not apply'. "
-        f"area one of {_LESSON_AREAS}; learning_type one of {_LESSON_TYPES}.\n"
+        "area, learning_type, applies_to. Each text field max 500 characters. "
+        "supporting_cases: exactly two semicolon-separated clauses. First: "
+        "'Apply when ...' naming the mechanism in words a future task would "
+        "use (at least three distinctive mechanism words). Second: the "
+        "closest non-applying case starting 'Do not apply', without reusing "
+        "the first clause's distinctive words. A lesson whose cases cannot "
+        "match a future task is never retrieved, so be concrete. "
+        f"area one of {_LESSON_AREAS}; learning_type one of {_LESSON_TYPES}; "
+        f"applies_to one of {_LESSON_APPLIES_TO}.\n"
         f"Objective: {str(packet.get('objective', ''))[:4000]}\n"
         f"Outcome status: {outcome.get('status')}; changed paths: "
         f"{outcome.get('changed_paths')}; issue #{receipt['linked_issue_number']}, "
@@ -835,14 +886,17 @@ def author_lesson(complete: Callable[[str], str], *, packet: dict,
             "Supporting Cases": raw["supporting_cases"],
             "Area": raw["area"],
             "Learning Type": raw["learning_type"],
-            "Applies To": ("Notion",),
+            "Applies To": (raw["applies_to"],),
             "Source Link": f"https://github.com/{GITHUB_REPOSITORY}/pull/{receipt['pr_number']}",
         }
         from scripts.agent_os_notion_lessons_write.catalog import validate_entry
         validate_entry({"target_lesson_id": None, "properties": lesson})
     except Exception:
         return None
-    if lesson["Area"] not in _LESSON_AREAS or lesson["Learning Type"] not in _LESSON_TYPES:
+    if (lesson["Area"] not in _LESSON_AREAS
+            or lesson["Learning Type"] not in _LESSON_TYPES
+            or lesson["Applies To"][0] not in _LESSON_APPLIES_TO
+            or not supporting_cases_retrievable(lesson["Supporting Cases"])):
         return None
     return lesson
 
@@ -877,6 +931,8 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     from scripts.agent_os_notion_lessons_write.catalog import validate_entry
     from scripts.agent_os_notion_lessons_write.writer import _lesson_properties
     validate_entry({"target_lesson_id": None, "properties": lesson})
+    if not supporting_cases_retrievable(lesson.get("Supporting Cases")):
+        raise HostedWriterBlocked("hosted-writer-lesson-cases-unretrievable")
     if not token or not source_id:
         raise HostedWriterBlocked("hosted-writer-notion-unavailable")
     title = lesson["Lesson Learned"]
@@ -885,36 +941,50 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         "page_size": 2})
     if status != 200:
         raise HostedWriterBlocked(f"hosted-writer-notion-query-{status}")
-    results = found.get("results") or []
-    if results:
-        page = results[0]
-        return {"status": "duplicate-existing", "written": False,
-                "page_id": page.get("id"), "url": page.get("url"),
-                "title": title, "agent": agent_identity, **task_binding}
     properties = _lesson_properties(lesson)
     properties["Status"] = {"select": {"name": "Applied"}}
     properties["Surface Before Work?"] = {"checkbox": True}
     properties["Owner / Agent"] = {"rich_text": [
         {"type": "text", "text": {"content": agent_identity[:500]}}]}
-    status, page = request_fn(token, "POST", "/pages", {
-        "parent": {"type": "data_source_id", "data_source_id": source_id},
-        "properties": properties})
-    if status not in (200, 201) or not page.get("id"):
-        # Ambiguous or refused write: never retry, surface the class.
-        raise HostedWriterBlocked(f"hosted-writer-notion-create-{status}")
-    page_id = page["id"]
+    results = found.get("results") or []
+    updated = False
+    if results:
+        # Same-title lesson already exists: repair its fields in place so a
+        # deficient earlier write (LL-146) becomes retrievable instead of
+        # stranding a duplicate. One PATCH, never retried.
+        page_id = results[0].get("id")
+        if not page_id:
+            raise HostedWriterBlocked("hosted-writer-notion-duplicate-unidentified")
+        status, page = request_fn(token, "PATCH", f"/pages/{page_id}",
+                                  {"properties": properties})
+        if status != 200:
+            raise HostedWriterBlocked(f"hosted-writer-notion-update-{status}")
+        updated = True
+    else:
+        status, page = request_fn(token, "POST", "/pages", {
+            "parent": {"type": "data_source_id", "data_source_id": source_id},
+            "properties": properties})
+        if status not in (200, 201) or not page.get("id"):
+            # Ambiguous or refused write: never retry, surface the class.
+            raise HostedWriterBlocked(f"hosted-writer-notion-create-{status}")
+        page_id = page["id"]
     status, readback = request_fn(token, "GET", f"/pages/{page_id}")
     props = readback.get("properties") or {}
     def _title() -> str:
         items = (props.get("Lesson Learned") or {}).get("title") or []
         return "".join(i.get("plain_text", "") for i in items if isinstance(i, dict))
+    def _rich(name: str) -> str:
+        items = (props.get(name) or {}).get("rich_text") or []
+        return "".join(i.get("plain_text", "") for i in items if isinstance(i, dict))
     verified = (
         status == 200 and _title() == title
+        and _rich("Supporting Cases") == lesson["Supporting Cases"]
         and ((props.get("Status") or {}).get("select") or {}).get("name") == "Applied"
         and (props.get("Surface Before Work?") or {}).get("checkbox") is True)
     lesson_id = (props.get("Lesson ID") or {}).get("unique_id") or {}
-    return {"status": "written" if verified else "written-unverified",
-            "written": True, "readback_verified": verified,
+    return {"status": ("updated-existing" if updated else "written")
+            if verified else "written-unverified",
+            "written": True, "updated": updated, "readback_verified": verified,
             "page_id": page_id, "url": readback.get("url") or page.get("url"),
             "lesson_id": f"LL-{lesson_id.get('number')}" if lesson_id.get("number") else None,
             "title": title, "agent": agent_identity, **task_binding}
@@ -967,11 +1037,12 @@ def _cli_lesson_canary(args: argparse.Namespace) -> dict:
         "Guardrail": ("A green admission or prewrite receipt never proves coding happened. "
                       "Require claim reservation, provider receipt, patch, and exact-head "
                       "validation evidence; a skipped job means not executed."),
-        "Supporting Cases": ("Verifying a chat-to-writer lane end to end; "
-                             "Do not apply: checking only that a CKR6 result was admitted"),
-        "Area": "Automation",
+        "Supporting Cases": ("Apply when verifying GitHub Actions coding "
+                             "execution after admission; Do not apply to "
+                             "reading admission receipts alone"),
+        "Area": "Governance",
         "Learning Type": "Deployment lesson",
-        "Applies To": ("Notion",),
+        "Applies To": ("Deployment",),
         "Source Link": f"https://github.com/{GITHUB_REPOSITORY}/pull/4564",
     }
     return write_lesson_to_notion(
