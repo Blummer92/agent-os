@@ -460,18 +460,26 @@ def test_normal_pull_request_events_invoke_the_review():
     workflow = yaml.safe_load(
         (root / ".github/workflows/agent-os-pr-history-review.yml").read_text(encoding="utf-8"))
     triggers = workflow[True]  # YAML reads the key "on" as a boolean.
-    assert set(triggers) == {"pull_request"}
-    assert {"opened", "synchronize", "ready_for_review"} <= set(triggers["pull_request"]["types"])
+    assert set(triggers) == {"pull_request_target"}
+    trigger = triggers["pull_request_target"]
+    assert trigger["branches"] == ["main"]
+    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(trigger["types"])
     [job_spec] = workflow["jobs"].values()
     assert "head.repo.full_name == github.repository" in job_spec["if"]
+    assert "github.ref == 'refs/heads/main'" in job_spec["if"]
     assert workflow["permissions"] == {"contents": "read"}
     assert job_spec["permissions"] == {
         "contents": "read", "actions": "read", "issues": "write", "pull-requests": "write"}
     commands = " ".join(step.get("run", "") for step in job_spec["steps"])
     assert "-m agent_os_execution_service.pr_history_review" in commands
     assert "--publish" in commands
-    assert all(step["with"]["persist-credentials"] is False for step in job_spec["steps"]
-               if step.get("uses", "").startswith("actions/checkout@"))
+    [checkout] = [step for step in job_spec["steps"]
+                  if step.get("uses", "").startswith("actions/checkout@")]
+    assert checkout["with"]["ref"] == "${{ github.sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    [publish] = [step for step in job_spec["steps"] if "--publish" in step.get("run", "")]
+    assert publish["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert "github.event.pull_request" not in commands
 
 
 @pytest.mark.parametrize("flags", [[], ["--publish"]])

@@ -6,10 +6,10 @@ selects no lesson and it changes no CKR6 authorization.
 
 ## When it runs
 
-`.github/workflows/agent-os-pr-history-review.yml` runs on `pull_request` when a
-PR is opened, pushed to, reopened or marked Ready. It skips forks, whose token
-cannot comment. It posts first, then waits up to 35 minutes for the test
-workflows and updates the same comment with their results.
+`.github/workflows/agent-os-pr-history-review.yml` runs from `main` on
+`pull_request_target` when a same-repository PR targeting `main` is opened,
+pushed to, reopened or marked Ready. It posts first, then waits up to 35 minutes
+for the test workflows and updates the same comment with their results.
 
 To run it by hand, printing only: from the repository root, with Python 3.11 or
 later:
@@ -59,7 +59,10 @@ execution-service failures and that the full suite has not run.
 - Definitions are found for Python only.
 - A failed history read fails the job and leaves any earlier comment as it was;
   it is never reported as "no history".
-- The job runs the reviewed head's own code, as other `pull_request` jobs do.
+- The publisher installs and runs the event's trusted `main` checkout. It reads
+  PR-head code and diffs through GitHub as review data. The reviewed head is
+  passed to the publisher only for evidence reads and a live head check before
+  creating or updating the comment.
 
 ## Rollback
 

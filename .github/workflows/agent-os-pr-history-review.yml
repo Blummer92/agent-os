@@ -2,7 +2,8 @@ name: Agent OS PR history review
 
 # Advisory only. Not a required check, selects no lesson and grants no authority.
 on:
-  pull_request:
+  pull_request_target:
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -15,8 +16,8 @@ concurrency:
 jobs:
   history:
     name: Related PR history (advisory)
-    # A fork's token cannot comment, so there is nothing to run for it.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Preserve the same-repository scope and run only the trusted main workflow.
+    if: github.ref == 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 50
     # Comment postback needs both write scopes, as the CKR6 result job does.
@@ -26,10 +27,10 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - name: Check out the reviewed head
+      - name: Check out trusted default-branch code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Python
