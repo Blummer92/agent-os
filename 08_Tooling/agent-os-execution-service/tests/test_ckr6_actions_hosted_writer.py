@@ -220,3 +220,66 @@ def test_existing_different_source_never_relaunches():
         create_ref=lambda *_: (_ for _ in ()).throw(RefAlreadyExists()),
         read_ref=lambda _: "c" * 40))
     assert outcome["reason"] == "native-claim-existing-source-mismatch"
+
+
+def _openai_provider(tmp_path, _admitted, complete):
+    ws = _workspace(tmp_path)
+    receipt = _admitted
+    request = hosted.build_worker_request(receipt, ("mod.py",))
+    store = {}
+    provider = hosted.OpenAIResponsesCodingProvider(
+        request=request, packet={"objective": "set x to 2"}, workspace=ws,
+        credential="test-key", model="gpt-test",
+        receipt_writer=lambda _r, result: store.update(result=result),
+        receipt_reader=lambda _r: store.get("result"), complete=complete)
+    return ws, request, provider
+
+
+_DIFF = """--- a/mod.py
++++ b/mod.py
+@@ -1 +1 @@
+-x = 1
++x = 2
+"""
+
+
+def test_openai_provider_applies_in_scope_diff_and_verifies(tmp_path, _admitted):
+    ws, request, provider = _openai_provider(tmp_path, _admitted, lambda _p: _DIFF)
+    result = provider.invoke(request)
+    assert result.status is CodingWorkerStatus.COMPLETED
+    assert result.files_changed == ("mod.py",)
+    assert (ws / "mod.py").read_text() == "x = 2\n"
+    assert provider.verify(request, result) is True
+
+
+def test_openai_provider_refuses_out_of_scope_and_workflow_diffs(tmp_path, _admitted):
+    evil = _DIFF.replace("mod.py", ".github/workflows/x.yml")
+    ws, request, provider = _openai_provider(tmp_path, _admitted, lambda _p: evil)
+    result = provider.invoke(request)
+    assert result.status is CodingWorkerStatus.EXECUTION_FAILURE
+    assert result.files_changed == ()
+    assert hosted.workspace_changed_paths(ws) == ()
+
+
+def test_openai_provider_blocked_and_empty_never_completed(tmp_path, _admitted):
+    _ws, request, provider = _openai_provider(tmp_path, _admitted, lambda _p: "BLOCKED")
+    assert provider.invoke(request).status is CodingWorkerStatus.BLOCKED
+    (tmp_path / "b").mkdir()
+    _ws2, request2, provider2 = _openai_provider(
+        tmp_path / "b", _admitted, lambda _p: "")
+    assert provider2.invoke(request2).status is CodingWorkerStatus.EXECUTION_FAILURE
+
+
+def test_openai_wire_parses_responses_payload():
+    from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
+    parse = HttpProviderBackend._openai_text
+    assert parse({"status": "completed", "output_text": "hi"}) == "hi"
+    assert parse({"output": [{"type": "message", "content": [
+        {"type": "output_text", "text": "a"}, {"type": "output_text", "text": "b"}]}]}) == "ab"
+    for bad in ({"status": "incomplete"}, {"output": []}, "x", {}):
+        try:
+            parse(bad)
+        except Exception as exc:
+            assert "provider-response-invalid" in str(exc)
+        else:
+            raise AssertionError(bad)

@@ -6,6 +6,11 @@ name: Agent OS Hosted Writer Canary (manual, disposable)
 # model, never touches a PR branch, and deletes its own claim ref/branch.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-os-ckr6-hosted-writer-canary.yml"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/provider.py"
 
 permissions: {}
 
@@ -67,3 +72,41 @@ jobs:
           git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
           git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ":refs/heads/${BRANCH}"
           echo "disposable branch push and delete verified"
+
+  provider-probe:
+    name: Provider credential presence and bounded real model call
+    if: github.repository == 'Blummer92/agent-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Bounded real provider call (exact-reply proof, no secret output)
+        env:
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer provider-probe \
+            | tee "$RUNNER_TEMP/provider-probe.json"
+          python - <<'PY'
+          import json, os
+          r = json.load(open(os.environ["RUNNER_TEMP"] + "/provider-probe.json"))
+          print(r)
+          assert r["anthropic_credential_present"] or r["openai_credential_present"], r
+          if r["openai_credential_present"]:
+              assert r["model_called"] is True and r["reply_exact"] is True, r
+          PY

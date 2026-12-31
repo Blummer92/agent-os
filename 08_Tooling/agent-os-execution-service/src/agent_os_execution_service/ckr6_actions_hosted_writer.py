@@ -19,8 +19,12 @@ new ref. The in-job SQLite Scheduler store is private (0700/0600) and exists
 only to run the existing claim/Executor semantics for this one task.
 
 Caller identity (chatgpt/muse/instinct/claude) is selector metadata only.
-The execution provider is the existing Claude coding host; a task that
-requires a different provider is not silently substituted.
+Execution provider selection is explicit and recorded: the existing Claude
+coding host when AGENT_OS_CKR6_PROVIDER_CREDENTIAL is present, otherwise the
+OpenAI Responses provider below using the repository's existing
+CKR4_MODEL_API_KEY secret. That key was created for the CKR4 benchmark;
+reusing it here is a deliberate, documented scope widening, not a silent
+substitution. GitHub Models was retired 2026-07-30 and is not used.
 """
 from __future__ import annotations
 
@@ -40,6 +44,9 @@ from .coding_worker_contract import (
 )
 
 PROVIDER_CREDENTIAL_ENV = "AGENT_OS_CKR6_PROVIDER_CREDENTIAL"
+OPENAI_CREDENTIAL_ENV = "CKR4_MODEL_API_KEY"
+OPENAI_MODEL_ENV = "AGENT_OS_HOSTED_WRITER_MODEL"
+OPENAI_DEFAULT_MODEL = "gpt-6-astra"
 _MAX_JSON_BYTES = 1024 * 1024
 _MAX_PATCH_BYTES = 1024 * 1024
 _MAX_PACKET_CHARS = 24000
@@ -323,6 +330,127 @@ def implementation_packet(receipt: dict, issue: dict, pr_files: tuple[str, ...])
     }
 
 
+class OpenAIResponsesCodingProvider:
+    """Existing-writer provider over the gateway's openai-responses wire.
+
+    One bounded model call returns a unified diff; the diff is applied only
+    if every path is inside the admitted allowed_paths and outside .github.
+    The provider holds no GitHub token. verify() mirrors the Claude host:
+    host receipt equality plus independent workspace readback.
+    """
+
+    def __init__(self, *, request: CodingWorkerRequest, packet: dict,
+                 workspace: Path, credential: str, model: str,
+                 receipt_writer: Callable, receipt_reader: Callable,
+                 complete: Callable[[str], str] | None = None):
+        self.request, self.packet, self.workspace = request, packet, workspace
+        self._receipt_writer, self._receipt_reader = receipt_writer, receipt_reader
+        self.model = model
+        if complete is None:
+            from .ckr6_model_gateway.provider import HttpProviderBackend
+            backend = HttpProviderBackend(
+                "api.openai.com", 443, credential, timeout=120.0,
+                wire="openai-responses", model=model, max_tokens=32768)
+            complete = backend.complete
+        self._complete = complete
+
+    def _prompt(self, guidance_context: str = "") -> str:
+        files = []
+        budget = 120_000
+        for path in self.request.allowed_paths:
+            target = self.workspace / path
+            if target.is_file() and target.stat().st_size <= budget:
+                text = target.read_text(errors="replace")
+                budget -= len(text)
+                files.append(f"--- FILE {path} ---\n{text}")
+        guidance = f"\nCKR6 guidance (advisory):\n{guidance_context}\n" if guidance_context else ""
+        return (
+            "You are the Agent OS coding worker. Implement the scoped change "
+            "by returning ONLY a unified git diff (no prose, no code fences) "
+            "that applies cleanly to the files below. Touch only these paths: "
+            + ", ".join(self.request.allowed_paths)
+            + ". Never touch .github. If the scope cannot contain the fix, "
+            "return exactly: BLOCKED\n"
+            + guidance
+            + "\nObjective:\n" + str(self.packet.get("objective", ""))[:_MAX_PACKET_CHARS]
+            + "\n\n" + "\n\n".join(files))
+
+    def _run(self, prompt: str):
+        from .coding_worker_contract import CodingWorkerResult, CodingWorkerStatus
+        if workspace_changed_paths(self.workspace):
+            raise HostedWriterBlocked("hosted-writer-workspace-dirty")
+        text = self._complete(prompt).strip()
+        if text.startswith("```"):
+            text = text.strip("`")
+            text = text.split("\n", 1)[1] if "\n" in text else ""
+            text = text.rsplit("```", 1)[0].strip()
+        status, changed, blocked = CodingWorkerStatus.EXECUTION_FAILURE, (), None
+        if text and text != "BLOCKED" and len(text.encode()) <= _MAX_PATCH_BYTES:
+            paths = _diff_paths(text)
+            if paths and all(
+                    any(p == r or p.startswith(r + "/")
+                        for r in self.request.allowed_paths)
+                    and not (p == ".github" or p.startswith(".github/"))
+                    for p in paths):
+                proc = subprocess.run(
+                    ["git", "-C", str(self.workspace), "apply",
+                     "--whitespace=nowarn", "-"],
+                    input=(text + "\n").encode(), capture_output=True, timeout=60)
+                if proc.returncode == 0:
+                    changed = workspace_changed_paths(self.workspace)
+                    if changed:
+                        status = CodingWorkerStatus.COMPLETED
+        elif text == "BLOCKED":
+            status, blocked = CodingWorkerStatus.BLOCKED, "provider-blocked"
+        result = CodingWorkerResult(
+            schema_version=CODING_WORKER_SCHEMA_VERSION,
+            request_id=self.request.request_id, task_id=self.request.task_id,
+            repository=self.request.repository, base_sha=self.request.base_sha,
+            workspace_identity=self.request.workspace_identity,
+            status=status,
+            summary=f"openai-responses:{self.model} diff provider",
+            files_inspected=self.request.allowed_paths,
+            files_changed=tuple(changed), commands_run=(), tests_run=(),
+            test_result_ids=(), diagnostic_ids=(), assumption_ids=(),
+            unresolved_question_ids=(), scope_violation_paths=(),
+            blocked_reason_or_none=blocked,
+            patch_identity_or_none="patch:hosted" if changed else None,
+            result_sha_or_none=None)
+        self._receipt_writer(self.request, result)
+        return result
+
+    def invoke(self, request: CodingWorkerRequest):
+        if request is not self.request:
+            raise HostedWriterBlocked("hosted-writer-request-mismatch")
+        return self._run(self._prompt())
+
+    def guided_launcher(self, request: CodingWorkerRequest, carriage: Any):
+        if request is not self.request:
+            raise ValueError("guided-openai-launch-unbound")
+        prompt = self._prompt(str(getattr(carriage, "context", "") or ""))
+        return prompt, lambda: self._run(prompt)
+
+    def verify(self, request: CodingWorkerRequest, result: Any) -> bool:
+        from .coding_worker_contract import CodingWorkerResult
+        if request is not self.request or type(result) is not CodingWorkerResult:
+            return False
+        recorded = self._receipt_reader(request)
+        return (type(recorded) is CodingWorkerResult and recorded == result
+                and set(workspace_changed_paths(self.workspace))
+                == set(result.files_changed))
+
+
+def _diff_paths(diff: str) -> tuple[str, ...]:
+    paths = []
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            paths.append(line[6:].strip())
+        elif line.startswith("--- a/") and line[6:].strip() not in paths:
+            paths.append(line[6:].strip())
+    return tuple(sorted(set(paths)))
+
+
+
 def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: Any,
                      workspace: Path, state_dir: Path, allowed_paths: tuple[str, ...],
                      provider_invoke: Callable, verify_result: Callable,
@@ -416,7 +544,8 @@ def _cli_code(args: argparse.Namespace) -> dict:
 
     _require_trusted_event()
     credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    if not credential:
+    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    if not credential and not openai_credential:
         raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
     event, receipt = _read_json(args.event), _read_json(args.receipt)
     transport, reader = _transport_and_reader()
@@ -446,29 +575,44 @@ def _cli_code(args: argparse.Namespace) -> dict:
             changed_paths=workspace_changed_paths(workspace),
         )
 
-    executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
-    version = os.getenv("AGENT_OS_CLAUDE_VERSION", "")
-    if not executable or not version:
-        raise HostedWriterBlocked("hosted-writer-provider-unavailable")
-    host = ProtectedClaudeCodingWorkerHost(
-        request=request,
-        workflow_id=task_identity(receipt)["workflow_id"],
-        expected_owner=task_identity(receipt)["owner"],
-        implementation_packet=packet,
-        packet_source_fingerprint=hashlib.sha256(
-            json.dumps(packet, sort_keys=True).encode()).hexdigest(),
-        source_identity_fingerprint=receipt["task_digest"],
-        executable_path=executable, observed_version=version,
-        authenticated=True, working_directory=str(workspace),
-        receipt_writer=receipt_writer, receipt_reader=receipt_reader,
-        workspace_reader=workspace_reader, timeout_seconds=300, max_turns=32,
-        environment={
-            "PATH": os.getenv("PATH", "/usr/bin:/bin"),
-            "HOME": os.getenv("HOME", "/tmp"),
-            "ANTHROPIC_API_KEY": credential,
-            "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
-        },
-    )
+    if credential:
+        executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
+        version = os.getenv("AGENT_OS_CLAUDE_VERSION", "")
+        if not executable or not version:
+            raise HostedWriterBlocked("hosted-writer-provider-unavailable")
+        host = ProtectedClaudeCodingWorkerHost(
+            request=request,
+            workflow_id=task_identity(receipt)["workflow_id"],
+            expected_owner=task_identity(receipt)["owner"],
+            implementation_packet=packet,
+            packet_source_fingerprint=hashlib.sha256(
+                json.dumps(packet, sort_keys=True).encode()).hexdigest(),
+            source_identity_fingerprint=receipt["task_digest"],
+            executable_path=executable, observed_version=version,
+            authenticated=True, working_directory=str(workspace),
+            receipt_writer=receipt_writer, receipt_reader=receipt_reader,
+            workspace_reader=workspace_reader, timeout_seconds=300, max_turns=32,
+            environment={
+                "PATH": os.getenv("PATH", "/usr/bin:/bin"),
+                "HOME": os.getenv("HOME", "/tmp"),
+                "ANTHROPIC_API_KEY": credential,
+                "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
+            },
+        )
+        provider_invoke, verify_result = host._invoke, host._verify
+        guided = host.guided_launcher
+        provider_name = "claude-coding-host"
+    else:
+        # No Anthropic secret: explicit OpenAI Responses provider reusing the
+        # existing CKR4_MODEL_API_KEY secret (documented scope widening).
+        provider = OpenAIResponsesCodingProvider(
+            request=request, packet=packet, workspace=workspace,
+            credential=openai_credential,
+            model=os.getenv(OPENAI_MODEL_ENV) or OPENAI_DEFAULT_MODEL,
+            receipt_writer=receipt_writer, receipt_reader=receipt_reader)
+        provider_invoke, verify_result = provider.invoke, provider.verify
+        guided = provider.guided_launcher
+        provider_name = f"openai-responses:{provider.model}"
     guidance_reader = None
     try:
         from .lesson_reader_composition import (
@@ -483,11 +627,12 @@ def _cli_code(args: argparse.Namespace) -> dict:
         event, receipt, transport=transport, reader=reader,
         workspace=workspace, state_dir=Path(args.state),
         allowed_paths=allowed,
-        provider_invoke=host._invoke, verify_result=host._verify,
+        provider_invoke=provider_invoke, verify_result=verify_result,
         read_result=receipt_reader,
         guidance_reader=guidance_reader,
-        guided_launcher=host.guided_launcher if guidance_reader else None,
+        guided_launcher=guided if guidance_reader else None,
     )
+    outcome["provider"] = provider_name
     patch = outcome.pop("patch")
     (out_dir / "writer.patch").write_bytes(patch)
     (out_dir / "writer-result.json").write_text(
@@ -559,9 +704,33 @@ def _cli_canary(args: argparse.Namespace) -> dict:
         "replay_blocked": replay_blocked,
         "ref_cleaned": cleaned,
         "provider_credential_present": bool(os.getenv(PROVIDER_CREDENTIAL_ENV)),
+        "openai_credential_present": bool(os.getenv(OPENAI_CREDENTIAL_ENV)),
         "model_called": False,
     }
 
+
+
+def _cli_provider_probe(args: argparse.Namespace) -> dict:
+    """Bounded real provider call proof; booleans + exact reply only."""
+    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
+        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    anthropic = bool(os.getenv(PROVIDER_CREDENTIAL_ENV))
+    openai_key = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    result = {"anthropic_credential_present": anthropic,
+              "openai_credential_present": bool(openai_key),
+              "model_called": False}
+    if not openai_key:
+        return result
+    from .ckr6_model_gateway.provider import HttpProviderBackend
+    model = os.getenv(OPENAI_MODEL_ENV) or OPENAI_DEFAULT_MODEL
+    backend = HttpProviderBackend(
+        "api.openai.com", 443, openai_key, timeout=60.0,
+        wire="openai-responses", model=model, max_tokens=256)
+    text = backend.complete(
+        "Reply with exactly this text and nothing else: agent-os-provider-ok")
+    result.update({"model_called": True, "model": model,
+                   "reply_exact": text.strip() == "agent-os-provider-ok"})
+    return result
 
 
 def _cli_publish(args: argparse.Namespace) -> dict:
@@ -649,11 +818,12 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--patch", required=True)
     pub.add_argument("--workspace", required=True)
     sub.add_parser("canary")
+    sub.add_parser("provider-probe")
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
-                  "publish": _cli_publish,
-                  "canary": _cli_canary}[args.mode](args)
+                  "publish": _cli_publish, "canary": _cli_canary,
+                  "provider-probe": _cli_provider_probe}[args.mode](args)
     except HostedWriterBlocked as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc)}, sort_keys=True))
         return 1

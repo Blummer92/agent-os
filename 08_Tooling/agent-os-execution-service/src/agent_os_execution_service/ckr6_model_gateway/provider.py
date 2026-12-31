@@ -21,6 +21,8 @@ Wire formats:
 
 * ``agent-os-v1``: ``{"prompt"} -> {"text"}`` at ``/v1/complete`` and NDJSON at
   ``/v1/stream`` (the gateway's internal provider protocol).
+* ``openai-responses``: the OpenAI Responses API (``POST /v1/responses``,
+  ``store=false``). Same one-request, bounded-read rules; streaming refused.
 * ``anthropic-messages``: the Claude Messages API (``POST /v1/messages``). Raw
   HTTP is used deliberately instead of the SDK: the SDK retries 408/409/429/5xx
   by default and does not bound the response read, both of which this boundary
@@ -39,7 +41,7 @@ import ssl
 from dataclasses import dataclass, field
 from typing import Iterator
 
-WIRES = frozenset({"agent-os-v1", "anthropic-messages"})
+WIRES = frozenset({"agent-os-v1", "anthropic-messages", "openai-responses"})
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TIMEOUT_SECONDS = 120.0
@@ -114,10 +116,10 @@ class HttpProviderBackend:
             raise ValueError("provider max_response_bytes is invalid")
         if wire not in WIRES:
             raise ValueError("provider wire is invalid")
-        if wire == "anthropic-messages" and (
+        if wire in ("anthropic-messages", "openai-responses") and (
                 type(model) is not str
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
-            raise ValueError("provider model is required for the anthropic-messages wire")
+            raise ValueError("provider model is required for this wire")
         if type(max_tokens) is not int or isinstance(max_tokens, bool) or not 0 < max_tokens <= _MAX_TOKENS_CEILING:
             raise ValueError("provider max_tokens is invalid")
         if type(base_path) is not str or not _BASE_PATH.fullmatch(base_path):
@@ -232,6 +234,12 @@ class HttpProviderBackend:
                 "messages": [{"role": "user", "content": prompt}]}, sent=sent)
             request_id = self._request_id(response)
             text = self._anthropic_text(self._json(self._read_bounded(conn, response)))
+        elif self._wire == "openai-responses":
+            conn, response = self._post("/v1/responses", {
+                "model": self._model, "input": prompt, "store": False,
+                "max_output_tokens": self._max_tokens}, sent=sent)
+            request_id = self._request_id(response)
+            text = self._openai_text(self._json(self._read_bounded(conn, response)))
         else:
             conn, response = self._post("/v1/complete", {"prompt": prompt}, sent=sent)
             request_id = self._request_id(response)
@@ -253,7 +261,9 @@ class HttpProviderBackend:
     def _sent_prompt(self, body: bytes) -> str:
         """The prompt as it exists in the transmitted bytes (independent of the caller's string)."""
         sent = self._json(body)
-        return sent["messages"][0]["content"] if self._wire == "anthropic-messages" else sent["prompt"]
+        if self._wire == "anthropic-messages":
+            return sent["messages"][0]["content"]
+        return sent["input"] if self._wire == "openai-responses" else sent["prompt"]
 
     @staticmethod
     def _anthropic_text(payload: object) -> str:
@@ -276,6 +286,29 @@ class HttpProviderBackend:
                     raise ProviderError("provider-response-invalid")
                 parts.append(block["text"])
             # thinking / other non-text blocks are never forwarded
+        if not parts:
+            raise ProviderError("provider-response-invalid")
+        return "".join(parts)
+
+    @staticmethod
+    def _openai_text(payload: object) -> str:
+        if not isinstance(payload, dict) or payload.get("status") not in ("completed", None):
+            raise ProviderError("provider-response-invalid")
+        if type(payload.get("output_text")) is str and payload["output_text"]:
+            return payload["output_text"]
+        parts = []
+        output = payload.get("output")
+        if isinstance(output, list):
+            for item in output:
+                if not isinstance(item, dict) or item.get("type") != "message":
+                    continue
+                content = item.get("content")
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if (isinstance(block, dict) and block.get("type") == "output_text"
+                            and type(block.get("text")) is str):
+                        parts.append(block["text"])
         if not parts:
             raise ProviderError("provider-response-invalid")
         return "".join(parts)

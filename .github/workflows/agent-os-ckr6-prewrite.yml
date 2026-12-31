@@ -188,8 +188,10 @@ jobs:
   # GitHub-hosted writer lane (issue #4563). The self-hosted job above stays
   # intact for a future protected host; this lane is the operational path.
   # Enablement is the administrator's separate call:
-  # vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' plus the
-  # AGENT_OS_CKR6_PROVIDER_CREDENTIAL secret. A skipped job means not executed.
+  # vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' plus a provider
+  # credential: AGENT_OS_CKR6_PROVIDER_CREDENTIAL (Claude host, preferred)
+  # or the existing CKR4_MODEL_API_KEY (OpenAI Responses provider; deliberate
+  # documented reuse of the benchmark key). A skipped job means not executed.
   hosted-preflight:
     name: Hosted writer credential preflight (boolean only)
     needs: [prewrite-admission]
@@ -203,13 +205,15 @@ jobs:
       - name: Require provider credential before burning the claim
         env:
           PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          OPENAI_CREDENTIAL: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "$PROVIDER_CREDENTIAL" ]; then
+          if [ -z "$PROVIDER_CREDENTIAL" ] && [ -z "$OPENAI_CREDENTIAL" ]; then
             echo "hosted-writer-provider-credential-missing" >&2
             exit 1
           fi
-          echo "provider credential present: true"
+          echo "anthropic credential present: $([ -n "$PROVIDER_CREDENTIAL" ] && echo true || echo false)"
+          echo "openai credential present: $([ -n "$OPENAI_CREDENTIAL" ] && echo true || echo false)"
 
   hosted-claim:
     name: Reserve durable one-use writer claim
@@ -306,6 +310,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
         run: |

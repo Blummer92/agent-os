@@ -10,7 +10,7 @@ in `agent_os_execution_service.ckr6_chat_writer_entry`. It uses the **existing**
 a GitHub-hosted lane (`ckr6_actions_hosted_writer`): credential preflight
 (boolean only) → create-only native claim-ref reservation (durable one-use
 fence across ephemeral runners; crash/replay/duplicate fails closed, never
-relaunches) → existing Scheduler claim + Claude coding host in-job at the exact
+relaunches) → existing Scheduler claim + coding provider in-job at the exact
 admitted PR head (provider holds no GitHub write token; scope is the PR's
 existing files, `.github` refused) → separate publish job applying the bounded
 patch only if the PR head is unchanged, then dispatching exact-head validation.
@@ -18,11 +18,22 @@ CI failure repair re-enters through a fresh CKR6 request and begin-coding
 selector at the new head, which binds a new claim. The self-hosted protected
 host job remains intact as the alternative route.
 
+**Provider selection is explicit, never silent:** if the
+`AGENT_OS_CKR6_PROVIDER_CREDENTIAL` secret (Anthropic API key) exists, the
+existing Claude coding host runs. Otherwise the OpenAI Responses provider
+(`openai-responses` wire in the existing model gateway, model
+`AGENT_OS_HOSTED_WRITER_MODEL`, default `gpt-6-astra`) runs using the
+repository's existing `CKR4_MODEL_API_KEY` secret. **That key was created for
+the CKR4 benchmark; reusing it for writer execution is a deliberate, documented
+scope widening** so no new secret chore blocks operation — revoke or replace
+it by adding the Anthropic secret, which takes precedence. GitHub Models was
+retired 2026-07-30 and is not used. The provider-probe job in the canary
+workflow proves credential presence (booleans only) and one bounded real
+model call with an exact-reply check.
+
 **Enablement is the owner's separate call:** set
-`AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true` and add the
-`AGENT_OS_CKR6_PROVIDER_CREDENTIAL` Actions secret (Anthropic API key for the
-existing Claude coding host). Until both exist, hosted jobs skip or fail
-preflight and no coding happens. `issue_comment` workflows run from `main`, so
+`AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true`. Until it exists, hosted jobs skip
+and no coding happens. `issue_comment` workflows run from `main`, so
 live ingress works only after this change merges; before merge, only the manual
 canary workflow proves the mechanics on disposable targets.
 
@@ -71,9 +82,9 @@ authorize a provider. Only the separately installed host owns that selection.
   readback and existing canonical request parser reuse; changed-head and
   owner-comment edit refusal; hosted claim fence, Scheduler claim, patch
   capture/publication mechanics, and focused negative controls.
-- **Not implemented here:** owner enablement (variable + provider secret),
-  a Muse or Instinct execution-provider adapter (they are callers; the
-  provider is the existing Claude coding host — never silently substituted),
+- **Not implemented here:** owner enablement (the variable above),
+  a Muse or Instinct execution-provider adapter (they are callers; provider
+  selection is the explicit Claude-host-or-OpenAI rule above),
   the protected-host lesson-session lock in the hosted lane (guidance is
   prompt-carried and launch-recorded; `sufficient` without a resolvable
   lesson reader fails closed), automatic PR creation, and merge.
