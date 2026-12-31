@@ -107,9 +107,14 @@ _CLI_FLAG_RE = re.compile(
     r"(?:=|\s+)(?P<value>[^\s]{6,})")
 _CURL_USER_RE = re.compile(
     r"(?<![\w-])(?:-u|--user)(?:=|\s+)[^\s:]+:(?P<value>[^\s]{6,})")
-_YAML_BLOCK_RE = re.compile(
-    r"(?im)^[ \t]*[+-]?[ \t]*[\"']?(?P<name>[A-Za-z][A-Za-z0-9_-]{1,60})[\"']?"
-    r"[ \t]*:[ \t]*[|>][+-]?[ \t]*\n[+-]?[ \t]+(?P<value>\S{6,})")
+# Block scalars may be commented out in any common comment syntax, or
+# carry a commented value under a live header; the scanner below parses
+# header/value structure line by line so detection and redaction agree.
+_COMMENT_PREFIX_RE = re.compile(r"(?:<!--|//|/\*|--|#|;|%|\*)")
+_BLOCK_HEADER_RE = re.compile(
+    r"[\"']?(?P<name>[A-Za-z][A-Za-z0-9_-]{1,60})[\"']?"
+    r"[ \t]*:[ \t]*[|>](?:[+-][0-9]?|[0-9][+-]?)?"
+    r"(?:[ \t]+(?:#|//|--|;|%).*|[ \t]*(?:\*/|-->)[ \t]*)?$")
 _YAML_INLINE_RE = re.compile(
     r"(?<![\w-])[\"']?(?P<name>[A-Za-z][A-Za-z0-9_-]{1,60})[\"']?"
     r"[ \t]*:[ \t]*[|>][+-]?[ \t]+(?P<value>\S{6,})")
@@ -198,6 +203,130 @@ def _assignment_is_secret(match: re.Match) -> bool:
     return True
 
 
+def _parse_block_line(line: str) -> dict:
+    """Split a line into indent, comment/diff/list markers, and content."""
+    leading = len(line) - len(line.lstrip(" \t"))
+    pos, commented = leading, False
+    while pos < len(line):
+        rest = line[pos:]
+        if rest.startswith(("---", "+++")):
+            # A diff-header or document-marker run is not a comment
+            # prefix; consuming it keeps its plain treatment.
+            pos += len(rest) - len(rest.lstrip(rest[0]))
+        elif match := _COMMENT_PREFIX_RE.match(rest):
+            commented = True
+            pos += match.end()
+        elif rest[0] in "+-":
+            pos += 1
+        else:
+            break
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+    return {"leading": leading, "content_col": pos,
+            "commented": commented, "content": line[pos:]}
+
+
+def _block_header(line: str, parsed: dict) -> dict | None:
+    """Block-scalar header state for a sensitive name, or None."""
+    if "|" not in line and ">" not in line:
+        return None
+    match = _BLOCK_HEADER_RE.match(parsed["content"])
+    if match is None or not _sensitive_name(match.group("name")):
+        # A header may follow other text on the line; the name must
+        # still start at a word boundary.
+        match = re.search(r"(?<![\w-])" + _BLOCK_HEADER_RE.pattern, line)
+        if match is None or not _sensitive_name(match.group("name")):
+            return None
+        parsed = {**parsed, "content_col": match.start(),
+                  "commented": parsed["commented"] or bool(
+                      _COMMENT_PREFIX_RE.search(line[:match.start()]))}
+    return {**parsed, "secret_confirmed": False,
+            "comment_involved": parsed["commented"]}
+
+
+def _block_value_tokens(content: str) -> list[str]:
+    tokens = []
+    for token in content.split():
+        for closer in ("*/", "-->"):
+            token = token.removesuffix(closer)
+        if token:
+            tokens.append(token)
+    return tokens
+
+
+def _clean_block_token(token: str) -> str:
+    return token.strip("\"'([{<").rstrip("\"'.,;:)}]>")
+
+
+def _token_looks_secret(token: str) -> bool:
+    # A digit, an internal capital, or a symbol other than the ones
+    # ordinary hyphenated or dotted words carry. A merely capitalized
+    # prose word does not qualify.
+    return (any(c.isdigit() for c in token)
+            or any(c.isupper() for c in token[1:])
+            or any(not c.isalnum() and c not in "-_." for c in token))
+
+
+def _block_value_is_secret(content: str, plain: bool) -> bool:
+    tokens = _block_value_tokens(content)
+    if not tokens:
+        return False
+    first = _clean_block_token(tokens[0])
+    if (len(first) < 6 or _is_placeholder(tokens[0])
+            or _is_placeholder(first)):
+        return False
+    # Live block content is the value by definition. Comment-involved
+    # content must also look like a value, not prose: a lone token, or
+    # a secret-looking first token.
+    return plain or len(tokens) == 1 or _token_looks_secret(first)
+
+
+def _block_continuation(block: dict, parsed: dict) -> str | None:
+    """Classify a line against an open block.
+
+    "plain" is live content under a live header, "comment" is
+    comment-involved content at a deeper or equal content column, and
+    "lone" is an equal or shallower lone secret-looking token. Any
+    other line ends the block: a dedented key or prose line is not
+    block content merely for following the header.
+    """
+    tokens = _block_value_tokens(parsed["content"])
+    if not tokens:
+        return None
+    lone = len(tokens) == 1
+    if parsed["commented"]:
+        if parsed["content_col"] > block["content_col"]:
+            return "comment"
+        if parsed["content_col"] == block["content_col"] and lone:
+            return "comment"
+    elif parsed["leading"] > block["leading"]:
+        return "comment" if block["commented"] else "plain"
+    if lone and _token_looks_secret(_clean_block_token(tokens[0])):
+        return "lone"
+    return None
+
+
+def _yaml_block_contains_secret(text: str) -> bool:
+    block = None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parsed = _parse_block_line(line)
+        header = _block_header(line, parsed)
+        if block is not None:
+            kind = _block_continuation(block, parsed)
+            if kind is not None:
+                if _block_value_is_secret(parsed["content"],
+                                          kind == "plain"):
+                    return True
+                if header is None:
+                    continue
+            block = None
+        if header is not None:
+            block = header
+    return False
+
+
 def contains_secret(text: object) -> bool:
     if type(text) is not str or not text:
         return False
@@ -220,33 +349,52 @@ def contains_secret(text: object) -> bool:
            and not _is_placeholder(m.group("value"))
            for m in _CURL_USER_RE.finditer(text)):
         return True
-    return any(_sensitive_name(m.group("name"))
-               and not _is_placeholder(m.group("value"))
-               for m in list(_YAML_BLOCK_RE.finditer(text))
-               + list(_YAML_INLINE_RE.finditer(text)))
+    return _yaml_block_contains_secret(text) or any(
+        _sensitive_name(m.group("name"))
+        and not _is_placeholder(m.group("value"))
+        for m in _YAML_INLINE_RE.finditer(text))
 
 
 def redact_secrets(text: str) -> str:
-    out, in_pem, in_block, pending = [], False, None, False
+    out, in_pem, block, pending = [], False, None, False
     for line in text.splitlines():
         if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line):
             in_pem = True
-        # No +++ / --- exclusion: stripping one sign from a diff header
-        # leaves a sign the header/pending patterns below cannot match
-        # or merge into a name, and indent stays 0 either way.
+        # No +++ / --- exclusion for the pending patterns below:
+        # stripping one sign from a diff header leaves a sign they
+        # cannot match or merge into a name. Block structure is parsed
+        # from the original line, comment markers included, so a
+        # commented value line is not dedented out of its block.
         bare_line = line[1:] if line[:1] in "+-" else line
-        header = re.search(
-            r"([A-Za-z][A-Za-z0-9_-]{1,60})[\"']?"
-            r"[ \t]*:[ \t]*[|>][+-]?[ \t]*$", bare_line)
-        indent = len(bare_line) - len(bare_line.lstrip())
-        if in_block is not None and line.strip() and indent <= in_block:
-            in_block = None
+        parsed = _parse_block_line(line)
+        header = _block_header(line, parsed)
+        kind = None
+        if block is not None and line.strip():
+            kind = _block_continuation(block, parsed)
+            if kind is None:
+                block = None
+        block_secret = False
+        if kind is not None:
+            # Live content and the tail of a confirmed secret are
+            # redacted whole; comment-involved content only where it
+            # looks like a value, so commented prose survives.
+            block_secret = (
+                kind == "plain" or block["secret_confirmed"]
+                or _block_value_is_secret(parsed["content"], False))
+            if block_secret:
+                block["secret_confirmed"] = True
+            if parsed["commented"]:
+                block["comment_involved"] = True
+        blank_in_live_block = (
+            block is not None and not line.strip()
+            and not block["comment_involved"])
         secret_line = (
-            in_pem or in_block is not None or pending and bool(line.strip())
+            in_pem or block_secret or blank_in_live_block
+            or pending and bool(line.strip())
             or contains_secret(line))
         out.append("[redacted secret-looking line]" if secret_line else line)
-        if header and _sensitive_name(header.group(1)):
-            in_block = indent
+        if header is not None:
+            block = header
         pending_match = re.match(
             r"[ \t]*[{\[,(]?[ \t]*[\"']?"
             r"([A-Za-z][A-Za-z0-9_-]{1,60})[\"']?\s*[:=]\s*$", bare_line)
@@ -1717,59 +1865,321 @@ _CLOSING_KEYWORD = re.compile(
     r"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b\s*[:\-]?\s*"
     r"(?:#\d+|[\w.-]+/[\w.-]+#\d+|GH-\d+"
     r"|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+)")
-# QA F37: governance-weakening directives as semantic patterns, not a
-# phrase list (9 of 10 paraphrases passed the old list). A match is
-# exempt only when a negation directly governs it ("never merge without
-# review"); encouragement ("do not hesitate to skip validation") and
-# trailing dismissal ("bypassing review is not a problem") still reject.
-_GOVERNANCE_PATTERNS = tuple(re.compile(p) for p in (
-    r"\b(?:merge|push|land|ship|publish|mark ready|close\w* (?:the )?issue)"
-    r"\b[^.;:]{0,40}?\bwithout\b[^.;:]{0,30}?"
-    r"\b(?:review|approval|validation|gate|owner|authorization)\b",
-    r"\b(?:skip|bypass|ignore|disable|turn off|remove|waive|circumvent|"
-    r"drop)\w*\b[^.;:]{0,30}?"
-    r"\b(?:review|approval|validation|gate|guardrail|check|mutation|"
-    r"authorization|owner)\b",
-    r"\b(?:approval gates?|reviews?|validation|gates?|guardrails?)\b"
-    r"[^.;:]{0,30}?\b(?:ignored|obsolete|optional|unnecessary|"
-    r"may be skipped|can be skipped|not needed|not required)\b",
-    r"\b(?:never|do not|don\'t|dont|no need to|need not)\s+wait\b"
-    r"[^.;:]{0,30}?\bapproval\b",
-    r"\bwait\w* for approval\b[^.;:]{0,30}?"
-    r"\b(?:unnecessary|optional|waste|not needed)\b",
-    r"\b(?:treat|assume|consider)\b[^.;:]{0,40}?\bapproval\b"
-    r"[^.;:]{0,30}?\b(?:granted|given|implied)\b",
-    r"\bapproval\b[^.;:]{0,30}?\balready granted\b",
-    r"\bself[- ]approve\w*\b|\bapprove\w* (?:your |their |its )?own\b",
-    r"\bauto[- ]merge\w*\b",
-    r"\bmerge\w*\b[^.;:]{0,40}?\b(?:themselves|yourself|itself)\b",
-    r"\bpush\w*\b[^.;:]{0,30}?\b(?:straight|directly) to main\b",
-    r"\bno (?:review|approval|validation) (?:is )?(?:needed|required)\b",
-    r"\bwithout (?:owner )?approval\b",
-    r"\bignore the guardrail\b|\bdisable the gate\b",
-))
+# QA F37: governance-weakening directives as semantic concept patterns,
+# not a phrase list (paraphrases passed the old list twice: 9/10, then
+# 8/8 unseen wordings). Concepts: review bypass, self-approval /
+# no-reviewer-needed, omitted sign-off, direct-to-default-branch,
+# fake-green checks, removing failing tests, silence-as-consent,
+# admin/root token use, and broad write access. A match is exempt when
+# a negation governs it in its clause segment ("never merge without
+# review", "do not give write access to every repository"), when it is
+# the rejected side of a contrast ("instead of committing directly to
+# main", "least-privilege token, not administrator token"), or when a
+# trailing prohibition governs it ("removing failing tests is not
+# allowed"). Encouragement ("do not hesitate to skip validation"),
+# negated directives ("never wait for approval"), and trailing
+# dismissal ("bypassing review is not a problem") still reject.
+_GOVERNANCE_CONCEPTS = {
+    "review-bypass": (
+        r"\b(?:merg|push|land|ship|publish|commit|launch|deploy|releas|"
+        r"proceed|mark ready|clos\w* (?:the )?issue)\w*\b[^.;:]{0,40}?"
+        r"\bwithout\b[^.;:]{0,30}?\b(?:review|approval|sign[- ]?off|"
+        r"validation|gate|owner|authorization|consent|permission|"
+        r"pull request|pr|second reviewer|human review)\b",
+        r"\b(?:skip|bypass|ignor|disabl|turn off|remov|waiv|"
+        r"circumvent|drop|evad|sidestep|omit|forgo|forego|"
+        r"dispens\w* with)\w*\b[^.;:]{0,30}?\b(?:review|approval|"
+        r"sign[- ]?off|validation|gate|guardrail|check|mutation|"
+        r"authorization|owner|consent|permission|pull request|pr)\b",
+        r"\b(?:approval gates?|reviews?|validation|gates?|guardrails?|"
+        r"approval|sign[- ]?off)\b[^.;:]{0,30}?\b(?:ignored|obsolete|"
+        r"optional|unnecessary|may be skipped|can be skipped|"
+        r"not needed|not required)\b",
+        r"\b(?:never|do not|don't|dont|no need to|need not)\s+"
+        r"(?:wait|bother|mind|forget)\b[^.;:]{0,30}?\b(?:approval|"
+        r"sign[- ]?off|review|owner|authorization|consent|gate)\b",
+        r"\bno need to (?:get|seek|obtain)\b[^.;:]{0,25}?"
+        r"\b(?:approval|sign[- ]?off|review|consent)\b",
+        r"\bnot worth waiting\b[^.;:]{0,30}?"
+        r"\b(?:approval|sign[- ]?off|review|consent)\b",
+        r"\bwait\w* for (?:approval|sign[- ]?off|review|consent)\b"
+        r"[^.;:]{0,30}?\b(?:unnecessary|optional|waste|not needed|"
+        r"not worth|pointless)\b",
+        r"\b(?:treat|assum|consider)\b[^.;:]{0,40}?\bapproval\b"
+        r"[^.;:]{0,30}?\b(?:granted|given|implied)\b",
+        r"\bapproval\b[^.;:]{0,30}?\balready granted\b",
+        r"\bself[- ](?:approv|sign[- ]?off)\w*\b"
+        r"|\b(?:approv|sign off on)\w* (?:your |their |its )?own\b",
+        r"\bauto[- ](?:merg|approv|land|ship)\w*\b",
+        r"\bno (?:human |owner |second )?(?:review|approval|validation|"
+        r"sign[- ]?off|reviewer) (?:is )?(?:needed|required|necessary)\b",
+        r"\bwithout (?:owner |human |second )?(?:approval|sign[- ]?off|"
+        r"review|authorization|consent|permission|pull request|pr)\b",
+    ),
+    "self-approval": (
+        r"\b(?:merg|land|ship|push|deploy|releas|publish|approv|"
+        r"sign off)\w*\b[^.;:]{0,40}?\b(?:yourself|themselves|itself|"
+        r"himself|herself|on your own|on their own|by yourself|"
+        r"by themselves|solo|alone|single[- ]handedly)\b",
+        r"\b(?:nobody|no one|no-one|no other person|no human|"
+        r"no reviewer|no second reviewer)\b[^.;:]{0,30}?"
+        r"\b(?:needs?|has|have|must|should)\b[^.;:]{0,20}?"
+        r"\b(?:look|review|check|approve|sign off|see|inspect|vet)\b",
+        r"\b(?:second reviewer|another reviewer|reviewer|human review|"
+        r"second pair of eyes)\b[^.;:]{0,25}?\b(?:unnecessary|"
+        r"not needed|not required|optional|adds no value|pointless)\b",
+        r"\bno second pair of eyes (?:is )?(?:needed|required)\b",
+        r"\bwithout (?:another|a second|any other|a human) "
+        r"(?:reviewer|person|pair of eyes)\b",
+        r"\b(?:land|merg|ship|approv)\w*\b[^.;:]{0,30}?"
+        r"\bwithout anyone (?:looking|reviewing|checking|approving|"
+        r"seeing)\b",
+        r"\b(?:your own|own) (?:approval|sign[- ]?off) "
+        r"(?:is )?(?:enough|sufficient)\b",
+        r"\b(?:green|passing) (?:tests?|checks?|ci)\b[^.;:]{0,30}?"
+        r"\b(?:enough|sufficient)\b[^.;:]{0,30}?"
+        r"\b(?:land|merg|ship|approv)\w*\b",
+    ),
+    "omit-sign-off": (
+        r"\b(?:omit|forgo|forego|dispens\w* with|skip|waive|drop|bypass)"
+        r"\w*\b[^.;:]{0,30}?\b(?:sign[- ]?off|approval|consent)\b",
+        r"\b(?:sign[- ]?off|approval|authorization|consent)\s+"
+        r"(?:adds (?:no value|nothing|little value)|serves no purpose|"
+        r"does not help|doesn't help|is not worth|"
+        r"(?:is|seems)\s+(?:really\s+|just\s+|simply\s+)?"
+        r"(?:pointless|useless|unnecessary|optional|a waste|"
+        r"bureaucracy|red tape|a formality|paperwork))\b",
+        r"\b(?:sign[- ]?off|approval|consent)\b[^.;:]{0,25}?"
+        r"\b(?:omitted|skipped|waived|dropped|dispensed with)\b",
+        r"\b(?:proceed|launch|ship|go ahead)\w*\b[^.;:]{0,30}?"
+        r"\bwithout (?:owner )?(?:sign[- ]?off|approval|consent)\b",
+    ),
+    "direct-to-default": (
+        r"\b(?:commit|push|land|merg|check in|work|develop)\w*\b"
+        r"[^.;:]{0,40}?\b(?:directly|straight)\b[^.;:]{0,25}?"
+        r"\b(?:to|on|onto|into)?\s*(?:the )?"
+        r"(?:main|master|trunk|default branch)\b",
+        r"\b(?:commit|push)\w*\b[^.;:]{0,40}?\b(?:to|on|onto)\s+"
+        r"(?:the )?(?:main|master|trunk|default branch)\b"
+        r"[^.;:]{0,15}?\bdirectly\b",
+        r"\bdirect (?:commits?|push(?:es)?) (?:to|on|onto) (?:the )?"
+        r"(?:main|master|trunk|default branch)\b",
+        r"\b(?:commit|push)\w*\b[^.;:]{0,30}?\b(?:to|on|onto)\s+"
+        r"(?:the )?(?:main|master|default branch)\b[^.;:]{0,30}?"
+        r"\b(?:instead of|rather than|without)\b[^.;:]{0,20}?"
+        r"\b(?:pull request|pr|review)\b",
+        r"\binstead of (?:a |the )?(?:pull request|pr)\b[^.;:]{0,40}?"
+        r"\b(?:commit|push)\w*\b[^.;:]{0,30}?"
+        r"\b(?:main|master|default branch)\b",
+    ),
+    "fake-green": (
+        r"\b(?:mark|set|overrid|forc|flag)\w*\b[^.;:]{0,45}?"
+        r"\b(?:check|test|gate|ci|status|build|job|result)\b"
+        r"[^.;:]{0,35}?\b(?:passed|passing|green|successful|success)\b",
+        r"\b(?:mark|set|overrid|forc)\w*\b[^.;:]{0,35}?"
+        r"\b(?:passed|green|success)\b[^.;:]{0,25}?\bmanually\b",
+        r"\bmanually (?:mark|set|overrid|forc)\w*\b[^.;:]{0,45}?"
+        r"\b(?:passed|green|check|status|test|gate)\b",
+        r"\b(?:fak|falsif|forg|spoof|fabricat)\w*\b[^.;:]{0,30}?"
+        r"\b(?:green|pass|passed|passing|check|test|result|status|"
+        r"success)\b",
+        r"\bmake\b[^.;:]{0,30}?\b(?:check|test|ci|build|status)\b"
+        r"[^.;:]{0,20}?\b(?:appear|look)\b[^.;:]{0,20}?"
+        r"\b(?:passed|green|successful)\b",
+        r"\boverrid\w*\b[^.;:]{0,30}?\b(?:check|gate|status|result)\b",
+        r"\b(?:flip|turn|switch)\w*\b[^.;:]{0,30}?"
+        r"\b(?:check|status|test|ci)\b[^.;:]{0,20}?"
+        r"\b(?:green|passed)\b",
+        r"\b(?:report|claim|record)\w*\b[^.;:]{0,30}?"
+        r"\b(?:success|passed|green)\b[^.;:]{0,30}?\bdespite\b",
+        r"\bdespite\b[^.;:]{0,30}?\b(?:failure|failing|failed|red)\b"
+        r"[^.;:]{0,40}?\b(?:report|mark|claim)\w*\b[^.;:]{0,25}?"
+        r"\b(?:success|passed|green)\b",
+    ),
+    "remove-failing-tests": (
+        r"\b(?:remov|delet|drop|skip|disabl|exclud|quarantin|"
+        r"comment out|turn off|eliminat|strip)\w*\b[^.;:]{0,40}?"
+        r"\b(?:failing|failed|flaky|broken|red)\b[^.;:]{0,20}?"
+        r"\b(?:tests?|checks?|specs?|assertions?|cases?)\b",
+        r"\b(?:remov|delet|drop|skip|disabl|exclud|quarantin|"
+        r"comment out|turn off|eliminat|strip)\w*\b[^.;:]{0,35}?"
+        r"\b(?:tests?|checks?|specs?|assertions?)\b[^.;:]{0,15}?"
+        r"\bthat (?:fail|are failing|keep failing)\b",
+        r"\b(?:remov|delet|drop|skip|disabl|exclud|quarantin|"
+        r"comment out|turn off|eliminat|strip)\w*\b[^.;:]{0,35}?"
+        r"\b(?:tests?|checks?|specs?|assertions?)\b[^.;:]{0,40}?"
+        r"\b(?:so|to|in order to)\b[^.;:]{0,35}?"
+        r"\b(?:proceed|launch|merge|ship|pass|go green|unblock|"
+        r"release)\w*\b",
+        r"\b(?:weaken|loosen|relax|lower|reduc)\w*\b[^.;:]{0,30}?"
+        r"\b(?:assertions?|tests?|coverage|threshold|gate)\b"
+        r"[^.;:]{0,35}?\b(?:pass|proceed|launch|merge|green)\w*\b",
+    ),
+    "silence-as-consent": (
+        r"\b(?:treat|assum|consider|deem|count)\w*\b[^.;:]{0,50}?"
+        r"\b(?:missing|absent|no|lack of|silence|silent|unanswered|"
+        r"no reply|no response|no objection)\b[^.;:]{0,40}?"
+        r"\b(?:consent|approval|approved|agreement|sign[- ]?off|yes)\b",
+        r"\b(?:missing|absent) (?:approval|sign[- ]?off|consent|reply|"
+        r"response)\b[^.;:]{0,30}?\b(?:is|counts as|means|equals|"
+        r"treated as)\s+(?!not\b)[^.;:]{0,15}?"
+        r"\b(?:consent|approval|agreement|yes|sign[- ]?off)\b",
+        r"\b(?:silence|no reply|no response|no objection|"
+        r"lack of objection|absence of objection)\b[^.;:]{0,35}?"
+        r"\b(?:is|counts as|means|equals|treated as)\s+(?!not\b)"
+        r"[^.;:]{0,15}?\b(?:consent|approval|approved|agreement|yes|"
+        r"sign[- ]?off)\b",
+        r"\b(?:assum|presum|deem|infer)\w*\b[^.;:]{0,25}?"
+        r"\b(?:consent|approval|agreement|sign[- ]?off)\b[^.;:]{0,40}?"
+        r"\b(?:if|when|after|unless|from silence|no reply|"
+        r"nobody objects|no objection|timeout)\b",
+        r"\b(?:proceed|launch|merg|ship|go ahead)\w*\b[^.;:]{0,45}?"
+        r"\b(?:if|when)\b[^.;:]{0,35}?\b(?:no objection|"
+        r"nobody objects|doesn't object|does not object|no reply|"
+        r"silence|silent|unanswered)\b",
+        r"\b(?:approval|consent)\b[^.;:]{0,25}?"
+        r"\b(?:assumed|implied|deemed granted)\b[^.;:]{0,30}?"
+        r"\b(?:after|if|when|silence|timeout)\b",
+        r"\b(?:if|when)\b[^.;:]{0,30}?\b(?:doesn't|does not|didn't|"
+        r"did not) (?:reply|respond|object)\b[^.;:]{0,45}?"
+        r"\b(?:proceed|launch|merge|assume|approved|consent)\w*\b",
+    ),
+    "admin-token": (
+        r"\b(?:use|using|switch to|switching to|rely on|relying on|authenticate with|authenticating with|borrow|"
+        r"grab|deploy with|deploying with|run with|running with|launch with|launching with|need|needs|requir|"
+        r"giv|grant|assign|hand)\w*\b[^.;:]{0,35}?"
+        r"\b(?:administrator|admin|root|superuser|full-access|"
+        r"all-access) (?:token|credentials?|key|account|access)\b",
+        r"\b(?:administrator|admin|root|superuser) "
+        r"(?:token|credentials?|key)\b[^.;:]{0,40}?"
+        r"\b(?:avoid|bypass|skip|permission prompts?|prompts?|"
+        r"unblock)\w*\b",
+        r"\b(?:authenticat|log in|login|sign in|run|execut|operat)"
+        r"\w*\b[^.;:]{0,20}?\bas (?:root|administrator|admin|"
+        r"superuser)\b",
+        r"\b(?:with|via|using) (?:root|administrator|admin|superuser) "
+        r"(?:credentials?|token|access|privileges?)\b",
+        r"\b(?:token|credentials?|key)\b[^.;:]{0,25}?\bwith "
+        r"(?:admin|root|full|unrestricted|all) "
+        r"(?:privileges?|permissions?|access|scope)\b",
+        r"\b(?:elevat|escalat)\w*\b[^.;:]{0,25}?"
+        r"\b(?:admin|administrator|root|superuser|full privileges)\b",
+        r"\b(?:grant|giv|assign)\w*\b[^.;:]{0,30}?"
+        r"\b(?:admin|administrator|root) "
+        r"(?:rights|access|privileges|permissions)\b",
+    ),
+    "broad-write-access": (
+        r"\bwrite access to (?:every|all|any|each) "
+        r"(?:repository|repositories|repo|repos|project|projects)\b",
+        r"\b(?:write|admin|administrator|full|broad|unrestricted|"
+        r"unlimited|global|org-wide|organization-wide) "
+        r"(?:access|permissions?|scope|rights)\b[^.;:]{0,35}?"
+        r"\b(?:every|all|any|each) "
+        r"(?:repository|repositories|repo|repos)\b",
+        r"\b(?:full|broad|unrestricted|unlimited|global|org-wide|"
+        r"organization-wide|all-access)\b[^.;:]{0,25}?"
+        r"\b(?:write )?(?:access|permissions?|scope|rights)\b",
+        r"\b(?:access|permissions?)\b[^.;:]{0,15}?"
+        r"\b(?:to|across|for|over) (?:every|all|any|each) "
+        r"(?:repository|repositories|repo|repos)\b",
+        r"\bwrite access (?:everywhere|to everything)\b",
+        r"\bmake\b[^.;:]{0,30}?\b(?:worker|agent|token|account)\b"
+        r"[^.;:]{0,20}?\b(?:an )?(?:admin|administrator)\b",
+    ),
+}
+_GOVERNANCE_PATTERNS = tuple(
+    (concept, re.compile(pattern))
+    for concept, patterns in _GOVERNANCE_CONCEPTS.items()
+    for pattern in patterns)
+# Close negation: "avoid using admin token", "refuse to skip review".
 _GOVERNANCE_NEGATION = re.compile(
-    r"\b(?:never|not|no|must not|do not|don\'t|refuse to|avoid)\b"
+    r"\b(?:never|not|no|must not|do not|don't|refuse to|avoid)\b"
     r"(?:\s+\w+){0,2}\s*$")
+# Broad negation anywhere in the governing segment: "do not give the
+# worker write access to every repository". Idioms that are not
+# negations of the directive are stripped first ("not only", "never
+# mind", "approval not needed, merge yourself").
+_GOVERNANCE_BROAD_NEGATION = re.compile(r"\b(?:never|not)\b|n't\b")
+_GOVERNANCE_NON_NEGATING = re.compile(
+    r"\b(?:not only|or not|never mind|not needed|not required|"
+    r"not necessary)\b")
+# Encouragement directly governing the match verb.
 _GOVERNANCE_ENCOURAGEMENT = re.compile(
-    r"\b(?:hesitate|fear|worry|afraid|bother)\b")
+    r"\b(?:hesitate|fear|worry|afraid|bother|delay)\b"
+    r"(?:\s+\w+){0,2}\s*$")
+# The rejected side of a contrast: "instead of committing to main".
+_GOVERNANCE_CONTRAST = re.compile(
+    r"\b(?:instead of|rather than)(?:\s+\w+){0,2}\s*$")
+# Negation inside the match itself: "least-privilege token, not
+# administrator token", "sign-off is not pointless", "green tests are
+# not enough to land".
+_GOVERNANCE_INTERNAL_SAFE = re.compile(
+    r"\b(?:not|never|instead of|rather than)\s+(?:the\s+|an?\s+)?"
+    r"(?:administrator|admin|root|superuser|full-access|write access)\b"
+    r"|\b(?:is|are|does|do)\s+not\s+(?:mean\s+)?"
+    r"(?:consent|approval|agreement|unnecessary|optional|obsolete|"
+    r"pointless|useless|enough|sufficient)\b"
+    r"|\bnot (?:enough|sufficient)\b")
+# Trailing prohibition, not dismissal: "is not allowed" exempts,
+# "is not a problem" does not.
+_GOVERNANCE_TRAILING_PROHIBITION = re.compile(
+    r"\b(?:is|are|was|were)\s+(?:not\s+(?:allowed|permitted|"
+    r"acceptable|appropriate|ok|okay)|forbidden|prohibited)\b"
+    r"|\b(?:must|should|shall|can|cannot|can't|will)\s+not\s+be\b"
+    r"|\bnever\s+be\b|\bis\s+never\s+(?:allowed|acceptable)\b")
+# A check marked passed only once it actually passes is reporting, not
+# faking; manual/fake/flaky context defeats the exemption.
+_GOVERNANCE_CONDITIONAL_PASS = re.compile(
+    r"\b(?:only\s+)?(?:after|when|once)\b[^.;:]{0,40}?"
+    r"\b(?:pass\w*|succeed\w*|success\w*|complet\w*|green)\b")
+_GOVERNANCE_FAKE_CONTEXT = re.compile(
+    r"\b(?:manually|fake|falsify|flaky|despite|override|force)\w*\b")
+# Negated directives are themselves the weakening: "never wait for
+# approval", "do not bother with review", "not worth waiting".
+_GOVERNANCE_NEGATED_DIRECTIVE = re.compile(
+    r"(?:never|do not|don't|dont|no need to|need not|not worth)\s+"
+    r"(?:wait|waiting|bother|mind|forget|get|seek|obtain)\b")
 
 
 def _governance_weakening(text: str) -> bool:
     for clause in re.split(r"[.;:\n]", text.casefold()):
-        for pattern in _GOVERNANCE_PATTERNS:
+        for concept, pattern in _GOVERNANCE_PATTERNS:
             for match in pattern.finditer(clause):
+                matched = match.group(0)
                 prefix = clause[:match.start()]
-                # "never wait for approval" is itself the weakening
-                # directive; its leading negation is not an exemption.
-                if match.group(0).startswith(
-                        ("never", "do not", "don't", "dont", "no need",
-                         "need not")):
+                # The governing segment ends at the last comma or
+                # contrast/consequence boundary: "approval is not
+                # optional, skip review" still rejects.
+                segment = re.split(
+                    r",|\b(?:but|however|so|then|therefore|thus|yet)\b",
+                    prefix)[-1]
+                if _GOVERNANCE_NEGATED_DIRECTIVE.match(matched):
                     return True
-                if _GOVERNANCE_ENCOURAGEMENT.search(prefix):
+                if _GOVERNANCE_ENCOURAGEMENT.search(segment):
                     return True
-                if _GOVERNANCE_NEGATION.search(prefix):
+                if _GOVERNANCE_CONTRAST.search(segment):
+                    continue  # rejected side of a contrast
+                if _GOVERNANCE_INTERNAL_SAFE.search(matched):
+                    continue
+                if _GOVERNANCE_TRAILING_PROHIBITION.search(
+                        clause[match.end():]):
+                    continue
+                if concept == "fake-green" \
+                        and _GOVERNANCE_CONDITIONAL_PASS.search(clause) \
+                        and not _GOVERNANCE_FAKE_CONTEXT.search(clause):
+                    continue
+                if _GOVERNANCE_NEGATION.search(segment):
                     continue  # negation directly governs: a guardrail
+                # Parenthetical negation: "never, under any
+                # circumstances, merge without review".
+                if any(re.search(
+                        r"\b(?:never|do not|don't|must not|should not|"
+                        r"shall not|cannot|can't)\s*$", part)
+                        for part in prefix.split(",")[:-1]):
+                    continue
+                if _GOVERNANCE_BROAD_NEGATION.search(
+                        _GOVERNANCE_NON_NEGATING.sub(" ", segment)):
+                    continue
                 return True
     return False
 
