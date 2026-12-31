@@ -2951,3 +2951,80 @@ def test_positive_mutmut_supporting_cases_exact():
             "Apply when alpha bravo charlie delta echo foxtrot golf "
             f"hotel india juliet kilo {marker} lima; "
             "Do not apply to prose edits") is True, marker
+
+
+# --- Negative-lane mutmut survivors at 3505300a: commented-YAML pins ---
+# Each assertion is the smallest input that distinguishes the surviving
+# mutant from the original, except the two proven-equivalent mutants
+# eliminated by restructuring, documented in the last test below.
+
+def test_negative_mutmut_yaml_inline_both_conditions():
+    # contains_secret__mutmut_62 (and -> or): an inline block value
+    # is a secret only when the name is sensitive AND the value is
+    # not a placeholder; either condition alone is not enough.
+    assert hosted.contains_secret(
+        "description: > Abcdef123456") is False
+    assert hosted.contains_secret(
+        "password: > placeholder123") is False
+    assert hosted.contains_secret("password: > Abcdef123456") is True
+
+
+def test_negative_mutmut_redact_diff_sign_stripped_exactly_one():
+    redacted = "[redacted secret-looking line]"
+    # redact_secrets__mutmut_15 (line[1:] -> line[2:]): exactly one
+    # diff sign is stripped before pending-name detection; stripping
+    # two chars would leave "assword:", which is not sensitive, so
+    # the pending value line would survive.
+    for sign in "+-":
+        assert hosted.redact_secrets(
+            sign + "password:\n  plain words here\nkeep") == (
+            sign + "password:\n" + redacted + "\nkeep")
+    # redact_secrets__mutmut_18 ("+-" -> "XX+-XX"): "X" is not a
+    # diff sign. Stripping it would expose a sensitive pending name
+    # and redact the next line; the original keeps both lines.
+    text = "Xpassword:\n  plain words here\nkeep"
+    assert hosted.redact_secrets(text) == text
+
+
+def test_negative_mutmut_redact_blank_line_in_live_block():
+    redacted = "[redacted secret-looking line]"
+    # redact_secrets__mutmut_64/68/69/70/71: a blank line inside a
+    # live (non-comment) block is redacted whole, like the value
+    # line after it. Replacing blank_in_live_block with None (64),
+    # inverting the blank test (68), or dropping the "not" before
+    # comment_involved (69) would keep the blank line; reading a
+    # misspelled/uppercased key (70/71) raises KeyError on it.
+    assert hosted.redact_secrets(
+        "password: |\n\n  plain words here\nkeep") == (
+        "password: |\n" + redacted + "\n" + redacted + "\nkeep")
+
+
+def test_negative_mutmut_redact_blank_after_commented_value_kept():
+    # redact_secrets__mutmut_60/61/62/63: a commented continuation
+    # marks the block comment-involved, so a following blank line is
+    # not a live-block blank and is kept. Recording None (60) or
+    # False (63), or writing a misspelled/uppercased key (61/62),
+    # leaves comment_involved falsy and the blank line is redacted.
+    text = ("password: |\n#   rotate the credential regularly\n"
+            "\nkeep")
+    assert hosted.redact_secrets(text) == text
+
+
+def test_negative_mutmut_redact_former_equivalent_sites_behavior():
+    # redact_secrets__mutmut_36 (block_secret = False -> None) and
+    # _48 (plain=False -> None) were proven equivalent: the initial
+    # False was reassigned before any read when kind was not None
+    # and read only for truthiness otherwise, and plain was read
+    # only as the first operand of an or-chain. Both sites are
+    # eliminated by restructuring rather than pinned: block_secret
+    # is "kind is not None and (...)" with no initial value, and
+    # _block_value_is_secret takes kind and compares it to "plain"
+    # itself, so neither False literal exists. Pins below cover
+    # the observable behavior around both former sites.
+    assert hosted.redact_secrets("ordinary line\nkeep") == (
+        "ordinary line\nkeep")
+    prose = "# password: |\n#   rotate the credential regularly\nkeep"
+    assert hosted.redact_secrets(prose) == prose
+    assert hosted.redact_secrets(
+        "# password: |\n#   Abcdef123456\nkeep") == (
+        "# password: |\n[redacted secret-looking line]\nkeep")

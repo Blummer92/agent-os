@@ -267,7 +267,7 @@ def _token_looks_secret(token: str) -> bool:
             or any(not c.isalnum() and c not in "-_." for c in token))
 
 
-def _block_value_is_secret(content: str, plain: bool) -> bool:
+def _block_value_is_secret(content: str, kind: str) -> bool:
     tokens = _block_value_tokens(content)
     if not tokens:
         return False
@@ -278,7 +278,7 @@ def _block_value_is_secret(content: str, plain: bool) -> bool:
     # Live block content is the value by definition. Comment-involved
     # content must also look like a value, not prose: a lone token, or
     # a secret-looking first token.
-    return plain or len(tokens) == 1 or _token_looks_secret(first)
+    return kind == "plain" or len(tokens) == 1 or _token_looks_secret(first)
 
 
 def _block_continuation(block: dict, parsed: dict) -> str | None:
@@ -316,8 +316,7 @@ def _yaml_block_contains_secret(text: str) -> bool:
         if block is not None:
             kind = _block_continuation(block, parsed)
             if kind is not None:
-                if _block_value_is_secret(parsed["content"],
-                                          kind == "plain"):
+                if _block_value_is_secret(parsed["content"], kind):
                     return True
                 if header is None:
                     continue
@@ -373,18 +372,16 @@ def redact_secrets(text: str) -> str:
             kind = _block_continuation(block, parsed)
             if kind is None:
                 block = None
-        block_secret = False
-        if kind is not None:
-            # Live content and the tail of a confirmed secret are
-            # redacted whole; comment-involved content only where it
-            # looks like a value, so commented prose survives.
-            block_secret = (
-                kind == "plain" or block["secret_confirmed"]
-                or _block_value_is_secret(parsed["content"], False))
-            if block_secret:
-                block["secret_confirmed"] = True
-            if parsed["commented"]:
-                block["comment_involved"] = True
+        # Live content and the tail of a confirmed secret are
+        # redacted whole; comment-involved content only where it
+        # looks like a value, so commented prose survives.
+        block_secret = kind is not None and (
+            kind == "plain" or block["secret_confirmed"]
+            or _block_value_is_secret(parsed["content"], kind))
+        if block_secret:
+            block["secret_confirmed"] = True
+        if kind is not None and parsed["commented"]:
+            block["comment_involved"] = True
         blank_in_live_block = (
             block is not None and not line.strip()
             and not block["comment_involved"])
