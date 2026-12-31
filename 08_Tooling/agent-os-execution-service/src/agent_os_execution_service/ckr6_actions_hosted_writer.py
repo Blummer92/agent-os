@@ -733,6 +733,44 @@ def _cli_provider_probe(args: argparse.Namespace) -> dict:
     return result
 
 
+def _cli_notion_probe(args: argparse.Namespace) -> dict:
+    """Notion lesson destination probe: presence booleans + schema options.
+
+    Prints no secret and no lesson content; select option names only, so the
+    agent lesson writer can use values that exist in the live schema.
+    """
+    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
+        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    token = os.getenv("NOTION_TOKEN", "")
+    source = os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "")
+    result = {"notion_token_present": bool(token),
+              "data_source_present": bool(source), "schema_read": False}
+    if not token or not source:
+        return result
+    import urllib.request
+    req = urllib.request.Request(
+        f"https://api.notion.com/v1/data_sources/{source}",
+        headers={"Authorization": f"Bearer {token}",
+                 "Notion-Version": "2025-09-03"},
+        method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            schema = json.loads(response.read())
+            result["http_status"] = response.status
+    except Exception as exc:
+        result["http_status"] = getattr(exc, "code", None)
+        return result
+    props = schema.get("properties") or {}
+    result["schema_read"] = True
+    result["properties"] = {
+        name: {"type": spec.get("type"),
+               "options": [o.get("name") for o in
+                           (spec.get(spec.get("type")) or {}).get("options", [])
+                           if isinstance(o, dict)]}
+        for name, spec in props.items() if isinstance(spec, dict)}
+    return result
+
+
 def _cli_publish(args: argparse.Namespace) -> dict:
     """Publish the bounded patch only if the PR head is unchanged.
 
@@ -819,11 +857,13 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--workspace", required=True)
     sub.add_parser("canary")
     sub.add_parser("provider-probe")
+    sub.add_parser("notion-probe")
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
                   "publish": _cli_publish, "canary": _cli_canary,
-                  "provider-probe": _cli_provider_probe}[args.mode](args)
+                  "provider-probe": _cli_provider_probe,
+                  "notion-probe": _cli_notion_probe}[args.mode](args)
     except HostedWriterBlocked as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc)}, sort_keys=True))
         return 1

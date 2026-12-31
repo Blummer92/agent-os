@@ -368,6 +368,8 @@ PR4467_MUTATION_EXCLUSIONS = {
         "HttpProviderBackend._request_id": "unchanged by #4467 (pre-existing module)",
         "HttpProviderBackend._sent_prompt": "unchanged by #4467 (pre-existing module)",
         "HttpProviderBackend._anthropic_text": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._openai_text":
+            "added by #4563 hosted writer; covered by focused provider tests, not #4467 scope",
         "HttpProviderBackend.stream": "unchanged by #4467 (pre-existing module)",
         "HttpProviderBackend._iter_stream": "unchanged by #4467 (pre-existing module)",
     },
