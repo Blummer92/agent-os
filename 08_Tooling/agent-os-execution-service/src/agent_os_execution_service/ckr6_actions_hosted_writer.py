@@ -2562,12 +2562,7 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     mismatch = _mismatch_or_none(lesson.get("_diff_objective_mismatch"))
     lesson = {k: v for k, v in lesson.items()
               if not k.startswith("_diff_objective")}
-    if mismatch:
-        note = f" Diff/objective mismatch: {mismatch}"
-        room = 500 - len(str(lesson.get("What Happened", "")))
-        if room > 30 and note[:room] not in str(lesson.get("What Happened", "")):
-            lesson["What Happened"] = (
-                str(lesson["What Happened"]) + note[:room])
+    _append_mismatch(lesson, mismatch, check_present=True)
     validate_entry({"target_lesson_id": None, "properties": lesson})
     rejection = validate_lesson(
         lesson, changed_paths=task_binding.get("changed_paths"))
@@ -2694,6 +2689,18 @@ def _mismatch_or_none(value: object) -> str | None:
     return value if type(value) is str and not contains_secret(value) else None
 
 
+def _append_mismatch(lesson: dict, mismatch: str | None, *,
+                     check_present: bool = False) -> None:
+    """QA F48: mismatch flag travels in the lesson row (one canonical fold)."""
+    if not mismatch:
+        return
+    note = f" Diff/objective mismatch: {mismatch}"
+    room = 500 - len(str(lesson.get("What Happened", "")))
+    if room > 30 and not (check_present
+                          and note[:room] in str(lesson.get("What Happened", ""))):
+        lesson["What Happened"] = str(lesson["What Happened"]) + note[:room]
+
+
 def _cli_lesson_write(args: argparse.Namespace) -> dict:
     """Publish-job leg: agent-authored lesson (from writer result) to Notion.
 
@@ -2725,14 +2732,7 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
         return {"status": "skipped-not-published", "written": False}
     lesson = dict(lesson)
     mismatch = _mismatch_or_none(lesson.pop("_diff_objective_mismatch", None))
-    if mismatch:
-        # QA F48: the flag travels in the lesson row itself (and in the
-        # publish PR comment), not only in the job log/receipt.
-        note = f" Diff/objective mismatch: {mismatch}"
-        room = 500 - len(str(lesson.get("What Happened", "")))
-        if room > 30:
-            lesson["What Happened"] = (
-                str(lesson["What Happened"]) + note[:room])
+    _append_mismatch(lesson, mismatch)
     if isinstance(lesson.get("Applies To"), list):
         lesson["Applies To"] = tuple(lesson["Applies To"])
     receipt_out = write_lesson_to_notion(

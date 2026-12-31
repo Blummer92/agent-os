@@ -71,7 +71,6 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-
 _REPAIR_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "error"})
 _REPAIR_SOURCES = frozenset({"check-run", "commit-status"})
 

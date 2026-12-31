@@ -924,7 +924,6 @@ def _github_rest_evidence_match(
     return False
 
 
-
 # A reviewed executed-revision mechanism. Scope this to the existing canary
 # signals, never an incident identifier, generic QA tag, or task prose.
 _EXECUTED_REVISION_HINTS = frozenset({"exact-head evidence", "lesson preflight"})

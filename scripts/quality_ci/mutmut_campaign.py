@@ -45,8 +45,6 @@ LANES = {
 }
 
 
-
-
 # Lesson-delivery stack, one entry per PR layer. Each layer names only the
 # module(s) that PR introduces (the adapter contract rides #4394) and only
 # that layer's tests, so a per-PR campaign runs on that PR's own branch
@@ -1787,7 +1785,6 @@ def report(directory: Path) -> None:
          if k not in {"findings", "diagnostic_findings"}}, sort_keys=True))
 
 
-
 REPLAY_GUARD = '''"""Replay must import only the disposable checked-out source."""
 import importlib
 import json
@@ -1980,7 +1977,6 @@ def replay(directory: Path, scratch: Path) -> None:
     if focused_results:
         raise ValueError(
             f"{len(focused_results)} scoped survivors require behavioral triage")
-
 
 
 def _shard_targets(targets: dict, shard: int, shards: int) -> dict:

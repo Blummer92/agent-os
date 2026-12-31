@@ -97,7 +97,6 @@ def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
     return issue, phead["ref"]
 
 
-
 def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool:
     if type(fresh) is not dict:
         return False
@@ -109,8 +108,6 @@ def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool
         and all(fresh.get(key) == event_comment.get(key) for key in (
             "id", "body", "created_at", "updated_at", "issue_url", "html_url"))
     )
-
-
 
 
 def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
