@@ -16,7 +16,7 @@ flake8>=7.5.0
 ruff==0.17.6
 vulture==2.16
 # Native call-graph contracts collected by the root aggregate suite.
-pyan3==2.9.0
+pyan3==2.10.0
 mypy==2.4.1
 isort>=9.0.2
 
