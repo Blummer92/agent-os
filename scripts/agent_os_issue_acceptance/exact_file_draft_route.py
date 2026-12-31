@@ -247,35 +247,35 @@ def inspect_git(
 
 
 def verify(
-    pr_number: int, get_json: Callable[[str], object],
+    pr_number: int, transport,
     *, expected_head: str = "", check_git: bool = True,
     run: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
 ) -> dict[str, object]:
     work = WORKSTREAMS.get(pr_number)
     _require(work is not None, "exact-file-pr-not-allowlisted")
-    pr = get_json(f"https://api.github.com/repos/{REPO}/pulls/{pr_number}")
+    pr = transport.read_pull(pr_number)
     _require(isinstance(pr, Mapping), "pr-read-invalid")
     head = inspect_pr(pr, work, expected_head=expected_head)
-    owner = get_json(COMMENT_API)
+    owner = transport.read_comment(GRANT_COMMENT)
     _require(isinstance(owner, Mapping), "grant-read-invalid")
     inspect_grant(owner, work)
-    current_main = inspect_main(get_json(MAIN_API))
+    current_main = inspect_main(transport.read_json(f"/repos/{REPO}/branches/main", None))
     if check_git:
         inspect_git(work, pr, current_main=current_main, run=run)
     # Readback is separate from the first observation: a mutable PR head or
     # edited owner comment must not reuse a previously qualified snapshot.
-    reread_pr = get_json(f"https://api.github.com/repos/{REPO}/pulls/{pr_number}")
+    reread_pr = transport.read_pull(pr_number)
     _require(isinstance(reread_pr, Mapping), "pr-readback-unavailable")
     inspect_pr(reread_pr, work, expected_head=head)
     _require(all(reread_pr.get(field) == pr.get(field)
                  for field in ("base", "title", "body")), "pr-observation-changed")
-    reread_owner = get_json(COMMENT_API)
+    reread_owner = transport.read_comment(GRANT_COMMENT)
     _require(isinstance(reread_owner, Mapping), "grant-readback-unavailable")
     inspect_grant(reread_owner, work)
     _require(reread_owner.get("body") == owner.get("body") and
              reread_owner.get("updated_at") == owner.get("updated_at"),
              "grant-observation-changed")
-    _require(inspect_main(get_json(MAIN_API)) == current_main, "main-observation-changed")
+    _require(inspect_main(transport.read_json(f"/repos/{REPO}/branches/main", None)) == current_main, "main-observation-changed")
     return {
         "route": "exact-file", "verified": True, "pr_number": pr_number,
         "head_sha": head, "source_base": BASE, "current_main": current_main,
@@ -285,34 +285,14 @@ def verify(
     }
 
 
-def github_transport():
-    """The existing execution-service transport; no second GitHub client here."""
+def live_transport():
+    """Load the existing execution-service transport (the only GitHub client)."""
     src = pathlib.Path(__file__).resolve().parents[2] / "08_Tooling" / "agent-os-execution-service" / "src"
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
-    from agent_os_execution_service.ckr6_production.github_transport import (
-        GitHubRestTransport, env_token_source,
-    )
-    from agent_os_execution_service.ckr6_production.http import UrllibHttpClient
+    from agent_os_execution_service.ckr6_production.github_transport import default_transport
 
-    return GitHubRestTransport(
-        UrllibHttpClient(timeout=20, max_response_bytes=512 * 1024),
-        repository=REPO, token_source=env_token_source(),
-    )
-
-
-def _transport_reader(transport) -> Callable[[str], object]:
-    """Adapt the transport's read_json seam to verify()'s URL reader."""
-    def read(url: str) -> object:
-        prefix = "https://api.github.com"
-        _require(url.startswith(f"{prefix}/repos/{REPO}/"), "api-url-not-allowed")
-        try:
-            return transport.read_json(url[len(prefix):], None)
-        except VerificationFailure:
-            raise
-        except Exception as exc:  # transport reason codes stay finite
-            raise VerificationFailure(getattr(exc, "reason_code", "api-read-unavailable")) from None
-    return read
+    return default_transport(REPO)
 
 
 
@@ -330,9 +310,14 @@ def main(argv: list[str] | None = None) -> int:
         print('{"route":"issue-primary","verified":false}')
         return 3
     try:
-        report = verify(args.pr_number, _transport_reader(github_transport()), expected_head=args.expected_head)
-    except (VerificationFailure, subprocess.TimeoutExpired) as exc:
-        code = str(exc) if isinstance(exc, VerificationFailure) else "git-evidence-timeout"
+        report = verify(args.pr_number, live_transport(), expected_head=args.expected_head)
+    except Exception as exc:  # finite reason codes only, never a traceback
+        if isinstance(exc, VerificationFailure):
+            code = str(exc)
+        elif isinstance(exc, subprocess.TimeoutExpired):
+            code = "git-evidence-timeout"
+        else:
+            code = getattr(exc, "reason_code", "api-read-unavailable")
         print(json.dumps({"route":"blocked", "verified": False,
                           "reason_code": code}, sort_keys=True))
         return 1

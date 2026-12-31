@@ -353,9 +353,9 @@ def _reader(pull, issue=None, commits=()):
             return issue
         def read_pull_commits(self, number, page):
             return [{"commit": {"message": m}} for m in commits] if page == 1 else []
+        def read_comment(self, cid):
+            raise route.VerificationFailure("api-read-unavailable")
         def read_json(self, path, params):
-            if path.endswith(f"/pulls/{pull['number']}"):
-                return pull
             raise route.VerificationFailure("api-read-unavailable")
     return _Transport()
 
@@ -417,7 +417,7 @@ def test_exact_file_draft_without_a_verified_grant_is_refused():
 
 @pytest.mark.parametrize(("body", "code", "linked"), [(FILLED, 0, True), (TEMPLATE, 1, False)])
 def test_linkage_command_reads_the_live_text_and_sets_the_exit_code(monkeypatch, capsys, body, code, linked):
-    monkeypatch.setattr(admission.exact_file_draft_route, "github_transport", lambda: _reader(_pull(body), OPEN_ISSUE))
+    monkeypatch.setattr(admission.exact_file_draft_route, "live_transport", lambda: _reader(_pull(body), OPEN_ISSUE))
     assert admission.main(["--repository", route.REPO, "--pr-number", "4514"]) == code
     assert json.loads(capsys.readouterr().out)["linked"] is linked
 
@@ -432,7 +432,7 @@ def test_linkage_command_refuses_another_repository(capsys):
 ])
 def test_linkage_command_says_what_to_change(monkeypatch, capsys, body, advice):
     """A correct link plus "fix ... #4391" prose is refused; the reason must be findable."""
-    monkeypatch.setattr(admission.exact_file_draft_route, "github_transport",
+    monkeypatch.setattr(admission.exact_file_draft_route, "live_transport",
                         lambda: _reader({"number": 4514, "title": "t", "body": body, "user": {}}))
     assert admission.main(["--repository", "Blummer92/agent-os", "--pr-number", "4514"]) == 1
     assert advice in capsys.readouterr().err
@@ -540,7 +540,7 @@ def test_commit_messages_without_stray_closing_wording_pass(body, commits):
 def test_live_check_reuses_the_execution_service_transport():
     # No second GitHub client in the linkage path: the factory builds the
     # existing GitHubRestTransport, which now loads standalone.
-    transport = route.github_transport()
+    transport = route.live_transport()
     assert type(transport).__name__ == "GitHubRestTransport"
     assert hasattr(transport, "read_pull_commits")
     assert not hasattr(route, "_get_json")

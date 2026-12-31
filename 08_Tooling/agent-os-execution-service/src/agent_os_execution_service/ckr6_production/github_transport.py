@@ -35,7 +35,7 @@ from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import urlencode, urlsplit
 
 from ..ckr6_github_reader import _COMMENT_PAGE_SIZE, _MAX_COMMENT_PAGES, read_bounded_comment_pages
-from .http import HttpClient, HttpTransportError
+from .http import HttpClient, HttpTransportError, UrllibHttpClient
 
 # The mutation-gate and task-start modules pull in the whole execution
 # service; importing them lazily keeps this transport usable standalone
@@ -517,3 +517,11 @@ class GitHubRestTransport:
             f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
             f"/reviews/{self._positive(review_id)}/dismissals",
             {"message": message}, expect=200))
+
+
+def default_transport(repository: str) -> GitHubRestTransport:
+    """The one construction site for scripts that need the live transport."""
+    return GitHubRestTransport(
+        UrllibHttpClient(timeout=20, max_response_bytes=512 * 1024),
+        repository=repository, token_source=env_token_source(),
+    )

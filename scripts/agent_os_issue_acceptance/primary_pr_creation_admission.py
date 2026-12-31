@@ -321,8 +321,7 @@ def live_primary_issue_link_failure(pr_number: int, transport) -> str | None:
             if str(exc) != ISSUE_LINK_MISSING or pr_number not in exact_file_draft_route.WORKSTREAMS:
                 raise
             # Only the grant is needed here; the CKR6 gate still proves the diff.
-            exact_file_draft_route.verify(
-                pr_number, exact_file_draft_route._transport_reader(transport), check_git=False)
+            exact_file_draft_route.verify(pr_number, transport, check_git=False)
             return None
         issue = transport.read_issue(issue_number)
         if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
@@ -370,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failure = (
         "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
-        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route.github_transport())
+        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route.live_transport())
     )
     print(json.dumps({"linked": failure is None, "pr_number": args.pr_number,
                       "reason_code": failure}, sort_keys=True))
