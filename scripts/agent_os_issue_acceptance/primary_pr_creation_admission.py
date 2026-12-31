@@ -10,7 +10,6 @@ text that the required validation status depends on.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping
