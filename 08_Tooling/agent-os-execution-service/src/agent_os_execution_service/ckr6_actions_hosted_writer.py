@@ -231,8 +231,10 @@ def redact_secrets(text: str) -> str:
     for line in text.splitlines():
         if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line):
             in_pem = True
-        bare_line = (line[1:] if line[:1] in "+-"
-                     and not line.startswith(("+++", "---")) else line)
+        # No +++ / --- exclusion: stripping one sign from a diff header
+        # leaves a sign the header/pending patterns below cannot match
+        # or merge into a name, and indent stays 0 either way.
+        bare_line = line[1:] if line[:1] in "+-" else line
         header = re.search(
             r"([A-Za-z][A-Za-z0-9_-]{1,60})[\"']?"
             r"[ \t]*:[ \t]*[|>][+-]?[ \t]*$", bare_line)
@@ -255,8 +257,8 @@ def redact_secrets(text: str) -> str:
                 r"[\"']\s*[:=]\s*$", bare_line)
         pending = bool(pending_match
                        and _sensitive_name(pending_match.group(1)))
-        if re.search(r"-----END [A-Z ]*PRIVATE KEY-----", line):
-            in_pem = False
+        in_pem = in_pem and not re.search(
+            r"-----END [A-Z ]*PRIVATE KEY-----", line)
     return "\n".join(out)
 
 

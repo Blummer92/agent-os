@@ -1497,7 +1497,7 @@ def test_f33_capture_refuses_coder_written_secret(tmp_path):
     ws = _workspace(tmp_path)
     (ws / "mod.py").write_text("x = '" + "ghp_" + _fake(36) + "'\n")
     with pytest.raises(hosted.HostedWriterBlocked,
-                       match="patch-contains-secret"):
+                       match="^hosted-writer-patch-contains-secret$"):
         hosted.capture_patch(ws, ("mod.py",))
 
 
@@ -2505,3 +2505,94 @@ def test_f52_mutmut_capture_patch_scope_and_size(tmp_path, monkeypatch):
     with pytest.raises(hosted.HostedWriterBlocked,
                        match="^hosted-writer-patch-oversized$"):
         hosted.capture_patch(ws, ("src", "srcx"))
+
+
+# --- Negative-lane mutmut survivors at 7127fb81: exact pins ---
+# Each assertion below is the smallest input that distinguishes the
+# surviving mutant from the original (operator, boundary, case, or
+# exact string); equivalent survivors were removed by simplifying
+# redact_secrets instead of pinning unobservable behavior.
+
+def test_negative_mutmut_contains_secret_exact_boundaries():
+    # A CLI flag value that is itself flag-like is not a credential,
+    # even though it is not a placeholder: both conditions must hold
+    # and the prefix checked is exactly "-".
+    assert hosted.contains_secret("--password -abcdef123") is False
+    # Curl user: a short non-placeholder value is not enough (all
+    # three conditions must hold); exactly 8 secret-looking chars is.
+    assert hosted.contains_secret("curl -u bob:" + _fake(6)) is False
+    assert hosted.contains_secret("curl -u bob:" + _fake(8)) is True
+    # A YAML block under a non-sensitive name is not a secret, even
+    # with a non-placeholder value.
+    assert hosted.contains_secret("note: |\n  abcdef123456") is False
+
+
+def test_negative_mutmut_redact_secrets_exact():
+    redacted = "[redacted secret-looking line]"
+    # "X" is not a diff sign: an Xpassword block header is not
+    # sensitive, so nothing here is redacted.
+    text = "Xpassword: |\n  ordinary value here\nkeep"
+    assert hosted.redact_secrets(text) == text
+    # Uppercase sensitive names still open a block and a pending
+    # value, at line start and as a quoted key after other text;
+    # the lowercase quoted key after other text does the same.
+    for header in ("Password: |", "Password:",
+                   'x = {"api_key":', 'x = {"Password":'):
+        assert hosted.redact_secrets(
+            header + "\n  plain words here\nkeep") == (
+            header + "\n" + redacted + "\nkeep")
+    # Indent is a difference, not a sum: a long dedented line ends
+    # the block and is kept.
+    assert hosted.redact_secrets(
+        "password: |\n  plain words\nnext_line_is_long: ok") == (
+        "password: |\n" + redacted + "\nnext_line_is_long: ok")
+    # One diff sign is stripped before header/pending detection,
+    # including on +++ / --- headers.
+    for header in ("+password: |", "+++password: |", "---password: |",
+                   '+"api_key":'):
+        assert hosted.redact_secrets(
+            header + "\n  plain words here\nkeep") == (
+            header + "\n" + redacted + "\nkeep")
+
+
+def test_negative_mutmut_patch_scan_headers_exact():
+    scan = hosted.patch_added_lines_contain_secret
+    secret = "ghp_" + _fake(36)
+    # A secret in the diff header alone blocks, with a clean +++
+    # header and clean added lines.
+    assert scan("diff --git a/" + secret + ".py b/" + secret + ".py\n"
+                "+++ b/mod.py\n+x = 1\n") is True
+    # The +++ header is not an added line: it cannot join with the
+    # next added line to form an assignment.
+    assert scan("+++ password =\n+  \"" + _fake(14) + "\"\n") is False
+    # Per-line scanning is not subsumed by the joined scan: joining
+    # lets the first assignment consume the second assignment's
+    # name as its value, hiding it from the joined scan.
+    assert scan("+note =\n+password = \"" + _fake(14) + "\"\n") is True
+
+
+def test_negative_mutmut_capture_patch_exact(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    # A changed path that is exactly ".github" (a file, not a
+    # directory) is refused with the exact code, even when the
+    # caller lists it inside the allowed scope.
+    (ws / ".github").write_text("name: x\n")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-patch-out-of-scope$"):
+        hosted.capture_patch(ws, (".github", "mod.py"))
+    # Exact git argv is the scope/binary fence: stage exactly the
+    # changed pathspecs (all changes, "--" so a dash path is not an
+    # option), then diff the index with binary patches included.
+    calls = []
+    monkeypatch.setattr(hosted, "workspace_changed_paths",
+                        lambda _ws: ("mod.py",))
+
+    def fake_git(workspace, *args):
+        calls.append((workspace, args))
+        return b"patch-bytes" if args[0] == "diff" else b""
+
+    monkeypatch.setattr(hosted, "_git", fake_git)
+    assert hosted.capture_patch(ws, ("mod.py",)) == (
+        b"patch-bytes", ("mod.py",))
+    assert calls == [(ws, ("add", "-A", "--", "mod.py")),
+                     (ws, ("diff", "--cached", "--binary"))]
