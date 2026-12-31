@@ -15,8 +15,14 @@ from .debugging import VerifiedDebuggingFailure
 from .github_transport import bind_live_pull_request
 
 _VALIDATION = ".github/workflows/agent-os-validation.yml"
-_ACTIONABLE_JOBS = frozenset({
-    "Run validation plan", "Run frontend checks", "Run aggregate validation",
+# The jobs whose failure is a validation failure of the head. Other jobs are
+# advisory, and the aggregate gate itself can stay closed for CKR6 alone, so
+# neither says the code failed. Reconcile reporting and repair registration
+# share this one set: a failure reconcile names must be one prepare-repair
+# can register, or the owner is sent to confirm a repair that refuses.
+REQUIRED_VALIDATION_JOBS = frozenset({
+    "Run validation plan", "Run aggregate validation", "Run frontend checks",
+    "Block new production duplication",
 })
 _ID = re.compile(r"[1-9][0-9]{0,18}\Z")
 # Every documented GitHub Actions job conclusion. Only ``failure`` of an
@@ -93,7 +99,7 @@ class TrustedCIFailureSource:
                     or job.get("run_attempt", attempt) != attempt
                     or job.get("conclusion") not in _JOB_CONCLUSIONS):
                 raise ValueError("ci-job-evidence-invalid")
-            if job.get("name") in _ACTIONABLE_JOBS and job.get("conclusion") == "failure":
+            if job.get("name") in REQUIRED_VALIDATION_JOBS and job.get("conclusion") == "failure":
                 # The completed job's *step names* are minimal provider
                 # evidence for selecting lessons before detailed log review.
                 # Do not execute PR code, trust an artifact, or ingest logs.

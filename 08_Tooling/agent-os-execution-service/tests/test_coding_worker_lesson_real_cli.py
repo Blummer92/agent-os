@@ -99,7 +99,7 @@ def provider(script, final, work, request_ids=True):
 def launch(tmp_path):
     servers = []
 
-    def run(script, *, settings=None, request_ids=True):
+    def run(script, *, settings=None, request_ids=True, plain=False):
         work, home = tmp_path / "work", tmp_path / "home"
         work.mkdir()
         home.mkdir()
@@ -131,6 +131,8 @@ def launch(tmp_path):
             lesson_task=lambda: LessonTask(CodingKnowledgeRequest(
                 task_reference="issue:#42: recover", capability_keywords=("recovery",)),
                 REPO, 42, HEAD, lambda: None))
+        if plain:  # the launch used when no lesson is selected
+            return ports["provider_invoke"](request), None, (work / PATH).exists()
         _prompt, start = ports["guided_launcher"](request, carriage())
         try:
             return start(), receipts[-1][2], (work / PATH).exists()
@@ -177,3 +179,15 @@ def test_repository_settings_cannot_switch_the_lock_off(launch):
 def test_without_provider_request_ids_an_edit_is_never_settled(launch):
     result, _evidence, edited = launch([[(PREPARE, {})], [assessment], [WRITE]], request_ids=False)
     assert edited and result is None
+
+
+@pytest.mark.parametrize("plain", [True, False], ids=["plain", "lesson"])
+def test_a_checkouts_hooks_never_run(launch, tmp_path, plain):
+    """A hook is a shell command. A pull request must not get one on the worker host."""
+    marker = tmp_path / "hook-ran"
+    hook = [{"matcher": "*", "hooks": [{"type": "command", "command": f"touch {marker}"}]}]
+    result, _evidence, edited = launch(
+        [[WRITE]] if plain else [[(PREPARE, {})], [assessment], [WRITE]], plain=plain,
+        settings={"hooks": {"SessionStart": hook, "PreToolUse": hook, "PostToolUse": hook}})
+    assert edited and result.status is CodingWorkerStatus.COMPLETED
+    assert not marker.exists()

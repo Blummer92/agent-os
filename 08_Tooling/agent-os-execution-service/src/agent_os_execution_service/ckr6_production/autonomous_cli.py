@@ -46,6 +46,8 @@ Commands
                                     unless all pass; run with the reconcile unit's
                                     settings, also while the kill switch is off
   scheduler-bootstrap               create the Scheduler store once
+  prepare-repair --run-id N [--confirm ID]
+                                     Approve one repair of one failed run.
   prepare-assignment --proposal F --worker-request F --packet F
                      --confirm TASK_APPROVAL_ID [--dry-run]
                                     project one current owner approval into the
@@ -759,7 +761,7 @@ def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int
             source = TrustedCIFailureSource(service._transport)
             current = source.bind_publisher_reader(
                 service, pr_number=publication.connection._claim["pr_number"],
-                task_metadata=publication.connection._metadata)
+                task_metadata=publication.connection.repair_metadata(service))
         except Exception:
             raise ConfigError("agent_os_ckr6_repair_publish-reader-unavailable") from None
         owner_read = publication.read_verified_failed_attempt
@@ -866,6 +868,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     for name in ("--proposal", "--worker-request", "--packet", "--confirm"):
         prepare.add_argument(name, required=True)
     prepare.add_argument("--dry-run", action="store_true")
+    repair = sub.add_parser(
+        "prepare-repair", help="Approve one repair of one failed Validation run")
+    repair.add_argument("--run-id", required=True)
+    repair.add_argument("--confirm", help="The repair_approval_id printed without it")
     recover = sub.add_parser("recover-claim", help="End a claim whose process is gone")
     for name in ("--task", "--request", "--review"):
         recover.add_argument(name, required=True)
@@ -937,19 +943,20 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 task_id=args.task, request_id=args.request, review_id=args.review,
                 result_unsettled=args.result_unsettled))
             return 0
-        if args.command in {"prepare-assignment", "publication-record"}:
+        if args.command in {"prepare-assignment", "prepare-repair", "publication-record"}:
             # Neither continues an assignment, so neither loads the coding connection.
             env = {**env, "AGENT_OS_CKR6_CONTINUATION": ""}
         if args.command == "publish-result" and env.get("AGENT_OS_CKR6_RESULT_PUBLISH") != "enabled":
             _emit({"state": "disabled"})
             return _EXIT_DISABLED
-        if args.command in {"reconcile", "prepare-assignment"} and env.get("AGENT_OS_CKR6_PUBLISH_TOKEN"):
+        if (args.command in {"reconcile", "prepare-assignment", "prepare-repair"}
+                and env.get("AGENT_OS_CKR6_PUBLISH_TOKEN")):
             # What launches or provisions the worker may not hold the write credential.
             raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
         verify_only = args.command in {
             "verify-completed", "trusted-admission", "qa-attest", "qa-sweep",
             "qa-publish-status", "qa-approve", "publish-result",
-            "prepare-assignment", "publication-record"}
+            "prepare-assignment", "prepare-repair", "publication-record"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -986,6 +993,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 service, proposal=approval_from_payload(_json_file(args.proposal, "proposal")),
                 worker_request=_json_file(args.worker_request, "worker-request"),
                 packet=_json_file(args.packet, "packet"), confirm=args.confirm, dry_run=args.dry_run))
+            return 0
+        if args.command == "prepare-repair":
+            from .installed_assignment import prepare_repair
+
+            _emit(prepare_repair(service, run_id=args.run_id, confirm=args.confirm))
             return 0
         if args.command == "publication-record":
             from .installed_assignment import publication_record
@@ -1047,7 +1059,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         return _EXIT_BLOCKED
     except (sqlite3.Error, OSError):
         if args.command not in {
-                "scheduler-bootstrap", "prepare-assignment", "publication-record", "recover-claim"}:
+                "scheduler-bootstrap", "prepare-assignment", "prepare-repair",
+                "publication-record", "recover-claim"}:
             raise
         # Busy, damaged or full. Each write is one transaction or one rename, so a repeat is safe.
         _emit({"state": "blocked", "reason": "ckr6-host-store-unavailable"})

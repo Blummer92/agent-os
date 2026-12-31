@@ -5,6 +5,7 @@
       "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_one_grant_two_real_evaluations_and_no_rewind",
       "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_revoked_sandbox_grant_stops_read_and_poll",
       "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_superseded_worker_cannot_commit_cursor",
+      "08_Tooling.agent-os-execution-service.tests.test_coding_worker_lesson_real_cli::test_a_checkouts_hooks_never_run",
       "08_Tooling.agent-os-execution-service.tests.test_coding_worker_lesson_real_cli::test_a_refused_assessment_leaves_the_checkout_untouched",
       "08_Tooling.agent-os-execution-service.tests.test_coding_worker_lesson_real_cli::test_an_admitted_session_edits_and_is_recorded",
       "08_Tooling.agent-os-execution-service.tests.test_coding_worker_lesson_real_cli::test_an_edit_before_the_assessment_is_denied",

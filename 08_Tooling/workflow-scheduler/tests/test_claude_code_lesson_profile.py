@@ -14,6 +14,7 @@ SESSION = "0b6d1f4e-3c0f-4a53-9b6f-2f3a5d1c7e11"
 LAUNCH = dict(session_id=SESSION, model="claude-test-1", socket_path="/tmp/agent-os-lesson-x/s")
 DEFAULT = ("/opt/claude", "-p", "--output-format", "json", "--permission-mode", "acceptEdits",
            "--max-turns", "8", "--no-session-persistence", "--no-chrome", "--disable-slash-commands",
+           "--setting-sources=", "--strict-mcp-config",
            "--tools", "Read,Edit,Write,Glob,Grep", "--disallowedTools", "Bash,WebFetch,WebSearch,mcp__*")
 
 
@@ -43,6 +44,14 @@ def test_the_lesson_profile_adds_exactly_the_two_tools_and_pins_the_session():
     # A pull request's own .claude/settings.json could otherwise switch the hook off.
     assert "--setting-sources=" in argv and "--strict-mcp-config" in argv
     assert list(json.loads(option(argv, "--mcp-config"))["mcpServers"]) == ["lessons"]
+
+
+@pytest.mark.parametrize("lesson", [None, ClaudeLessonLaunch(**LAUNCH)], ids=["plain", "lesson"])
+def test_no_launch_loads_the_checkouts_settings_hooks_or_mcp_servers(lesson):
+    """The checkout is pull-request content, and its hooks are shell commands."""
+    argv = build(lesson).argv
+    assert argv.count("--setting-sources=") == argv.count("--strict-mcp-config") == 1
+    assert ("--settings" in argv) is (lesson is not None), "only the host's own hooks are added"
 
 
 def test_every_hook_fails_closed():

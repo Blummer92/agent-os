@@ -11,7 +11,7 @@
 
 All three services also need `AGENT_OS_CKR6_STATE_DIR`, `AGENT_OS_CKR6_WITNESS_FILE`, `AGENT_OS_CKR6_APPROVAL_KEY_FILE`, `AGENT_OS_CKR6_RECEIPT_KEY_FILE`, `AGENT_OS_CKR6_STATUS_WRITER` and `AGENT_OS_CKR6_STATUS_WRITER_ID`. Leave `AGENT_OS_CKR6_CONTINUATION` unset for the last two.
 
-`reconcile` and `prepare-assignment` refuse to start while `AGENT_OS_CKR6_PUBLISH_TOKEN` is set, because they launch or prepare the worker. `reconcile` also refuses to connect the worker outside `agent-os-ckr6-reconcile.service`, because `recover-claim` could never prove that such a process is gone. `publish-result` refuses a token shared with another role.
+`reconcile`, `prepare-assignment` and `prepare-repair` refuse to start while `AGENT_OS_CKR6_PUBLISH_TOKEN` is set, because they launch or prepare the worker. `reconcile` also refuses to connect the worker outside `agent-os-ckr6-reconcile.service`, because `recover-claim` could never prove that such a process is gone. `publish-result` refuses a token shared with another role.
 
 ## What the owner must install
 
@@ -111,7 +111,27 @@ It prints one result per requirement and exits 0 only if all pass, otherwise 4: 
 5. `reconcile` does the rest up to the settled coding output.
 6. To allow publication, run `publication-record --request ID`. The owner posts the printed record on the linked issue, and creates the grant ref printed on stderr at the claim head. The record is valid for at most 24 hours and names one result, branch, head and the exact content of each changed file. Neither part counts alone, and one grant publishes once, even if the branch is later reset. Deleting or moving the ref, deleting the record, or revoking the coding approval withdraws it. Do not edit the record: an edited one is refused, and it also blocks the coding approval until the comment is deleted.
 
-Leave `AGENT_OS_CKR6_CONTINUATION` unset for steps 4 and 6; both ignore it. A `repair` request is not supported by either step.
+Leave `AGENT_OS_CKR6_CONTINUATION` unset for steps 4 and 6; both ignore it. Step 4 does not accept a `repair` request; use `prepare-repair`.
+
+## Repairing a failed Validation run
+
+Repair needs more than coding does:
+
+- The CKR6 file's `ceiling` and the `mode_file` must both be `enforce`, with a `provider` block. `reconcile` and `publish-result` then also need `AGENT_OS_CKR6_PROVIDER_CREDENTIAL`, or they refuse to start. The repair itself runs through the sandboxed worker and does not call that provider.
+- `host-preflight` passes `configuration` only with the `observe` ceiling. Run it that way, then raise the ceiling.
+- CKR6 accepts requests only from the repository owner, so the `GITHUB_TOKEN` of the `reconcile` unit must be the owner's, with `Issues: write`. With that token the `reconcile` process can post comments as the owner. It still cannot publish, which also needs the grant ref. The worker never receives the token.
+- `ANTHROPIC_MODEL` and Claude Code 2.1.295 or later, as for any lesson session.
+- `journal_dir`, `audit_log_path`, `metrics_path` must be under `/var/lib/agent-os`, which the unit templates allow writing.
+
+When `reconcile` reports `validation-failed` with the run ID:
+
+1. Check out the failed head at `workspaces/current`, clean, with its Git directory at `workspace-git/current`.
+2. Run `prepare-repair --run-id N`. It writes nothing and prints the failure, the paths the repair may change and a `repair_approval_id`.
+3. To approve that one repair, run `prepare-repair --run-id N --confirm REPAIR_APPROVAL_ID`.
+4. `reconcile` posts the CKR6 requests and runs the repair under its own claim. It ends as `ci-repair-output-awaiting-publication`; otherwise it reports a `ckr6-repair-…` reason.
+5. Publish it as in step 6 above, with a new record and grant ref, then `publish-result`. The new head is verified from the start.
+
+A confirmation is used once. If the repair fails, re-run the Validation run, clean the checkout at the same head and confirm the new attempt. If the repaired head is red, do the same steps for its run. The repair may change only the originally approved paths. A worker that needs another file reports blocked.
 
 ## Making room for the next assignment
 

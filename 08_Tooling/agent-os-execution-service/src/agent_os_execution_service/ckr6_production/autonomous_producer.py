@@ -129,6 +129,24 @@ def _criterion_hint_groups(criteria: tuple) -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
+def approved_lesson_hints(
+    metadata: Any, criteria: tuple,
+) -> tuple[dict[str, list[str]], tuple[tuple[str, ...], ...]]:
+    """(selector hints, criterion groups) from one owner-approved task.
+
+    The owner's approval pins the issue body by digest, so its criteria are
+    approved text. Without them the selector sees only a task number and can
+    neither match a lesson nor establish that none applies.
+    """
+    hints = {name: list(values) for name, values in metadata.hints.items() if values}
+    groups = _criterion_hint_groups(criteria)
+    hints["capability_keywords"] = [
+        *hints.get("capability_keywords", ()),
+        *(hint for group in groups for hint in group),
+    ]
+    return hints, groups
+
+
 def approved_lesson_request(
     metadata: Any, criteria: tuple, *, pr_number: int, head_sha: str,
 ) -> tuple[Any, tuple[tuple[str, ...], ...]]:
@@ -137,15 +155,7 @@ def approved_lesson_request(
     The producer and the worker's own lesson session must ask the same question,
     so both build it here.
     """
-    hints = {name: list(values) for name, values in metadata.hints.items() if values}
-    # The owner's approval pins the issue body by digest, so its criteria are
-    # approved text. Without them the selector sees only a task number and
-    # can neither match a lesson nor establish that none applies.
-    groups = _criterion_hint_groups(criteria)
-    hints["capability_keywords"] = [
-        *hints.get("capability_keywords", ()),
-        *(hint for group in groups for hint in group),
-    ]
+    hints, groups = approved_lesson_hints(metadata, criteria)
     return bridge.parse_envelope(dict(
         operation="issue-start", repository=metadata.repository,
         issue_number=metadata.linked_issue_numbers[0],

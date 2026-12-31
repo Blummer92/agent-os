@@ -1430,6 +1430,20 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when a verified record is present and only ranking order is disputed",
         }),
     }),
+    # From the #4254 writer repair run with the real Claude program and a
+    # simulated repository and CI. The writer checks live duplicates.
+    "writer-repair-prompt-states-failed-objective": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Tell a repair worker that the original change was applied and then failed",
+            "What Happened": "In a test run, the CI repair prompt still led with the original objective. The real Claude worker saw it already done and reported no change needed. The scripted stand-in had hidden this, because it edited regardless of the prompt.",
+            "What To Do Next Time": "State in the repair instruction that the objective is already applied and validation failed, and what to report if the fix is out of scope. Run the retry path once with the real model before calling it working.",
+            "Guardrail": "A clearer repair instruction never widens the allowed paths, tools or authority. A worker that needs another file reports blocked.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4254",
+        }),
+    }),
 })
 
 

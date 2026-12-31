@@ -114,6 +114,30 @@ def test_confirmed_worker_error_settles_as_failure():
     assert adapter._execute_worker_stage(task_for(request))["status"] == "failure"
 
 
+@pytest.mark.parametrize("operation,status,files_changed", [
+    # A repair that changed nothing cannot fix the red head it answers.
+    (CodingWorkerOperation.REPAIR, CodingWorkerStatus.NO_CHANGE_NEEDED, ()),
+    (CodingWorkerOperation.REPAIR, CodingWorkerStatus.COMPLETED, ()),
+    (CodingWorkerOperation.IMPLEMENT, CodingWorkerStatus.COMPLETED, ()),
+    # A no-change claim that changed files contradicts itself.
+    (CodingWorkerOperation.IMPLEMENT, CodingWorkerStatus.NO_CHANGE_NEEDED,
+     ("08_Tooling/workflow-scheduler/tests/test_cli.py",)),
+])
+def test_empty_or_contradictory_success_claim_is_failure(operation, status, files_changed):
+    request = replace(
+        worker_request(), request_id="", operation=operation,
+        normalized_failure_evidence_id_or_none=(
+            "ci-1-attempt-1" if operation is CodingWorkerOperation.REPAIR else None))
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=request, workflow_id="workflow-4267", expected_owner="system",
+        invoke=lambda _: verified_result(request, status=status, files_changed=files_changed),
+        verify=lambda *_: True,
+    )
+    outcome = adapter._execute_worker_stage(
+        task_for(request, action=f"coding-worker:{operation.value}"))
+    assert outcome == {"status": "failure", "message": "coding-worker-empty-result"}
+
+
 def test_reported_out_of_scope_path_is_not_success():
     request = worker_request()
     adapter = GovernedCodingWorkerTaskAdapter(

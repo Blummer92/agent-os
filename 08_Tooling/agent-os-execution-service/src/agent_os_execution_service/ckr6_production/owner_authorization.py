@@ -152,6 +152,7 @@ class ResultPublicationScope:
     expected_head_sha: str
     allowed_paths: tuple[str, ...]  # the changed files, not the wider coding scope
     output_sha256: str  # their recorded modes and blob SHAs, bound only in the owner's record
+    failed_attempt_id: str | None = None  # a CI repair only: the failed run attempt it answers
 
     @property
     def grant_branch(self) -> str:
@@ -160,13 +161,19 @@ class ResultPublicationScope:
 
     def grant(self, ref_oid: str) -> dict[str, object]:
         """The mapping ``ckr6_scoped_publisher`` compares field by field."""
-        fields = asdict(self)
+        fields = self._fields()
         del fields["repository"], fields["issue_number"], fields["output_sha256"]
         return {"authorized": True, "authorization_ref": "refs/heads/" + self.grant_branch,
                 "authorization_oid": ref_oid, **fields}
 
+    def _fields(self) -> dict[str, object]:
+        fields = asdict(self)
+        if self.failed_attempt_id is None:  # a coding grant has no such field
+            del fields["failed_attempt_id"]
+        return fields
+
     def _bindings(self) -> dict[str, object]:
-        content = {**asdict(self), "allowed_paths": list(self.allowed_paths),
+        content = {**self._fields(), "allowed_paths": list(self.allowed_paths),
                    "authorization_ref": "refs/heads/" + self.grant_branch}
         return {
             "repository": self.repository,

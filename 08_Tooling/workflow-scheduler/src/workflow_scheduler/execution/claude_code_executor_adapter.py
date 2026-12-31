@@ -137,10 +137,6 @@ def _lesson_options(lesson: ClaudeLessonLaunch, version: tuple[int, int, int]) -
         "--model", lesson.model,
         "--verbose",
         "--allowedTools", ",".join(LESSON_TOOLS),
-        # No user or repository settings: a pull request could otherwise carry
-        # ``disableAllHooks`` and silently remove the lock.
-        "--setting-sources=",
-        "--strict-mcp-config",
         "--mcp-config", _canonical_json({"mcpServers": {LESSON_SERVER: {
             "type": "stdio", "command": python, "args": ["-I", "-c", _LESSON_TOOLS_PROGRAM, socket_path]}}}),
         "--settings", _canonical_json({"disableAllHooks": False, "hooks": {
@@ -332,6 +328,12 @@ def build_claude_code_invocation(
         "--no-session-persistence",
         "--no-chrome",
         "--disable-slash-commands",
+        # No user, repository or local settings and no configured MCP servers.
+        # The checkout is pull-request content: its hooks would otherwise run
+        # shell commands although ``Bash`` is disallowed, and its
+        # ``disableAllHooks`` would remove the lesson lock.
+        "--setting-sources=",
+        "--strict-mcp-config",
         "--tools",
         ",".join(ALLOWED_TOOLS),
         "--disallowedTools",

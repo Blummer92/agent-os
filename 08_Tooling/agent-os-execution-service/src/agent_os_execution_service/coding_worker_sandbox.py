@@ -151,7 +151,12 @@ def _launch(argv: list[str], executable: str, workspaces: str, scratch: str, por
     home = os.path.realpath(tempfile.mkdtemp(prefix="agent-os-worker-", dir=scratch))
     environment = {name: os.environ[name] for name in _PASSED_ON if name in os.environ}
     environment.update(PATH="/usr/bin:/bin", LANG="C.UTF-8", HOME=home, TMPDIR=home, CLAUDE_CODE_TMPDIR=home,
-                       DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+                       DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+                       # The checkout is pull-request content: its CLAUDE.md,
+                       # CLAUDE.local.md and .claude/rules are instructions the
+                       # worker must not take. The packet and the assessed
+                       # lessons are its instructions.
+                       CLAUDE_CODE_DISABLE_CLAUDE_MDS="1")
     _restrict((checkout, home), (program, *filter(os.path.exists, _SYSTEM)), ports, abi)
     # Landlock does not cover files that are already open.
     os.closerange(3, os.sysconf("SC_OPEN_MAX"))

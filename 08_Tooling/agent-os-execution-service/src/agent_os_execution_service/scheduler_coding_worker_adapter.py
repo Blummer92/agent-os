@@ -128,6 +128,20 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
         )
 
     @staticmethod
+    def _result_is_success(request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        """A success claim must match the change it reports.
+
+        ``completed`` changed at least one file; ``no-change-needed`` changed
+        none and is never a repair outcome, because the failed head is red
+        exactly as it stands. Both settlement paths enforce this one rule.
+        """
+        if result.status is CodingWorkerStatus.COMPLETED:
+            return bool(result.files_changed)
+        if result.status is CodingWorkerStatus.NO_CHANGE_NEEDED:
+            return not result.files_changed and request.operation is not CodingWorkerOperation.REPAIR
+        return False
+
+    @staticmethod
     def _stage_output(request: CodingWorkerRequest, result: CodingWorkerResult) -> dict:
         """A verified coding stage never implies validation or parent acceptance."""
         return {
@@ -212,6 +226,12 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             return {"status": "failure", "message": "coding-worker-scope-violation"}
 
         if result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
+            if not self._result_is_success(request, result):
+                # A completed stage with no changed file, a no-change claim
+                # that changed files, and a repair that changed nothing are
+                # failures, not successes: settled as success they strand the
+                # assignment unpublished with no route to confirm a retry.
+                return {"status": "failure", "message": "coding-worker-empty-result"}
             return {
                 "status": "success", "message": "Coding worker stage independently verified",
                 "output": self._staged(request, result),
@@ -283,7 +303,7 @@ class GovernedCodingWorkerTaskAdapter(TaskAdapter):
             # A verified scope violation is a failed stage, not a pass.
             success = False
         elif result.status in (CodingWorkerStatus.COMPLETED, CodingWorkerStatus.NO_CHANGE_NEEDED):
-            success = True
+            success = self._result_is_success(request, result)
         elif result.status in (CodingWorkerStatus.EXECUTION_FAILURE, CodingWorkerStatus.SCOPE_VIOLATION,
                                CodingWorkerStatus.NEEDS_REPAIR):
             success = False
