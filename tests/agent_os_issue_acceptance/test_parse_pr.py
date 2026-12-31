@@ -4,8 +4,11 @@ import pytest
 
 from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
 from scripts.agent_os_issue_acceptance.parse_pr import (
+    ISSUE_LINK_AMBIGUOUS,
+    ISSUE_LINK_MISSING,
     detect_github_effective_closing_references,
     dual_implemented_issue_claims,
+    linked_issue_from_pr_body,
     missing_final_report_fields,
     parse_linked_issue,
     parse_linked_issue_result,
@@ -245,6 +248,45 @@ def test_2991_repeated_single_target_is_not_dual():
 
 
 def test_2991_cross_repository_target_does_not_trigger():
-    """GitHub never merge-closes cross-repo targets, so they stay out of scope."""
+    """Dual-claim projection only; closing admission refuses cross-repo targets."""
     body = "Fixes #2989\nFixes other/repo#45"
     assert dual_implemented_issue_claims(_closing_refs(body)) == ()
+
+
+# --- #3722: one shared primary-issue linkage function ----------------------
+
+
+@pytest.mark.parametrize(("body", "issue"), [
+    ("Part of #4531", 4531),
+    ("- Part of: #4531\n\nNon-closing: #4531", 4531),
+    ("Part of https://github.com/Blummer92/agent-os/issues/4531", 4531),
+    ("Closes #4531", 4531),
+])
+def test_primary_issue_linkage_accepts_one_standalone_claim(body, issue):
+    assert linked_issue_from_pr_body(body) == issue
+
+
+@pytest.mark.parametrize(("body", "reason"), [
+    (None, ISSUE_LINK_MISSING),
+    ("", ISSUE_LINK_MISSING),
+    ("Part of #N", ISSUE_LINK_MISSING),
+    ("Related to #4531", ISSUE_LINK_MISSING),
+    ("Non-closing: #4531", ISSUE_LINK_MISSING),
+    ("<!-- Part of #4531 -->", ISSUE_LINK_MISSING),
+    ("```\nPart of #4531\n```", ISSUE_LINK_MISSING),
+    ("> Part of #4531", ISSUE_LINK_MISSING),
+    ("Part of https://github.com/other/repo/issues/4531", ISSUE_LINK_MISSING),
+    ("Part of #4531\nPart of #4532", ISSUE_LINK_AMBIGUOUS),
+    ("Part of #4531\nCloses #4532", ISSUE_LINK_AMBIGUOUS),
+])
+def test_primary_issue_linkage_fails_closed(body, reason):
+    with pytest.raises(ValueError, match=f"^{reason}$"):
+        linked_issue_from_pr_body(body)
+
+
+def test_primary_issue_linkage_never_becomes_closing_authority():
+    """Accepting the template default must not make the strict parser RESOLVED."""
+    assert linked_issue_from_pr_body("Part of #4531") == 4531
+    strict = parse_linked_issue_result("Part of #4531")
+    assert strict.status == LinkedIssueParseStatus.MANUAL_REVIEW
+    assert strict.issue_number is None

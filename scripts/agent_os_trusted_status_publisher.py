@@ -170,7 +170,9 @@ RETIRED_RECOVERY_STEPS = frozenset({
 # reuses, the aggregate step is skipped. Like the legacy shape, provider step
 # names cannot prove the source run's producer, so reuse stays non-certifying.
 LIVE_REUSE_STEP = "Reuse exact-head Draft aggregate evidence"
-REVIEWED_DIRECT_STEPS = frozenset({"Upload branch coverage evidence", LIVE_REUSE_STEP})
+REVIEWED_DIRECT_STEPS = frozenset({
+    "Upload branch coverage evidence", LIVE_REUSE_STEP, "Verify primary issue linkage",
+})
 REVIEWED_AGGREGATE_POST_STEPS = frozenset({
     "Post Check out workflow source for ingress verification",
     "Post Check out repository",

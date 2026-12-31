@@ -4,6 +4,7 @@ import inspect
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -434,9 +435,40 @@ def test_3092_connected_issue_creation_tool_denies_freeform_body_without_raising
     assert result["side_effects_performed"] is False
 
 
+PR_TEMPLATE_3722 = (Path(__file__).resolve().parents[3] / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+
+
+def _admit_3722(title: str, body: str) -> dict:
+    return mcp_server.admit_agent_os_primary_pr_creation_tool(
+        issue_number=4531, pull_request_title=title, pull_request_body=body,
+        issue_open=True, evidence_current=True, active_primary_prs=[],
+        changed_files=1, in_scope_changed_files=1,
+    )
+
+
+def test_primary_pr_creation_tool_admits_text_linked_to_the_admitted_issue() -> None:
+    result = _admit_3722("Runtime slices", PR_TEMPLATE_3722.replace("#N", "#4531"))
+    assert result["creation_admitted"] is True
+    assert result["github_writes_authorized"] is False
+
+
+@pytest.mark.parametrize(("title", "body", "reason"), [
+    ("Feat/runtime slices 1 3 2", PR_TEMPLATE_3722, "ckr6-issue-link-missing"),
+    ("t", "Part of #4531\nPart of #1", "ckr6-issue-link-ambiguous"),
+    ("t", "Part of #1", "primary-pr.link-target-mismatch"),
+    ("Fixes #1", "Part of #4531", "primary-pr.closing-reference-conflict"),
+])
+def test_primary_pr_creation_tool_refuses_unlinked_text(title: str, body: str, reason: str) -> None:
+    result = _admit_3722(title, body)
+    assert result["creation_admitted"] is False
+    assert result["reason_codes"] == [reason]
+
+
 def test_primary_pr_creation_tool_reuses_single_existing_pr() -> None:
     result = mcp_server.admit_agent_os_primary_pr_creation_tool(
         issue_number=2609,
+        pull_request_title="Fixture change",
+        pull_request_body="Part of #2609\n\nNon-closing: #2609\n",
         issue_open=True,
         evidence_current=True,
         changed_files=1,
@@ -461,6 +493,8 @@ def test_primary_pr_creation_tool_reuses_single_existing_pr() -> None:
 def test_primary_pr_creation_tool_rejects_zero_net_diff() -> None:
     result = mcp_server.admit_agent_os_primary_pr_creation_tool(
         issue_number=2593,
+        pull_request_title="Fixture change",
+        pull_request_body="Part of #2593\n\nNon-closing: #2593\n",
         issue_open=True,
         evidence_current=True,
         active_primary_prs=[],
@@ -475,6 +509,8 @@ def test_primary_pr_creation_tool_rejects_zero_net_diff() -> None:
 def test_primary_pr_creation_tool_fails_closed_for_existing_branch_without_pr() -> None:
     result = mcp_server.admit_agent_os_primary_pr_creation_tool(
         issue_number=2612,
+        pull_request_title="Fixture change",
+        pull_request_body="Part of #2612\n\nNon-closing: #2612\n",
         issue_open=True,
         evidence_current=True,
         changed_files=1,
@@ -491,6 +527,8 @@ def test_primary_pr_creation_tool_fails_closed_for_existing_branch_without_pr() 
 def test_primary_pr_creation_tool_fails_closed_on_2609_duplicate_reproduction() -> None:
     result = mcp_server.admit_agent_os_primary_pr_creation_tool(
         issue_number=2609,
+        pull_request_title="Fixture change",
+        pull_request_body="Part of #2609\n\nNon-closing: #2609\n",
         issue_open=True,
         evidence_current=True,
         changed_files=1,

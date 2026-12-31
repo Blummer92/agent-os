@@ -4,7 +4,9 @@ Use this template for Agent OS PRs that resolve a governed GitHub issue.
 
 ## Linked Issue
 
-Closes #
+Part of #N
+
+Non-closing: #N
 
 ## Summary
 

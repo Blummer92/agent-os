@@ -27,7 +27,7 @@ _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 # anywhere (the #3157 GitHub-effective detector still runs); it never resolves an
 # issue_number and therefore cannot grant closure authority.
 _NON_CLOSING_DIRECTIVE_RE = re.compile(
-    r"^[ \t]*non-closing[ \t]*:[ \t]*(?P<targets>#?\d+(?:[ \t]*,[ \t]*#?\d+)*)[ \t]*$",
+    r"^[ \t]*non-closing[ \t]*:[ \t]*(?P<targets>#?\d+(?:[ \t]*,[ \t]*#?\d+)*)[ \t]*\.?[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
 _NON_CLOSING_TARGET_RE = re.compile(r"#?(\d+)")
@@ -387,13 +387,147 @@ def dual_implemented_issue_claims(
     merging the prerequisite bug's fix must not carry closing semantics for
     the parent task, which stays linked as dependency/consumer evidence
     ("Part of #2854", "Refs #2854") instead of a second closing keyword.
-    Cross-repository targets are excluded: GitHub never merge-closes them and
-    the authoritative parser already routes them to manual review.
+    Cross-repository targets are excluded from this dual-claim projection
+    only; GitHub can merge-close them when the merger has permission, so
+    closing-reference admission (``closing_reference_conflicts``) refuses
+    them, and the authoritative parser routes them to manual review.
     """
     targets = sorted(
         {reference.target for reference in detected if reference.target.startswith("#")}
     )
     return tuple(targets) if len(targets) > 1 else ()
+
+
+# Primary-issue linkage (#3722): "which single issue is this PR for". Unlike
+# parse_linked_issue_result it accepts the shipped non-closing "Part of #N"
+# template default, and it never grants closing authority. Only a line-anchored
+# claim counts; generic mentions and "Non-closing" lists do not select an issue.
+ISSUE_LINK_MISSING = "ckr6-issue-link-missing"
+ISSUE_LINK_AMBIGUOUS = "ckr6-issue-link-ambiguous"
+_LOCAL_TARGET = (
+    rf"(?:{_URL_TARGET}|{_CANONICAL_REPOSITORY}#(?P<qualified_number>\d+)"
+    rf"|#(?P<number>\d+))\b"
+)
+_CLOSING_CLAIM_RE = re.compile(
+    rf"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(?:{_SUPPORTED_KEYWORDS})"
+    rf"(?:\s*:\s*|\s+){_LOCAL_TARGET}",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PART_OF_CLAIM_RE = re.compile(
+    rf"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of(?:[ \t]*:[ \t]*|[ \t]+){_LOCAL_TARGET}",
+    re.IGNORECASE | re.MULTILINE,
+)
+_LOCAL_REFERENCE_RE = re.compile(rf"(?<![A-Za-z0-9_.-]){_LOCAL_TARGET}")
+
+
+def _this_repo_number(match: re.Match[str]) -> int | None:
+    url_number = match.group("url_number")
+    if url_number is not None:
+        if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
+            return None  # a reference into another tracker binds nothing here
+        return int(url_number)
+    return int(match.group("qualified_number") or match.group("number"))
+
+
+def _linkage_claims(
+    masked: str,
+) -> tuple[set[int], set[int], set[int], list[tuple[int, int]]]:
+    """Line-anchored claims in masked body text, with closing-claim spans.
+
+    Returns (explicit closing claims, ``Part of`` claims, closing-looking
+    references, spans of the explicit closing claims). Positions are stable
+    under masking, so spans also address the unmasked body.
+    """
+    explicit: set[int] = set()
+    occupied: list[tuple[int, int]] = []
+    for match in _CLOSING_CLAIM_RE.finditer(masked):
+        number = _this_repo_number(match)
+        if number is not None:
+            explicit.add(number)
+        occupied.append(match.span())
+    part_of: set[int] = set()
+    for match in _PART_OF_CLAIM_RE.finditer(masked):
+        number = _this_repo_number(match)
+        if number is not None:
+            part_of.add(number)
+    closing_looking: set[int] = set()
+    for match in _LOCAL_REFERENCE_RE.finditer(masked):
+        if _overlaps(match.span(), occupied):
+            continue
+        line_start = masked.rfind("\n", 0, match.start()) + 1
+        prefix = masked[max(line_start, match.start() - 90):match.start()]
+        if not _AUTHORITATIVE_PREFIX_RE.search(prefix):
+            continue  # an informational mention, not a linkage claim
+        number = _this_repo_number(match)
+        if number is not None:
+            closing_looking.add(number)
+    return explicit, part_of, closing_looking, occupied
+
+
+def linked_issue_from_pr_body(body: object) -> int:
+    """Return one unambiguous linked issue from closing OR non-closing claims.
+
+    Agent OS uses line-anchored ``Part of #N`` to avoid automatic closure.
+    Generic references, ``Non-closing`` lists, code, quotes, and cross-repo
+    URLs are not issue-selection authority. Conflicting claims fail closed.
+    """
+    if type(body) is not str:
+        raise ValueError(ISSUE_LINK_MISSING)
+    explicit, part_of, closing_looking, _spans = _linkage_claims(
+        _mask_non_authoritative_markdown(body)
+    )
+    linked = explicit | part_of
+    if len(linked) == 1 and closing_looking <= linked:
+        return next(iter(linked))
+    if linked or closing_looking:
+        # Several directives, or closing-looking references with no
+        # standalone directive: not decidable here, fail closed.
+        raise ValueError(ISSUE_LINK_AMBIGUOUS)
+    raise ValueError(ISSUE_LINK_MISSING)
+
+
+def closing_reference_conflicts(title: object, body: object, issue: int) -> bool:
+    """Whether GitHub would close an issue this PR text does not declare closing.
+
+    GitHub closes on any closing keyword plus issue number in the title or
+    body, negation ignored (#3156, #4550: ``Part of #N`` prose saying the PR
+    does not close ``#N`` still closed it at merge). The one allowed form is
+    the explicit standalone closing directive for the linked issue in the
+    body, with no ``Part of`` or ``Non-closing:`` claim for that issue
+    contradicting it, and no other closing reference anywhere: every raw
+    closing match in the unmasked body must be that directive, so negated,
+    mid-sentence, quoted, commented, or code-span closing wording fails
+    closed. Cross-repository targets are conflicts too: GitHub merge-closes
+    ``owner/repo#N`` when the merger has permission there, so no closing
+    reference to another repository may ride along. The directive line must
+    also end at its target (one optional period aside): trailing prose such
+    as ``Closes #N? No, this is partial`` is a contradiction, not a directive.
+    """
+    text = body if type(body) is str else ""
+    detected = detect_github_effective_closing_references(
+        text, title if type(title) is str else ""
+    )
+    if any(ref.target != f"#{issue}" for ref in detected):
+        return True
+    if not detected:
+        return False
+    if any(ref.source == "title" for ref in detected):
+        return True  # a title cannot carry the standalone body directive
+    masked = _mask_non_authoritative_markdown(text)
+    explicit, part_of, _looking, spans = _linkage_claims(masked)
+    _masked, declared_non_closing = _extract_non_closing_directive(text)
+    if explicit != {issue} or issue in part_of or issue in declared_non_closing:
+        return True
+    for _start, end in spans:
+        line_end = masked.find("\n", end)
+        trailing = masked[end:] if line_end == -1 else masked[end:line_end]
+        if not re.fullmatch(r"(?:\*\*)?[ \t]*\.?[ \t]*\r?", trailing):
+            return True
+    return any(
+        not _overlaps(match.span(), spans)
+        for match in _GITHUB_EFFECTIVE_CLOSING_RE.finditer(text)
+        if normalize_issue_target(match.group("target")) == f"#{issue}"
+    )
 
 
 def has_markdown_heading(text: str, heading: str) -> bool:

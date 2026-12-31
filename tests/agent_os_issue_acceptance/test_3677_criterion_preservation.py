@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from scripts.agent_os_issue_acceptance.criterion_preservation import (
     build_criterion_packet,
     parse_acceptance_criteria,
@@ -31,7 +33,9 @@ from scripts.agent_os_issue_acceptance.criterion_preservation import (
 from scripts.agent_os_issue_acceptance.models import LinkedIssueParseStatus
 from scripts.agent_os_issue_acceptance.parse_pr import (
     detect_github_effective_closing_references,
+    linked_issue_from_pr_body,
     parse_linked_issue_result,
+    report_only_issue_number,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -493,3 +497,29 @@ def test_acceptance_criterion_construction_requires_position_and_content():
         replace(original, index=0, identity=original.identity.replace("criterion-1-", "criterion-0-"))
     with pytest.raises(ValueError, match="criterion text must not be empty"):
         replace(original, text="", identity="criterion-1-" + sha256(b"").hexdigest()[:12])
+
+
+# --- #3722: a correctly filled template satisfies every linkage consumer ---
+
+
+def test_filled_template_is_one_canonical_non_closing_association() -> None:
+    body = _template().replace("#N", "#4531")
+    result = parse_linked_issue_result(body)
+    assert linked_issue_from_pr_body(body) == 4531
+    assert result.status is LinkedIssueParseStatus.INFORMATIONAL
+    assert result.issue_number is None  # association, never closing authority
+    assert report_only_issue_number(result) == 4531
+    assert detect_github_effective_closing_references(body) == ()
+
+
+def test_unfilled_template_links_nothing() -> None:
+    with pytest.raises(ValueError, match="ckr6-issue-link-missing"):
+        linked_issue_from_pr_body(_template())
+    assert report_only_issue_number(parse_linked_issue_result(_template())) is None
+
+
+def test_secondary_template_ships_the_same_non_closing_default() -> None:
+    text = (ROOT / "03_Templates" / "pull-requests" / "agent-os-pr.md").read_text(encoding="utf-8")
+    assert "Closes #" not in text
+    assert "Part of #N\n\nNon-closing: #N\n" in text
+    assert linked_issue_from_pr_body(text.replace("#N", "#4531")) == 4531

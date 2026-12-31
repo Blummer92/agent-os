@@ -861,3 +861,60 @@ def test_workflow_binds_the_duplicate_gate_to_both_gate_steps_and_the_exact_head
     assert script.index("duplicate_gate.sh") < script.index("tested_sha=")  # only a pass names a SHA
     upload = job["steps"][-1]
     assert upload["if"] == "${{ !cancelled() }}" and upload["with"]["if-no-files-found"] == "error"
+
+
+# --- #3722: a PR without one valid primary issue cannot earn the required status ---
+
+
+def test_linkage_failure_publishes_an_actionable_failure_not_infrastructure_error():
+    decision = _decide(validate_result="failure", aggregate_outcome="skipped", linkage_outcome="failure")
+    assert decision.state == "failure"
+    assert "primary issue" in decision.description
+    assert len(decision.description) <= 140
+
+
+@pytest.mark.parametrize("outcome", ["", "success", "skipped", "cancelled"])
+def test_linkage_outcome_never_improves_a_verdict(outcome):
+    decision = _decide(validate_result="failure", aggregate_outcome="skipped", linkage_outcome=outcome)
+    assert decision.state == "error"
+
+
+def test_main_health_and_proven_test_failures_keep_their_own_verdict():
+    withheld = _decide(validate_result="failure", aggregate_outcome="skipped",
+                       main_health_outcome="failure", linkage_outcome="skipped")
+    assert withheld.state == "pending"
+    failed = _decide(validate_result="failure", aggregate_outcome="failure", linkage_outcome="success")
+    assert "validation failed" in failed.description
+
+
+def test_status_cli_reads_the_linkage_outcome():
+    env = dict(os.environ, AUTHORITATIVE="true", VALIDATE_RESULT="failure", AGGREGATE_OUTCOME="skipped",
+               LINKAGE_OUTCOME="failure", FRONTEND_REQUIRED="false", DUPLICATE_REQUIRED="false")
+    done = subprocess.run([sys.executable, "scripts/agent_os_aggregate_gate.py", "status"],
+                          env=env, capture_output=True, text=True, cwd=str(ROOT), check=True)
+    assert "primary issue" in json.loads(done.stdout)["description"]
+
+
+def test_workflow_binds_linkage_to_the_required_status():
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    validate = jobs["validate"]
+    steps = {step["name"]: step for step in validate["steps"]}
+    names = list(steps)
+    linkage = steps["Verify primary issue linkage"]
+    # Every run that can publish the required status, and no other, is checked.
+    assert linkage["if"] == steps["Publish authoritative aggregate pending status"]["if"]
+    assert not linkage.get("continue-on-error")
+    assert names.index("Install validation dependencies") < names.index("Verify primary issue linkage")
+    # Ready reuse must not be able to skip it.
+    assert names.index("Verify primary issue linkage") < names.index("Reuse exact-head Draft aggregate evidence")
+    # The step asserts the linked:true verdict, not just exit 0, so a module
+    # without an entry point cannot pass vacuously.
+    assert "python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in linkage["run"]
+    assert '--repository "$GITHUB_REPOSITORY" --pr-number "$PR_NUMBER"' in linkage["run"]
+    assert """grep -q '"linked": true'""" in linkage["run"]
+    assert linkage["env"]["PR_NUMBER"] == steps["Project exact-current main health"]["env"]["PR_NUMBER"]
+    assert validate["permissions"]["issues"] == "read"
+    assert validate["outputs"]["linkage_outcome"] == "${{ steps.linkage.outcome }}"
+    publish = next(s for s in jobs["aggregate-gate"]["steps"]
+                   if s["name"] == "Publish terminal authoritative aggregate status")
+    assert publish["env"]["LINKAGE_OUTCOME"] == "${{ needs.validate.outputs.linkage_outcome }}"

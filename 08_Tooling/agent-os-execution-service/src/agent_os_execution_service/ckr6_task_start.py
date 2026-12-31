@@ -23,6 +23,7 @@ from .ckr6_mutation_gate import (
     _trusted_boundary_requests,
     read_bounded_comment_pages,
 )
+from .ckr6_production.github_transport import RequestWriteNotAttempted
 from .ckr6_request_composer import ComposeBlocked, compose_request_comment
 
 _MAX_POLLS = 12
@@ -35,10 +36,6 @@ Record = Mapping[str, object]
 
 class _ClockUnavailable(RuntimeError):
     pass
-
-
-class RequestWriteNotAttempted(RuntimeError):
-    """Raised by trusted transport only before it calls the write endpoint."""
 
 
 class TaskRequestJournal(Protocol):

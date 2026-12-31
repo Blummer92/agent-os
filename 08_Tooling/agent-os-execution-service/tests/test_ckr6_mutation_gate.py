@@ -357,6 +357,9 @@ def test_unavailable_read_fails_closed():
     "Part of #2425\n\nCloses #2425",
     "fixed https://github.com/Blummer92/agent-os/issues/2425",
     "closes https://github.com/BLUMMER92/Agent-OS/issues/2425",
+    "Closes Blummer92/agent-os#2425",
+    "- Closes #2425",
+    "**Closes #2425**",
     "Closes #2425 twice: closes #2425",
     "Summary paragraph.\n\nResolves #2425\n\nAlso mentions #3000 non-closing.",
 ])
@@ -1013,7 +1016,6 @@ def test_head_observation_malformed_provider_evidence_fails_closed(record):
     "<!-- Closes #2425 -->",
     "> Closes #2425",
     "    Closes #2425",
-    "Closes Blummer92/agent-os#2425",
 ])
 def test_linked_issue_extraction_rejects_non_authoritative(body):
     with pytest.raises(ValueError, match=ISSUE_LINK_MISSING):
@@ -1472,3 +1474,12 @@ def test_recheck_single_field_mismatch_blocks(monkeypatch, change):
     assert ckr6_mutation_gate.recheck_mutation_boundary(
         reader, repository=REPOSITORY, issue_number=ISSUE, pr_number=ISSUE + 10,
         head_sha=HEAD_SHA, expected=_recheck_expected()) is False
+
+
+def test_gate_uses_the_shared_primary_issue_linkage_function():
+    """#3722: one linkage contract, owned by parse_pr.py, for gate and merge check."""
+    from scripts.agent_os_issue_acceptance import parse_pr
+
+    assert ckr6_mutation_gate._linked_issue_from_pr_body is parse_pr.linked_issue_from_pr_body
+    assert ckr6_mutation_gate.ISSUE_LINK_MISSING is parse_pr.ISSUE_LINK_MISSING
+    assert ckr6_mutation_gate.ISSUE_LINK_AMBIGUOUS is parse_pr.ISSUE_LINK_AMBIGUOUS

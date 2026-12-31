@@ -163,28 +163,28 @@ def test_live_pr_and_grant_are_used_not_untrusted_pr_body_as_grant():
     w = route.WORKSTREAMS[4092]
     p, o = pull_record(w), owner_record(w)
     hits = []
-    def get(url):
-        hits.append(url)
-        if url == route.MAIN_API:
-            return main_record()
-        return o if url == route.COMMENT_API else p
-    result = route.verify(4092, get, expected_head=HEAD, check_git=False)
+    class _Transport:
+        def read_pull(self, number): hits.append(("pull", number)); return p
+        def read_comment(self, cid): hits.append(("comment", cid)); return o
+        def read_json(self, path, params): hits.append(("json", path)); return main_record()
+    result = route.verify(4092, _Transport(), expected_head=HEAD, check_git=False)
     assert result["verified"] is True
     assert result["authority"] == "owner-grant-verified-not-ckr6-admission"
     assert result["current_main"] == CURRENT_MAIN
-    assert hits == [
-        f"https://api.github.com/repos/{route.REPO}/pulls/4092", route.COMMENT_API, route.MAIN_API
-    ] * 2
+    assert hits == [("pull", 4092), ("comment", route.GRANT_COMMENT),
+                    ("json", f"/repos/{route.REPO}/branches/main")] * 2
 
 
 def test_unlisted_pr_fails_closed():
     with pytest.raises(route.VerificationFailure, match="exact-file-pr-not-allowlisted"):
-        route.verify(4000, lambda _: {}, check_git=False)
+        route.verify(4000, object(), check_git=False)
 
 
 def test_no_token_leak_and_closed_verdict(capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "SUPERSECRET")
-    monkeypatch.setattr(route, "_get_json", lambda url: {})
+    class _Empty:
+        def read_pull(self, number): return {}
+    monkeypatch.setattr(route, "live_transport", lambda: _Empty())
     assert route.main(["--repository", route.REPO, "--pr-number", "4092"]) == 1
     captured = capsys.readouterr().out
     assert "SUPERSECRET" not in captured
@@ -209,21 +209,23 @@ def test_mutable_snapshot_must_remain_current(observation):
     p, o = pull_record(w), owner_record(w)
     main_reads = pr_reads = 0
 
-    def get(url):
-        nonlocal main_reads, pr_reads
-        if url == route.MAIN_API:
+    class _Transport:
+        def read_pull(self, number):
+            nonlocal pr_reads
+            pr_reads += 1
+            if observation == "title-changed" and pr_reads == 2:
+                return p | {"title": "Updated neutral title"}
+            return p
+        def read_comment(self, cid):
+            return o
+        def read_json(self, path, params):
+            nonlocal main_reads
             main_reads += 1
             if observation == "main-malformed":
                 return {}
             if observation == "main-moved" and main_reads == 2:
                 return main_record("e" * 40)
             return main_record()
-        if url == route.COMMENT_API:
-            return o
-        pr_reads += 1
-        if observation == "title-changed" and pr_reads == 2:
-            return p | {"title": "Updated neutral title"}
-        return p
 
     failure = {
         "main-moved": "main-observation-changed",
@@ -231,4 +233,4 @@ def test_mutable_snapshot_must_remain_current(observation):
         "title-changed": "pr-observation-changed",
     }[observation]
     with pytest.raises(route.VerificationFailure, match=failure):
-        route.verify(4092, get, expected_head=HEAD, check_git=False)
+        route.verify(4092, _Transport(), expected_head=HEAD, check_git=False)

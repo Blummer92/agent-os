@@ -170,7 +170,7 @@ def test_live_aggregate_step_changes_are_explicitly_separate_from_legacy_reuse()
     assert obsolete_recovery.isdisjoint(names)
     assert set(names) | synthetic_steps == (
         (set(pub.REUSE_STEP_CONCLUSIONS) - {legacy_reuse} - obsolete_recovery)
-        | {coverage_upload, pub.LIVE_REUSE_STEP}
+        | {coverage_upload, pub.LIVE_REUSE_STEP, "Verify primary issue linkage"}
     )
     reconcile = yaml.safe_load(workflow)["jobs"]["reconcile-main"]
     assert "github.event_name == 'schedule'" in reconcile["if"]

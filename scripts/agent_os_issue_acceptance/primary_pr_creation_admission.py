@@ -1,13 +1,35 @@
 """Pure admission guard for one Agent OS issue's primary Draft PR creation.
 
 The caller must supply fresh canonical primary-PR evidence immediately before
-materializing a Draft PR. This module performs no GitHub reads or writes and
-grants no repository or lifecycle authority.
+materializing a Draft PR. The evaluators perform no GitHub reads or writes and
+grant no repository or lifecycle authority.
+
+The same primary-issue linkage rule serves both ends (#3722): the exact text
+proposed before creation, and, through the read-only command below, the live PR
+text that the required validation status depends on.
 """
 from __future__ import annotations
 
+import json
+import sys
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
+
+from . import exact_file_draft_route
+from .parse_pr import (
+    ISSUE_LINK_AMBIGUOUS,
+    ISSUE_LINK_MISSING,
+    closing_reference_conflicts,
+    detect_github_effective_closing_references,
+    linked_issue_from_pr_body,
+)
+
+LINK_TARGET_MISMATCH = "primary-pr.link-target-mismatch"
+LINK_TARGET_NOT_OPEN_ISSUE = "primary-pr.link-target-not-open-issue"
+CLOSING_REFERENCE_CONFLICT = "primary-pr.closing-reference-conflict"
+# GitHub's own Dependabot account, as the API reports a PR's author.
+_DEPENDABOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
 
 
 class PrimaryPrCreationAction(str, Enum):
@@ -47,6 +69,21 @@ class PrimaryPrCreationAdmission:
         return self.action is PrimaryPrCreationAction.CREATE_PRIMARY_PR
 
 
+def _linked_issue(title: object, body: object) -> int:
+    """The one issue this PR text links; ``ValueError`` carries the reason code.
+
+    A GitHub-effective closing reference is allowed only as the explicit
+    standalone closing directive for the linked issue. Negated or prose
+    closing wording aimed at the linked issue itself is a conflict, not a
+    disclaimer: GitHub closed the linked issue at merge for exactly that
+    text (#4550), because it ignores negation.
+    """
+    issue = linked_issue_from_pr_body(body)
+    if closing_reference_conflicts(title, body, issue):
+        raise ValueError(CLOSING_REFERENCE_CONFLICT)
+    return issue
+
+
 def evaluate_primary_pr_creation_admission(
     *,
     issue_number: int,
@@ -57,8 +94,16 @@ def evaluate_primary_pr_creation_admission(
     in_scope_changed_files: int,
     branch_exists: bool = False,
     canonical_no_diff_permitted: bool = False,
+    proposed_title: str | None = None,
+    proposed_body: str | None = None,
 ) -> PrimaryPrCreationAdmission:
-    """Classify create/reuse/conflict from fresh canonical primary-PR evidence."""
+    """Classify create/reuse/conflict from fresh canonical primary-PR evidence.
+
+    With the exact proposed title and body, creation is admitted only when that
+    text links ``issue_number`` and nothing else (#3722).
+    """
+    if (proposed_title is None) != (proposed_body is None):
+        raise TypeError("proposed_title and proposed_body must be supplied together")
     if type(issue_number) is not int or issue_number < 1:
         raise TypeError("issue_number must be a positive built-in integer")
     if (
@@ -113,6 +158,18 @@ def evaluate_primary_pr_creation_admission(
             existing_pull_request_number=None,
             reason_codes=("primary-pr.no-in-scope-diff",),
         )
+    if not ordered and proposed_body is not None:
+        try:
+            linked = _linked_issue(proposed_title, proposed_body)
+            failure = None if linked == issue_number else LINK_TARGET_MISMATCH
+        except ValueError as exc:
+            failure = str(exc)
+        if failure is not None:
+            return PrimaryPrCreationAdmission(
+                action=PrimaryPrCreationAction.MANUAL_RECONCILIATION,
+                existing_pull_request_number=None,
+                reason_codes=(failure,),
+            )
     if not ordered:
         return PrimaryPrCreationAdmission(
             action=PrimaryPrCreationAction.CREATE_PRIMARY_PR,
@@ -244,3 +301,88 @@ def evaluate_batch_primary_pr_packaging(
         per_issue_admissions=per_issue,
         reason_codes=tuple(dict.fromkeys(reasons)),
     )
+
+
+def live_primary_issue_link_failure(pr_number: int, transport) -> str | None:
+    """Return why a live PR lacks one open primary issue, or ``None`` when it has one.
+
+    Governed exceptions stay narrow: GitHub's Dependabot account, and an
+    allowlisted exact-file Draft whose owner grant the existing route verifies.
+    """
+    try:
+        pull = transport.read_pull(pr_number)
+        author = pull.get("user")
+        if isinstance(author, Mapping) and all(author.get(k) == v for k, v in _DEPENDABOT.items()):
+            return None
+        try:
+            issue_number = _linked_issue(pull.get("title"), pull.get("body"))
+        except ValueError as exc:
+            if str(exc) != ISSUE_LINK_MISSING or pr_number not in exact_file_draft_route.WORKSTREAMS:
+                raise
+            # Only the grant is needed here; the CKR6 gate still proves the diff.
+            exact_file_draft_route.verify(pr_number, transport, check_git=False)
+            return None
+        issue = transport.read_issue(issue_number)
+        if issue.get("number") != issue_number or issue.get("state") != "open" or "pull_request" in issue:
+            return LINK_TARGET_NOT_OPEN_ISSUE
+        # Commit messages close issues too once they reach the default
+        # branch, and a web-UI merge bypasses host merge authorization, so
+        # the required status scans them with the same rule. A closing
+        # reference in a commit is allowed only when the PR description
+        # itself carries the standalone closing directive for the issue.
+        body = pull.get("body") if type(pull.get("body")) is str else ""
+        body_closes = any(
+            ref.target == f"#{issue_number}"
+            for ref in detect_github_effective_closing_references(body)
+        )
+        page = 1
+        while True:
+            commits = transport.read_pull_commits(pr_number, page)
+            for entry in commits:
+                message = ""
+                if isinstance(entry, Mapping) and isinstance(entry.get("commit"), Mapping):
+                    raw = entry["commit"].get("message")
+                    message = raw if type(raw) is str else ""
+                if not message:
+                    return CLOSING_REFERENCE_CONFLICT
+                if closing_reference_conflicts("", message, issue_number):
+                    return CLOSING_REFERENCE_CONFLICT
+                if not body_closes and detect_github_effective_closing_references(message):
+                    return CLOSING_REFERENCE_CONFLICT
+            if len(commits) < 100:
+                break
+            page += 1
+    except ValueError as exc:  # includes the route's finite VerificationFailure
+        return str(exc)
+    except Exception as exc:  # transport failures carry finite reason codes
+        return getattr(exc, "reason_code", "api-read-unavailable")
+    return None
+
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Exit 0 only when the live PR text links one open primary issue."""
+    args = exact_file_draft_route.parse_cli_args(
+        argv, "Verify a live PR's primary issue linkage.")
+    failure = (
+        "repository-not-allowed" if args.repository != exact_file_draft_route.REPO
+        else live_primary_issue_link_failure(args.pr_number, exact_file_draft_route.live_transport())
+    )
+    print(json.dumps({"linked": failure is None, "pr_number": args.pr_number,
+                      "reason_code": failure}, sort_keys=True))
+    if failure is not None:
+        advice = (
+            "Keep one 'Part of #<number>' line, and reword any sentence that puts a closing word "
+            "(fix, close, resolve, address) before an issue or PR number: GitHub treats that "
+            "wording as a closing reference even when negated, including for the linked issue. "
+            "Only a standalone 'Closes #<number>' line, with no 'Part of' line for that issue, "
+            "may carry closing wording. The same rule applies to every commit message in the PR."
+            if failure in (ISSUE_LINK_AMBIGUOUS, CLOSING_REFERENCE_CONFLICT)
+            else "Put 'Part of #<number>' on its own line in the description, naming one open issue."
+        )
+        print(f"{advice} Then re-run the Agent OS Validation Gate.", file=sys.stderr)
+    return 1 if failure is not None else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

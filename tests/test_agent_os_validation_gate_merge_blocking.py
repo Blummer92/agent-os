@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from tests.ci_aggregate_contract import assert_single_hosted_aggregate
@@ -306,3 +307,156 @@ def test_terminal_failure_stays_available_when_pending_was_not_established(tmp_p
     result, after = _terminal_status(tmp_path, [], pending_id="", outcome="failure")
     assert result.returncode == 0, result.stderr
     assert after[-1]["state"] == "failure"
+
+
+# --- #3722: a body edit after validation withdraws the required status -----
+
+CKR6_WORKFLOW = ROOT / ".github/workflows/agent-os-ckr6-mutation-gate.yml"
+HEAD_SHA = "d3501c232181963deda648483c9c65f4290f8ba7"
+RUN_URL = "https://github.com/Blummer92/agent-os/actions/runs/9/attempts/1"
+
+
+def _withdrawal_job() -> dict:
+    return yaml.safe_load(CKR6_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["linkage-withdrawal"]
+
+
+def _run_with_statuses(tmp_path: Path, script: str, statuses: list[dict], **env: str):
+    """Run workflow shell against a local GitHub CLI stub that stores statuses."""
+    store = tmp_path / "statuses.json"
+    store.write_text(json.dumps(statuses), encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "path = pathlib.Path(os.environ['GH_FIXTURE'])\n"
+        "rows = json.loads(path.read_text())\n"
+        "sha = os.environ['STATUS_SHA']\n"
+        "if 'POST' in args:\n"
+        "    assert f'/repos/Blummer92/agent-os/statuses/{sha}' in args\n"
+        "    fields = dict(a.split('=', 1) for a in args if '=' in a)\n"
+        "    row = dict(fields, id=max([r['id'] for r in rows], default=0) + 1)\n"
+        "    row['creator'] = dict(login='github-actions[bot]', id=41898282)\n"
+        "    path.write_text(json.dumps([row] + rows))\n"
+        "else:\n"
+        "    assert any(a.startswith(f'/repos/Blummer92/agent-os/commits/{sha}/statuses') for a in args)\n"
+        "    print(json.dumps(rows))\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", script], cwd=ROOT, capture_output=True, text=True,
+        env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "GH_FIXTURE": str(store),
+             "GITHUB_REPOSITORY": "Blummer92/agent-os", "STATUS_SHA": HEAD_SHA,
+             "TARGET_URL": RUN_URL, **env},
+    )
+    return done, json.loads(store.read_text(encoding="utf-8"))
+
+
+def _withdraw_script() -> str:
+    return next(s for s in _withdrawal_job()["steps"]
+                if s.get("name") == "Withdraw the authoritative aggregate status")["run"]
+
+
+@pytest.mark.parametrize("standing", ["success", "pending"])
+def test_link_removed_after_validation_withdraws_the_standing_status(tmp_path: Path, standing: str) -> None:
+    from scripts.agent_os_aggregate_gate import latest_authoritative_state
+
+    done, rows = _run_with_statuses(tmp_path, _withdraw_script(), [_status(1, standing)])
+    assert done.returncode == 0, done.stderr
+    assert latest_authoritative_state(rows) == "failure"
+    assert len(rows[0]["description"]) <= 140
+
+
+@pytest.mark.parametrize("statuses", [
+    [], [_status(1, "failure")], [_status(1, "error")], [_status(1, "success", "agent-os/other")],
+])
+def test_withdrawal_adds_nothing_when_no_validation_stands(tmp_path: Path, statuses: list[dict]) -> None:
+    done, rows = _run_with_statuses(tmp_path, _withdraw_script(), statuses)
+    assert done.returncode == 0, done.stderr
+    assert rows == statuses
+
+
+def test_withdrawal_during_a_run_stops_that_run_from_publishing_success(tmp_path: Path) -> None:
+    """The existing pending-ownership check honours a withdrawal made mid-run."""
+    gate = yaml.safe_load(_workflow())["jobs"]["aggregate-gate"]["steps"]
+    publish = next(s for s in gate if s["name"] == "Publish terminal authoritative aggregate status")["run"]
+    pending = _status(1, "pending") | {"target_url": RUN_URL}
+    green = {"AUTHORITATIVE": "true", "VALIDATE_RESULT": "success", "AGGREGATE_OUTCOME": "success",
+             "FRONTEND_REQUIRED": "false", "DUPLICATE_REQUIRED": "false", "PENDING_STATUS_ID": "1"}
+    (tmp_path / "a").mkdir()
+    done, rows = _run_with_statuses(tmp_path / "a", publish, [pending], **green)
+    assert done.returncode == 0 and rows[0]["state"] == "success", done.stderr
+    (tmp_path / "b").mkdir()
+    done, rows = _run_with_statuses(tmp_path / "b", publish, [_status(2, "failure"), pending], **green)
+    assert done.returncode == 1
+    assert rows[0]["state"] == "failure"
+
+
+def test_withdrawal_job_can_only_close_the_gate_and_runs_trusted_code() -> None:
+    document = yaml.safe_load(CKR6_WORKFLOW.read_text(encoding="utf-8"))
+    assert "edited" in document[True]["pull_request"]["types"]
+    job = _withdrawal_job()
+    condition = " ".join(job["if"].split())
+    for clause in ("github.event.pull_request.state == 'open'", "github.event.pull_request.base.ref == 'main'"):
+        assert clause in condition
+    # Only edited/reopened can leave a standing status stale. A synchronize
+    # cancelling an edit's run is safe: the new head has no standing status
+    # and its own validation runs the linkage step. Running withdrawal on
+    # synchronize instead races that validation's pending status.
+    assert document["concurrency"]["cancel-in-progress"] is True
+    assert "github.event.action == 'edited'" in condition
+    assert "github.event.action == 'reopened'" in condition
+    assert job["permissions"] == {
+        "contents": "read", "issues": "read", "pull-requests": "read", "statuses": "write"}
+    assert not job.get("continue-on-error")
+    steps = job["steps"]
+    # The write token never runs pull request code.
+    assert steps[0]["with"] == {
+        "ref": "${{ github.event.repository.default_branch }}", "persist-credentials": False}
+    check = next(s for s in steps if s.get("name") == "Verify primary issue linkage")
+    assert "scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in check["run"]
+    withdraw = steps[-1]
+    assert withdraw["if"] == "${{ failure() }}"
+    assert "state=failure" in withdraw["run"]
+    assert "state=success" not in json.dumps(job) and "state=pending" not in json.dumps(job)
+    # No other job in this workflow gained write access.
+    assert "write" not in document["permissions"].values()
+    for name, other in document["jobs"].items():
+        if name != "linkage-withdrawal":
+            assert "write" not in (other.get("permissions") or {}).values(), name
+
+
+def test_withdrawal_check_runs_with_only_its_installed_dependency(tmp_path: Path) -> None:
+    """An undeclared import would crash the check and withdraw correctly linked PRs."""
+    installs = [s["run"] for s in _withdrawal_job()["steps"] if "pip install" in s.get("run", "")]
+    assert installs == ['python -m pip install "PyYAML==6.0.3"']
+    (tmp_path / "yaml").symlink_to(Path(yaml.__file__).parent)
+    done = subprocess.run(
+        [sys.executable, "-S", "-m", "scripts.agent_os_issue_acceptance.primary_pr_creation_admission",
+         "--repository", "other/repo", "--pr-number", "1"],
+        cwd=ROOT, capture_output=True, text=True,
+        env={"PATH": os.environ["PATH"], "PYTHONPATH": str(tmp_path)})
+    assert done.returncode == 1, done.stderr
+    assert json.loads(done.stdout)["reason_code"] == "repository-not-allowed"
+
+
+def test_withdrawal_verify_step_asserts_the_linked_verdict() -> None:
+    # F3: exit 0 alone is vacuous when the module on main has no entry
+    # point; the step must assert the linked:true JSON verdict.
+    verify = next(s for s in _withdrawal_job()["steps"]
+                  if s.get("name") == "Verify primary issue linkage")
+    assert "python -m scripts.agent_os_issue_acceptance.primary_pr_creation_admission" in verify["run"]
+    assert """grep -q '"linked": true'""" in verify["run"]
+
+
+def test_withdrawal_runs_only_when_a_standing_status_can_be_stale() -> None:
+    # synchronize/opened carry a new head with no standing status; running
+    # withdrawal there races the Validation Gate pending status and blocks
+    # the terminal publisher from owning it.
+    condition = _withdrawal_job()["if"]
+    assert "github.event.action == 'edited'" in condition
+    assert "github.event.action == 'reopened'" in condition
+    assert "synchronize" not in condition

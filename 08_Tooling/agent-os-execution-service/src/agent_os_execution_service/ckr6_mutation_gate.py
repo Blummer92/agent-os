@@ -135,8 +135,6 @@ RESULT_INVALID = "ckr6-result-invalid"
 BOUNDARY_BLOCKED = "ckr6-boundary-blocked"
 READ_UNAVAILABLE = "ckr6-read-unavailable"
 HEAD_PROPOSAL_UNPROVEN = "ckr6-head-proposal-unproven"
-ISSUE_LINK_MISSING = "ckr6-issue-link-missing"
-ISSUE_LINK_AMBIGUOUS = "ckr6-issue-link-ambiguous"
 EVENT_INVALID = "ckr6-event-invalid"
 
 _MAX_EVENT_BYTES = 1024 * 1024
@@ -157,42 +155,13 @@ _PR_TARGET_RE = re.compile(
 )
 _HEAD_REFERENCE_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{40}(?![0-9a-fA-F])")
 
-# Closing-keyword convention mirroring the GitHub-effective detection in
-# scripts/agent_os_issue_acceptance/parse_pr.py: markdown that GitHub does
-# not treat as content (HTML comments, fenced/indented/inline code, quotes)
-# cannot carry a directive, and an authoritative directive is line-anchored,
-# not a keyword substring inside prose. The full convention (Non-closing
-# directives, informational references, title evidence) stays owned by
-# parse_pr.py; this gate only needs the single this-repo closing target.
-_CANONICAL_REPOSITORY = "blummer92/agent-os"
-_EXPLICIT_KEYWORDS = r"close[sd]?|fix(?:e[sd])?|resolve[sd]?"
-_URL_TARGET = (
-    r"https://github\.com/(?P<url_repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"
-    r"/issues/(?P<url_number>\d+)"
+# Primary-issue linkage and Markdown masking are owned by parse_pr.py (#3722).
+from scripts.agent_os_issue_acceptance.parse_pr import (  # noqa: F401 - re-exported
+    ISSUE_LINK_AMBIGUOUS,
+    ISSUE_LINK_MISSING,
+    _mask_non_authoritative_markdown,
+    linked_issue_from_pr_body as _linked_issue_from_pr_body,
 )
-_CLOSING_DIRECTIVE_RE = re.compile(
-    rf"^[ \t]*(?:{_EXPLICIT_KEYWORDS})"
-    rf"(?:\s*:\s*|\s+)(?:{_URL_TARGET}|#(?P<number>\d+))\b",
-    re.IGNORECASE | re.MULTILINE,
-)
-# Canonical Agent OS PRs commonly use "Part of #N" so a partial PR
-# cannot implicitly close its issue. Treat only a line-anchored, non-closing
-# "Part of" claim as linkage; generic mentions and "Non-closing" lists
-# remain non-authoritative for issue selection.
-_PART_OF_DIRECTIVE_RE = re.compile(
-    rf"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of(?:[ \t]*:[ \t]*|[ \t]+)"
-    rf"(?:{_URL_TARGET}|#(?P<number>\d+))\b",
-    re.IGNORECASE | re.MULTILINE,
-)
-_ISSUE_REFERENCE_RE = re.compile(
-    rf"(?<![A-Za-z0-9_.-])(?:{_URL_TARGET}|#(?P<number>\d+))\b"
-)
-_AUTHORITATIVE_PREFIX_RE = re.compile(
-    rf"\b(?:{_EXPLICIT_KEYWORDS}|address(?:es|ed)?)\b[^#\n]{{0,80}}$",
-    re.IGNORECASE,
-)
-# Reuse the canonical GitHub-effective Markdown masking implementation.
-from scripts.agent_os_issue_acceptance.parse_pr import _mask_non_authoritative_markdown
 
 
 def _parse_github_ts(value: str) -> datetime:
@@ -824,59 +793,6 @@ def recheck_mutation_boundary(
             and fresh.operation == expected.operation
             and fresh.status == expected.status
             and fresh.request_comment_id == expected.request_comment_id)
-
-
-def _linked_issue_from_pr_body(body: object) -> int:
-    """Return one unambiguous linked issue from closing OR non-closing claims.
-
-    Agent OS uses line-anchored ``Part of #N`` to avoid automatic closure.
-    Generic references, ``Non-closing`` lists, code, quotes, and cross-repo
-    URLs are not issue-selection authority. Conflicting claims fail closed.
-    The full closing-reference convention remains owned by parse_pr.py.
-    """
-    if type(body) is not str:
-        raise ValueError(ISSUE_LINK_MISSING)
-    masked = _mask_non_authoritative_markdown(body)
-
-    def _this_repo_number(match: re.Match[str]) -> int | None:
-        url_number = match.group("url_number")
-        if url_number is not None:
-            if match.group("url_repository").lower() != _CANONICAL_REPOSITORY:
-                return None  # a reference into another tracker binds nothing here
-            return int(url_number)
-        return int(match.group("number"))
-
-    explicit: set[int] = set()
-    occupied: list[tuple[int, int]] = []
-    for match in _CLOSING_DIRECTIVE_RE.finditer(masked):
-        number = _this_repo_number(match)
-        if number is not None:
-            explicit.add(number)
-        occupied.append(match.span())
-    part_of: set[int] = set()
-    for match in _PART_OF_DIRECTIVE_RE.finditer(masked):
-        number = _this_repo_number(match)
-        if number is not None:
-            part_of.add(number)
-    closing_looking: set[int] = set()
-    for match in _ISSUE_REFERENCE_RE.finditer(masked):
-        if any(start < match.end() and match.start() < end for start, end in occupied):
-            continue
-        line_start = masked.rfind("\n", 0, match.start()) + 1
-        prefix = masked[max(line_start, match.start() - 90):match.start()]
-        if not _AUTHORITATIVE_PREFIX_RE.search(prefix):
-            continue  # an informational mention, not a linkage claim
-        number = _this_repo_number(match)
-        if number is not None:
-            closing_looking.add(number)
-    linked = explicit | part_of
-    if len(linked) == 1 and closing_looking <= linked:
-        return next(iter(linked))
-    if linked or closing_looking:
-        # Several directives, or closing-looking references with no
-        # standalone directive: not decidable here, fail closed.
-        raise ValueError(ISSUE_LINK_AMBIGUOUS)
-    raise ValueError(ISSUE_LINK_MISSING)
 
 
 class _EnvTokenProvider:
