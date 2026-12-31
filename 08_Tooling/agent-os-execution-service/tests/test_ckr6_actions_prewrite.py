@@ -7,6 +7,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from copy import deepcopy
 import hashlib
+import re
 from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 
 import pytest
@@ -248,14 +249,27 @@ def test_workflow_is_read_only_and_never_dispatches_worker():
     workflow = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
     assert "issue_comment:" in workflow
     assert "persist-credentials: false" in workflow
-    assert "contents: read" in workflow
-    assert "issues: read" in workflow
-    assert "pull-requests: read" in workflow
-    assert "issues: write" not in workflow
-    assert "contents: write" not in workflow
     assert "python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
     assert "python -m agent_os_execution_service.ckr6_actions_receipt_guard" in workflow
-    assert "coding-worker" not in workflow
+    # Admission itself stays read-only; write permission exists only in the
+    # separately gated hosted claim/publish jobs, never in admission or coding.
+    jobs = {}
+    current = None
+    for line in workflow.splitlines():
+        match = re.match(r"^  ([a-z][a-z0-9-]*):$", line)
+        if match:
+            current = match.group(1)
+            jobs[current] = []
+        elif current:
+            jobs[current].append(line)
+    sections = {name: "\n".join(lines) for name, lines in jobs.items()}
+    for name in ("prewrite-admission", "claim-bound-coding", "hosted-coding"):
+        assert "contents: write" not in sections[name], name
+        assert "issues: write" not in sections[name], name
+    assert "contents: read" in sections["prewrite-admission"]
+    assert "vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true'" in sections["hosted-preflight"]
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in sections["hosted-claim"]
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in sections["hosted-publish"]
 
 
 def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):

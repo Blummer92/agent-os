@@ -184,3 +184,225 @@ jobs:
           python -m agent_os_execution_service.ckr6_actions_protected_host \
             --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json"
+
+  # GitHub-hosted writer lane (issue #4563). The self-hosted job above stays
+  # intact for a future protected host; this lane is the operational path.
+  # Enablement is the administrator's separate call:
+  # vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' plus the
+  # AGENT_OS_CKR6_PROVIDER_CREDENTIAL secret. A skipped job means not executed.
+  hosted-preflight:
+    name: Hosted writer credential preflight (boolean only)
+    needs: [prewrite-admission]
+    if: >-
+      ${{ needs.prewrite-admission.result == 'success' &&
+          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require provider credential before burning the claim
+        env:
+          PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROVIDER_CREDENTIAL" ]; then
+            echo "hosted-writer-provider-credential-missing" >&2
+            exit 1
+          fi
+          echo "provider credential present: true"
+
+  hosted-claim:
+    name: Reserve durable one-use writer claim
+    needs: [prewrite-admission, hosted-preflight]
+    if: >-
+      ${{ needs.hosted-preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Install verified default-branch runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Revalidate admission and reserve the one-use claim ref
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer reserve \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json"
+
+  hosted-coding:
+    name: Run existing writer under the reserved claim
+    needs: [prewrite-admission, hosted-claim]
+    if: >-
+      ${{ needs.hosted-claim.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Check out exact admitted PR head as the writer workspace
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(python -c "import json,os;print(json.load(open(os.environ['RUNNER_TEMP']+'/ckr6-host/ckr6-prewrite-receipt.json'))['head_sha'])")"
+          git init -q "$RUNNER_TEMP/writer-workspace"
+          git -C "$RUNNER_TEMP/writer-workspace" remote add origin \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$RUNNER_TEMP/writer-workspace" fetch -q --depth 1 origin "$HEAD_SHA"
+          git -C "$RUNNER_TEMP/writer-workspace" checkout -q FETCH_HEAD
+          git -C "$RUNNER_TEMP/writer-workspace" remote remove origin
+          test "$(git -C "$RUNNER_TEMP/writer-workspace" rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Install verified default-branch runtime and provider CLI
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+          npm install -g @anthropic-ai/claude-code
+          echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
+          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version)" >> "$GITHUB_ENV"
+      - name: Run writer (provider holds no GitHub write token)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer code \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --workspace "$RUNNER_TEMP/writer-workspace" \
+            --state "$RUNNER_TEMP/writer-state" \
+            --out "$RUNNER_TEMP/writer-out"
+      - name: Preserve bounded patch and result for the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/writer-out/writer.patch
+            ${{ runner.temp }}/writer-out/writer-result.json
+          if-no-files-found: error
+          retention-days: 1
+
+  hosted-publish:
+    name: Publish verified patch and dispatch exact-head validation
+    needs: [prewrite-admission, hosted-coding]
+    if: >-
+      ${{ needs.hosted-coding.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Retrieve receipt and writer output from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/writer-out
+      - name: Apply patch to the PR branch only if the head is unchanged
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, subprocess, urllib.request
+          receipt = json.load(open(os.environ["RUNNER_TEMP"] + "/ckr6-host/ckr6-prewrite-receipt.json"))
+          result = json.load(open(os.environ["RUNNER_TEMP"] + "/writer-out/writer-result.json"))
+          token = os.environ["GITHUB_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def api(method, path, payload=None):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/{path}",
+                  data=None if payload is None else json.dumps(payload).encode(),
+                  headers={"Authorization": f"Bearer {token}",
+                           "Accept": "application/vnd.github+json",
+                           "User-Agent": "agent-os-hosted-writer"},
+                  method=method)
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read() or b"{}")
+          pull = api("GET", f"pulls/{receipt['pr_number']}")
+          if pull["head"]["sha"] != receipt["head_sha"] or pull["draft"] is not True:
+              raise SystemExit("hosted-writer-publish-head-changed")
+          branch = pull["head"]["ref"]
+          patch = os.environ["RUNNER_TEMP"] + "/writer-out/writer.patch"
+          if os.path.getsize(patch) == 0:
+              api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+                  "Hosted writer ran under the reserved claim and produced no "
+                  f"change. Result: `{result['status']}`. No publication."})
+              raise SystemExit(0)
+          ws = os.environ["RUNNER_TEMP"] + "/publish-workspace"
+          subprocess.run(["git", "init", "-q", ws], check=True)
+          subprocess.run(["git", "-C", ws, "remote", "add", "origin",
+              f"https://x-access-token:{token}@github.com/{repo}.git"], check=True)
+          subprocess.run(["git", "-C", ws, "fetch", "-q", "--depth", "1",
+              "origin", receipt["head_sha"]], check=True)
+          subprocess.run(["git", "-C", ws, "checkout", "-q", "FETCH_HEAD"], check=True)
+          subprocess.run(["git", "-C", ws, "apply", "--index", patch], check=True)
+          subprocess.run(["git", "-C", ws, "-c", "user.email=agent-os@users.noreply.github.com",
+              "-c", "user.name=Agent OS hosted writer", "commit", "-qm",
+              f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}"], check=True)
+          new_head = subprocess.check_output(
+              ["git", "-C", ws, "rev-parse", "HEAD"], text=True).strip()
+          # Non-force push: a moved branch rejects instead of being overwritten.
+          subprocess.run(["git", "-C", ws, "push", "-q", "origin",
+              f"HEAD:refs/heads/{branch}"], check=True)
+          api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
+              {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
+               "expected_head_sha": new_head}})
+          api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+              "Hosted writer published one commit under the reserved claim.\n\n"
+              f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
+              f"- Changed paths: {', '.join(result['changed_paths'])}\n"
+              "- Exact-head validation dispatched. Merge remains the owner's call.\n"
+              "- If validation fails, post a fresh CKR6 request and begin-coding "
+              "selector at the new head; the new head binds a new claim."})
+          PY

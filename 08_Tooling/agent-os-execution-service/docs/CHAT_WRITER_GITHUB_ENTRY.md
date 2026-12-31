@@ -4,10 +4,27 @@
 
 **Source implementation:** A common, non-authorizing selector builder is available
 in `agent_os_execution_service.ckr6_chat_writer_entry`. It uses the **existing**
-`/agent-os begin-coding` GitHub Actions prewrite entry. The running writer is
-*not* installed or enabled by this change; a GitHub comment or a green
-prewrite receipt does **not** prove coding happened. Execution still needs the
-owner-provisioned protected Scheduler host and its independent approvals.
+`/agent-os begin-coding` GitHub Actions prewrite entry.
+
+**Hosted execution lane (issue #4563):** the prewrite workflow now also carries
+a GitHub-hosted lane (`ckr6_actions_hosted_writer`): credential preflight
+(boolean only) → create-only native claim-ref reservation (durable one-use
+fence across ephemeral runners; crash/replay/duplicate fails closed, never
+relaunches) → existing Scheduler claim + Claude coding host in-job at the exact
+admitted PR head (provider holds no GitHub write token; scope is the PR's
+existing files, `.github` refused) → separate publish job applying the bounded
+patch only if the PR head is unchanged, then dispatching exact-head validation.
+CI failure repair re-enters through a fresh CKR6 request and begin-coding
+selector at the new head, which binds a new claim. The self-hosted protected
+host job remains intact as the alternative route.
+
+**Enablement is the owner's separate call:** set
+`AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true` and add the
+`AGENT_OS_CKR6_PROVIDER_CREDENTIAL` Actions secret (Anthropic API key for the
+existing Claude coding host). Until both exist, hosted jobs skip or fail
+preflight and no coding happens. `issue_comment` workflows run from `main`, so
+live ingress works only after this change merges; before merge, only the manual
+canary workflow proves the mechanics on disposable targets.
 
 ## Use from any supported chat client with the owner's GitHub connection
 
@@ -47,30 +64,34 @@ authorize a provider. Only the separately installed host owns that selection.
 5. Inspect `.github/workflows/agent-os-ckr6-prewrite.yml` run for that comment.
    The trusted default-branch prewrite job independently verifies the exact
    head, owner, lesson-producer receipts, latest CKR6 request and task digest.
-   It never treats the selector as a grant. The protected `claim-bound-coding`
-   job may execute *only* when its separately provisioned runner, environment,
-   host bindings, original approved Scheduler claim, and explicit enablement
-   all pass. A skipped job means **not executed**.
-6. For actual coding and repair, consume the existing installed writer's
-   Scheduler and provider receipts and its independent exact-head CI/QA
-   evidence. The separate scoped publication grant remains mandatory; an
-   Actions success or a chat-agent summary cannot publish or merge code.
+   It never treats the selector as a grant. Then exactly one execution lane
+   may run: the protected `claim-bound-coding` job (separately provisioned
+   runner/host bindings) or the hosted lane (`hosted-preflight` →
+   `hosted-claim` → `hosted-coding` → `hosted-publish`) when the owner has
+   enabled it. A skipped job means **not executed**.
+6. The publish job posts the new head and changed paths on the PR and
+   dispatches exact-head validation. That CI result is the QA evidence; an
+   Actions success or a chat-agent summary cannot merge code. If validation
+   fails, repair is a fresh CKR6 request plus begin-coding selector at the new
+   head from any calling agent.
 
 ## Verified and unverified boundaries
 
 - **Implemented:** Same entry grammar for four calling agents; live owner/PR
   readback and existing canonical request parser reuse; changed-head and
-  owner-comment edit refusal; focused negative controls.
-- **Not implemented here:** installation/activation of a protected runner,
-  owner secrets or credentials, production model invocation, a Muse or Instinct
-  execution-provider adapter, independent hosted CI/QA, automatic PR creation,
-  and live deployment. Do not silently substitute Claude for an unsupported
-  requested provider.
-- **No separate stack:** This entry has no persistent journal, Scheduler,
-  approval authority, GitHub publishing token, or worker implementation.
+  owner-comment edit refusal; hosted claim fence, Scheduler claim, patch
+  capture/publication mechanics, and focused negative controls.
+- **Not implemented here:** owner enablement (variable + provider secret),
+  a Muse or Instinct execution-provider adapter (they are callers; the
+  provider is the existing Claude coding host — never silently substituted),
+  the protected-host lesson-session lock in the hosted lane (guidance is
+  prompt-carried and launch-recorded; `sufficient` without a resolvable
+  lesson reader fails closed), automatic PR creation, and merge.
+- **No separate stack:** No second Scheduler, approval system, writer, or
+  publisher. Durability is the create-only claim ref plus PR receipts.
 
 ## Rollback
 
-Revert `ckr6_chat_writer_entry.py`, its focused tests and this document.
-This leaves all existing CKR6, GitHub Actions, Scheduler, model workers, and
-publisher behavior unchanged. No migration or credential rotation is needed.
+Disable `AGENT_OS_CKR6_HOSTED_WRITER_ENABLED`, or revert the hosted jobs and
+`ckr6_actions_hosted_writer.py`. Existing CKR6, Scheduler, protected-host, and
+publisher behavior is unchanged. Claim refs already created stay as fences.

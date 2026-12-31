@@ -1,0 +1,69 @@
+name: Agent OS Hosted Writer Canary (manual, disposable)
+
+# Manual-only proof of the hosted writer mechanics on disposable targets:
+# create-only claim reservation single-winner, replay refusal, secret
+# presence booleans, and disposable-branch publication. It never runs a
+# model, never touches a PR branch, and deletes its own claim ref/branch.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agent-os-hosted-writer-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Claim fence and publication mechanics
+    if: github.repository == 'Blummer92/agent-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Claim fence canary (real ref create, replay refusal, cleanup)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer canary \
+            | tee "$RUNNER_TEMP/canary.json"
+          python - <<'PY'
+          import json, os
+          r = json.load(open(os.environ["RUNNER_TEMP"] + "/canary.json"))
+          assert r["reserved"] is True, r
+          assert r["replay_blocked"] is True, r
+          assert r["ref_cleaned"] is True, r
+          assert r["model_called"] is False, r
+          print("provider credential present:", r["provider_credential_present"])
+          PY
+      - name: Disposable-branch publication mechanics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="agent-os-canary/hosted-writer-${GITHUB_RUN_ID}"
+          git config user.email "agent-os@users.noreply.github.com"
+          git config user.name "Agent OS hosted writer canary"
+          git checkout -q -b "$BRANCH"
+          echo "canary ${GITHUB_RUN_ID}" > .hosted-writer-canary
+          git add .hosted-writer-canary
+          git commit -qm "canary: disposable hosted-writer publication proof"
+          git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ":refs/heads/${BRANCH}"
+          echo "disposable branch push and delete verified"

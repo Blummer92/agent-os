@@ -9,10 +9,20 @@ from scripts.agent_os_actions_native_claim import (
 
 HEAD = "a" * 40
 DIGEST = "b" * 64
-EVENT = {"action": "created", "issue": {"number": 4564, "pull_request": {"url": "x"}},
-         "comment": {"id": 900, "body": (
-             f"/agent-os begin-coding {HEAD} issue=4563 request=700 task={DIGEST}"
-         )}}
+EVENT = {
+    "action": "created",
+    "repository": {"full_name": "Blummer92/agent-os"},
+    "sender": {"id": 32861845},
+    "issue": {"number": 4564, "pull_request": {"url": "https://api.github.com/pr"}},
+    "comment": {
+        "id": 900, "user": {"id": 32861845, "login": "Blummer92"},
+        "body": f"/agent-os begin-coding {HEAD} issue=4563 request=700 task={DIGEST}",
+        "created_at": "2026-12-31T00:00:00Z",
+        "updated_at": "2026-12-31T00:00:00Z",
+        "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4564",
+        "html_url": "https://github.com/Blummer92/agent-os/pull/4564#issuecomment-900",
+    },
+}
 RECEIPT = {
     "admitted": True, "write_authorized": False, "worker_executed": False,
     "merge_authorized": False, "reason": "prewrite-ckr6-admitted",
@@ -73,8 +83,12 @@ def test_stale_or_false_admission_blocks_before_write():
 
 
 def test_different_task_has_different_ref():
+    import copy
     altered = dict(RECEIPT, task_digest="c" * 64)
-    assert reservation_ref(EVENT, altered) != reservation_ref(EVENT, RECEIPT)
+    altered_event = copy.deepcopy(EVENT)
+    altered_event["comment"]["body"] = (
+        f"/agent-os begin-coding {HEAD} issue=4563 request=700 task={'c' * 64}")
+    assert reservation_ref(altered_event, altered) != reservation_ref(EVENT, RECEIPT)
 
 
 def test_wrong_readback_is_not_reserved():
