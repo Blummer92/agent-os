@@ -32,7 +32,12 @@ authorize a provider. Only the separately installed host owns that selection.
    ```
 
    Change `--agent` to `muse`, `instinct`, or `claude` for other calling
-   surfaces. The command verifies live PR and owner-comment readback and prints
+   surfaces. This CLI is optional for clients that cannot execute local code:
+   a connected chat agent can use its GitHub reader to verify the same inputs,
+   compute SHA-256 over the **exact complete UTF-8 request comment body**, and
+   construct the identical `/agent-os begin-coding` selector. The GitHub
+   Actions gate then independently verifies every input and refuses unsupported
+   or stale evidence. The command verifies live PR and owner-comment readback and prints
    a **non-authorizing** JSON object with `selector_comment`, the request
    digest, identity, and all authority flags false. A refused read prints only
    a finite reason and exits 2. Do not include tokens in the comment.
