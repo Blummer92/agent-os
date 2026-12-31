@@ -124,6 +124,8 @@ def test_wrong_linked_issue_blocks_before_request_read():
     {"body": "not an issue-start command"},
     {"body": ""},
     {"body": "S" * 20000},
+    {"created_at": None, "updated_at": None},
+    {"created_at": "2026-12-31T05:00:00Z", "updated_at": "2026-12-31T05:00:01Z"},
 ])
 def test_owner_and_request_grammar_are_mandatory(bad):
     original = request()
