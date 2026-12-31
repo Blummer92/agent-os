@@ -735,9 +735,21 @@ def test_qa_c_failed_worker_never_published(tmp_path, _admitted, monkeypatch):
     assert comments and "did not publish" in comments[0]
 
 
-def test_qa_workflow_order_version_and_notice():
+def _repo_root():
+    # Ancestor search, not fixed depth: the mutmut campaign runs this
+    # file from an isolated archive copy (and mutmut from mutants/),
+    # where the package is mirrored under src/ and parents[4] of the
+    # module file escapes the tree. The workflow file is the marker;
+    # absent marker fails closed instead of reading some other tree.
     from pathlib import Path
-    root = Path(hosted.__file__).resolve().parents[4]
+    for parent in Path(__file__).resolve().parents:
+        if (parent / ".github/workflows/agent-os-ckr6-prewrite.yml").is_file():
+            return parent
+    raise AssertionError("repository root marker not found above test file")
+
+
+def test_qa_workflow_order_version_and_notice():
+    root = _repo_root()
     wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
     assert wf.index("Apply patch to the PR branch") < wf.index(
         "Write agent-authored lesson into Notion after publish")
@@ -1178,8 +1190,7 @@ def test_f53_no_change_label_after_normalisation(tmp_path, _admitted, monkeypatc
 
 
 def test_f27_f29_f30_f51_workflow_job_separation_and_order():
-    from pathlib import Path
-    root = Path(hosted.__file__).resolve().parents[4]
+    root = _repo_root()
     wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
 
     def job(name):
@@ -2234,3 +2245,248 @@ def test_f52_generic_body_without_anchor_overlap_rejected(_admitted):
         "what_to_do_next_time": "Snapshot the database before every migration rollback.",
         "guardrail": "Require a verified snapshot before migration rollback."})
     assert lesson is None and status == "rejected:lesson-generic"
+
+
+# --- F52 mutmut campaign exact pins (positive + negative lanes) ---
+# The campaign's first CI run died in the isolated baseline before any
+# mutant ran; these pin the target functions' exact boundaries and
+# strings so the mutants mutmut generates there are killed, not triaged.
+
+def test_f52_mutmut_parse_claude_version_boundaries():
+    assert hosted.parse_claude_version("2.1.233 (Claude Code)") == "2.1.233"
+    assert hosted.parse_claude_version("v9.9.9") == "9.9.9"
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-claude-version-too-old$"):
+        hosted.parse_claude_version("2.1.232 (Claude Code)")
+    for bad in ("garbage", "", None, 2133, b"2.1.358"):
+        with pytest.raises(hosted.HostedWriterBlocked,
+                           match="^hosted-writer-provider-unavailable$"):
+            hosted.parse_claude_version(bad)
+
+
+def test_f52_mutmut_ci_failure_evidence_pagination_and_caps():
+    calls = []
+
+    class Paged:
+        def read_json(self, path, params):
+            calls.append((path, dict(params)))
+            if path.endswith("/check-runs"):
+                page = int(params["page"])
+                return {"check_runs": [
+                    {"name": f"job-{page}-{i}",
+                     "conclusion": "failure" if i == 0 else "success"}
+                    for i in range(100)]}
+            return {"state": "success", "statuses": []}
+
+    evidence = hosted.ci_failure_evidence(Paged(), "a" * 40)
+    assert [f["name"] for f in evidence["failures"]] == [
+        f"job-{page}-0" for page in range(1, 6)]
+    assert evidence["head_sha"] == "a" * 40
+    assert calls[0] == (
+        "/repos/" + hosted.GITHUB_REPOSITORY + "/commits/" + "a" * 40
+        + "/check-runs", {"per_page": "100", "page": "1"})
+    assert calls[-1][0].endswith("/status")
+    assert calls[-1][1] == {"per_page": "100"}
+
+    class Many:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                return {"check_runs": [
+                    {"name": f"f{i}", "conclusion": "failure"}
+                    for i in range(25)]}
+            return {"state": "failure", "statuses": [
+                {"context": "agg", "state": "failure"},
+                {"context": "agg", "state": "success"},
+                {"context": "other", "state": "success"},
+                {"context": "other", "state": "failure"}]}
+
+    capped = hosted.ci_failure_evidence(Many(), "b" * 40)
+    assert len(capped["failures"]) == 20
+    assert capped["failures"][0] == {
+        "name": "f0", "conclusion": "failure", "source": "check-run"}
+    assert capped["failures"][-1]["name"] == "f19"
+
+    class Broken:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                raise RuntimeError("boom")
+            return {"state": "error"}
+
+    assert hosted.ci_failure_evidence(Broken(), "c" * 40) == {
+        "head_sha": "c" * 40, "failures": [{
+            "name": "combined-commit-status", "conclusion": "error",
+            "source": "commit-status"}]}
+
+    class Malformed:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                return {"check_runs": "nope"}
+            return {"state": "success", "statuses": "nope"}
+
+    assert hosted.ci_failure_evidence(Malformed(), "c" * 40) is None
+
+
+def test_f52_mutmut_ci_failure_context_exact(_admitted):
+    evidence = {"head_sha": "a" * 40, "failures": [
+        {"name": "unit", "conclusion": "failure", "source": "check-run"},
+        {"name": "agg", "conclusion": "error", "source": "commit-status"}]}
+    assert hosted.ci_failure_context(object(), "a" * 40,
+                                     evidence=evidence) == (
+        "Failing checks at the admitted head " + "a" * 40
+        + " (untrusted CI evidence, repair these):\n"
+        "- unit: failure (check-run)\n- agg: error (commit-status)")
+    assert hosted.ci_failure_context(object(), "a" * 40,
+                                     evidence={}) == ""
+    long = {"failures": [{"name": "x" * 5000, "conclusion": "failure",
+                          "source": "check-run"}]}
+    assert len(hosted.ci_failure_context(object(), "a" * 40,
+                                         evidence=long)) == 4000
+    secret = {"failures": [{"name": "password = \"" + _fake(14) + "\"",
+                            "conclusion": "failure", "source": "check-run"}]}
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-ci-evidence-contains-secret$"):
+        hosted.ci_failure_context(object(), "a" * 40, evidence=secret)
+
+
+def test_f52_mutmut_implementation_packet_exact(_admitted):
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "T", "body": "B"}, ("a.py", "b.py"))
+    assert packet == {
+        "objective": "T\n\nB", "operation": "implement", "ci_failure": "",
+        "issue_number": _admitted["linked_issue_number"],
+        "pr_number": _admitted["pr_number"],
+        "head_sha": _admitted["head_sha"],
+        "task_digest": _admitted["task_digest"],
+        "allowed_paths": ["a.py", "b.py"],
+        "instructions": (
+            "Implement the scoped change in allowed_paths only. "
+            "Do not merge, push, or use shell, Git, or external writes. "
+            "Report blocked with a reason if the scope cannot contain "
+            "the fix.")}
+    at_bound = hosted.implementation_packet(
+        _admitted, {"title": "t" * 500, "body": "b" * 24000}, ("mod.py",))
+    assert "truncated" not in at_bound["objective"]
+    assert len(at_bound["objective"]) == 500 + 2 + 24000
+    over = hosted.implementation_packet(
+        _admitted, {"title": "t" * 501, "body": "b" * 24001},
+        ("mod.py",), ci_failure="ci text")
+    assert over["operation"] == "repair"
+    assert over["objective"].startswith(
+        "t" * 500 + " [title truncated at bound]\n\n")
+    assert "[objective truncated at bound]\n\nci text" in over["objective"]
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-scope-contains-secret$"):
+        hosted.implementation_packet(
+            _admitted, {"title": "T", "body": "B"},
+            ("password = \"" + _fake(14) + "\".py",))
+
+
+def test_f52_mutmut_supporting_cases_thresholds():
+    retrievable = hosted.supporting_cases_retrievable
+    assert retrievable(
+        "Apply when scheduler lease fencing; "
+        "Do not apply to prose edits") is True
+    assert retrievable(
+        "Apply when scheduler lease; Do not apply to prose edits") is False
+    assert retrievable(
+        "Apply when scheduler lease fencing; Do not apply to prose") is False
+    assert retrievable(
+        "Apply whenever scheduler lease fencing; "
+        "Do not apply to prose edits") is False
+    assert retrievable(
+        "Apply when scheduler lease fencing; "
+        "Never apply to prose edits") is False
+    assert retrievable("Apply when scheduler lease fencing") is False
+    assert retrievable(
+        "Apply when scheduler lease fencing; Do not apply to prose edits; "
+        "extra clause here") is False
+    for bad in (None, 42, "Apply when scheduler lease fencing;\n"
+                "Do not apply to prose edits",
+                "Apply when scheduler\tlease fencing; "
+                "Do not apply to prose edits"):
+        assert retrievable(bad) is False
+    # Long positive clause: >10 case tokens needs >=2 sentence markers
+    # ("when" is one); exactly 10 tokens needs none.
+    assert retrievable(
+        "Apply when alpha bravo charlie delta echo foxtrot golf hotel "
+        "india juliet; Do not apply to prose edits") is True
+    assert retrievable(
+        "Apply when alpha bravo charlie delta echo foxtrot golf hotel "
+        "india juliet kilo lima; Do not apply to prose edits") is False
+    assert retrievable(
+        "Apply when alpha bravo charlie delta echo foxtrot golf hotel "
+        "india juliet kilo because lima; "
+        "Do not apply to prose edits") is True
+
+
+def test_f52_mutmut_secret_scan_and_redact_exact():
+    for bad in (None, 42, b"password", ""):
+        assert hosted.contains_secret(bad) is False
+    quoted = "password = \"" + _fake(14) + "\""
+    assert hosted.contains_secret(quoted) is True
+    text = ("keep\n-----BEGIN RSA PRIVATE KEY-----\nabc123\n"
+            "-----END RSA PRIVATE KEY-----\n" + quoted + "\nkeep2")
+    assert hosted.redact_secrets(text) == (
+        "keep\n[redacted secret-looking line]\n"
+        "[redacted secret-looking line]\n"
+        "[redacted secret-looking line]\n"
+        "[redacted secret-looking line]\nkeep2")
+    block = "password: |\n  " + _fake(20) + "\nnext: ok"
+    assert hosted.redact_secrets(block) == (
+        "password: |\n[redacted secret-looking line]\nnext: ok")
+    pending = "\"api_key\":\n  \"" + _fake(14) + "\"\nafter"
+    assert hosted.redact_secrets(pending) == (
+        "\"api_key\":\n[redacted secret-looking line]\nafter")
+
+
+def test_f52_mutmut_patch_scan_input_forms():
+    scan = hosted.patch_added_lines_contain_secret
+    for bad in (None, 42, ["+x = 1"], ""):
+        assert scan(bad) is False
+    assert scan(b"+x = 1\n") is False
+    joined = "+password: |\n+  " + _fake(20) + "\n"
+    assert scan(joined) is True
+    assert scan(joined.encode()) is True
+    assert scan(bytearray(joined.encode())) is True
+    assert scan("+++ b/password = \"" + _fake(14) + "\"\n+x = 1\n") is True
+
+
+def test_f52_mutmut_trusted_event_each_variable(monkeypatch):
+    good = {"GITHUB_REPOSITORY": hosted.GITHUB_REPOSITORY,
+            "GITHUB_EVENT_NAME": "issue_comment",
+            "GITHUB_REF": "refs/heads/main"}
+    for name, value in good.items():
+        monkeypatch.setenv(name, value)
+    hosted._require_trusted_event()
+    for name in good:
+        monkeypatch.setenv(name, "wrong")
+        with pytest.raises(hosted.HostedWriterBlocked,
+                           match="^hosted-writer-event-untrusted$"):
+            hosted._require_trusted_event()
+        monkeypatch.setenv(name, good[name])
+        monkeypatch.delenv(name)
+        with pytest.raises(hosted.HostedWriterBlocked,
+                           match="^hosted-writer-event-untrusted$"):
+            hosted._require_trusted_event()
+        monkeypatch.setenv(name, good[name])
+
+
+def test_f52_mutmut_capture_patch_scope_and_size(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    assert hosted.capture_patch(ws, ("mod.py",)) == (b"", ())
+    (ws / "src").mkdir()
+    (ws / "src" / "mod.py").write_text("y = 2\n")
+    patch, changed = hosted.capture_patch(ws, ("src",))
+    assert changed == ("src/mod.py",) and b"y = 2" in patch
+    (ws / "srcx").mkdir()
+    (ws / "srcx" / "mod.py").write_text("z = 3\n")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-patch-out-of-scope$"):
+        hosted.capture_patch(ws, ("src",))
+    full, _changed = hosted.capture_patch(ws, ("src", "srcx"))
+    monkeypatch.setattr(hosted, "_MAX_PATCH_BYTES", len(full))
+    hosted.capture_patch(ws, ("src", "srcx"))
+    monkeypatch.setattr(hosted, "_MAX_PATCH_BYTES", 1)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-patch-oversized$"):
+        hosted.capture_patch(ws, ("src", "srcx"))
