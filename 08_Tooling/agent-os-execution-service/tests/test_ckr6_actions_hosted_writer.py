@@ -2302,6 +2302,10 @@ def test_f52_mutmut_ci_failure_evidence_pagination_and_caps():
         + "/check-runs", {"per_page": "100", "page": "1"})
     assert calls[-1][0].endswith("/status")
     assert calls[-1][1] == {"per_page": "100"}
+    # Exactly pages 1-5, then the status read: no page is skipped,
+    # repeated, or read past the bound.
+    assert [params.get("page") for _path, params in calls] == [
+        "1", "2", "3", "4", "5", None]
 
     class Many:
         def read_json(self, path, params):
@@ -2596,3 +2600,208 @@ def test_negative_mutmut_capture_patch_exact(tmp_path, monkeypatch):
         b"patch-bytes", ("mod.py",))
     assert calls == [(ws, ("add", "-A", "--", "mod.py")),
                      (ws, ("diff", "--cached", "--binary"))]
+
+
+# --- Positive-lane mutmut survivors at 8432d921: exact pins ---
+# Each assertion is the smallest input that distinguishes the surviving
+# mutant from the original. The two timeout mutants were in the
+# check-run pagination loop (increment/break mutations hung the
+# unbounded fakes); pagination is now a bounded page range, and the
+# exact call sequences below kill its skip/repeat/overrun mutants
+# instead of hanging.
+
+def test_positive_mutmut_parse_claude_version_minimum_source(monkeypatch):
+    import sys
+    import types
+
+    name = "workflow_scheduler.execution.claude_code_executor_adapter"
+    # The minimum comes from the adapter, not the fallback: with an
+    # adapter minimum of 3.0.0, 2.9.9 is too old even though it is
+    # above the 2.1.233 fallback.
+    fake = types.ModuleType(name)
+    fake.MINIMUM_CLAUDE_CODE_VERSION = (3, 0, 0)
+    monkeypatch.setitem(sys.modules, name, fake)
+    assert hosted.parse_claude_version("3.0.0 (Claude Code)") == "3.0.0"
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-claude-version-too-old$"):
+        hosted.parse_claude_version("2.9.9 (Claude Code)")
+    # When the adapter cannot be imported, the fallback minimum is
+    # exactly 2.1.233: that version passes, one patch below refuses.
+    monkeypatch.setitem(sys.modules, name, None)
+    assert hosted.parse_claude_version("2.1.233 (Claude Code)") == "2.1.233"
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-claude-version-too-old$"):
+        hosted.parse_claude_version("2.1.232 (Claude Code)")
+
+
+def test_positive_mutmut_ci_failure_evidence_exact_sources():
+    calls = []
+
+    class Transport:
+        def __init__(self, check, status):
+            self.check = check
+            self.status = status
+
+        def read_json(self, path, params):
+            calls.append((path, dict(params)))
+            return self.check if path.endswith("/check-runs") else self.status
+
+    class DictSubclass(dict):
+        pass
+
+    head = "a" * 40
+    check_path = ("/repos/" + hosted.GITHUB_REPOSITORY + "/commits/"
+                  + head + "/check-runs")
+    status_path = ("/repos/" + hosted.GITHUB_REPOSITORY + "/commits/"
+                   + head + "/status")
+    both_calls = [(check_path, {"per_page": "100", "page": "1"}),
+                  (status_path, {"per_page": "100"})]
+    failure_run = {"name": "unit", "conclusion": "failure"}
+    # Only an exact dict is a check-run payload: a dict subclass is
+    # malformed, so its failures are not read, but the status source
+    # is still consulted exactly once.
+    calls.clear()
+    assert hosted.ci_failure_evidence(
+        Transport(DictSubclass(check_runs=[failure_run]),
+                  {"state": "success", "statuses": []}), head) is None
+    assert calls == both_calls
+    # Same exactness on the status payload.
+    calls.clear()
+    assert hosted.ci_failure_evidence(
+        Transport({"check_runs": []},
+                  DictSubclass(state="failure", statuses=[
+                      {"context": "agg", "state": "failure"}])),
+        head) is None
+    assert calls == both_calls
+    # A malformed check-run page stops pagination without discarding
+    # the status source: a combined "failure" status (no per-context
+    # list) is itself failure evidence.
+    calls.clear()
+    assert hosted.ci_failure_evidence(
+        Transport({"check_runs": "nope"}, {"state": "failure"}), head) == {
+        "head_sha": head, "failures": [{
+            "name": "combined-commit-status", "conclusion": "failure",
+            "source": "commit-status"}]}
+    assert calls == both_calls
+    # A short check-run page is the last page: exactly one check-run
+    # read, then the status read.
+    calls.clear()
+    assert hosted.ci_failure_evidence(
+        Transport({"check_runs": [failure_run]},
+                  {"state": "success", "statuses": []}), head) == {
+        "head_sha": head, "failures": [{
+            "name": "unit", "conclusion": "failure",
+            "source": "check-run"}]}
+    assert calls == both_calls
+
+
+def test_positive_mutmut_ci_failure_evidence_status_list_exact():
+    def evidence_for(statuses):
+        class Transport:
+            def read_json(self, path, params):
+                if path.endswith("/check-runs"):
+                    return {"check_runs": []}
+                return {"state": "failure", "statuses": statuses}
+
+        return hosted.ci_failure_evidence(Transport(), "a" * 40)
+
+    agg_failure = {"context": "agg", "state": "failure"}
+    other_failure = {"context": "other", "state": "failure"}
+    expected_other = {"head_sha": "a" * 40, "failures": [{
+        "name": "other", "conclusion": "failure",
+        "source": "commit-status"}]}
+    # A non-dict status entry is skipped, not the end of the list.
+    assert evidence_for(["junk", other_failure]) == expected_other
+    # The newest status per context wins: a later duplicate failure
+    # for a context already seen as success is ignored, and scanning
+    # continues to later contexts.
+    assert evidence_for([{"context": "agg", "state": "success"},
+                         agg_failure, other_failure]) == expected_other
+    assert evidence_for([{"context": "agg", "state": "success"},
+                         agg_failure]) is None
+
+
+def test_positive_mutmut_ci_failure_context_exact_head_and_scan():
+    calls = []
+
+    class Transport:
+        def read_json(self, path, params):
+            calls.append((path, dict(params)))
+            if path.endswith("/check-runs"):
+                return {"check_runs": [
+                    {"name": "unit", "conclusion": "failure"}]}
+            return {"state": "success", "statuses": []}
+
+    # With no evidence supplied, evidence is read for exactly the
+    # admitted head, and the context names that head.
+    assert hosted.ci_failure_context(Transport(), "a" * 40) == (
+        "Failing checks at the admitted head " + "a" * 40
+        + " (untrusted CI evidence, repair these):\n"
+        "- unit: failure (check-run)")
+    assert calls == [
+        ("/repos/" + hosted.GITHUB_REPOSITORY + "/commits/" + "a" * 40
+         + "/check-runs", {"per_page": "100", "page": "1"}),
+        ("/repos/" + hosted.GITHUB_REPOSITORY + "/commits/" + "a" * 40
+         + "/status", {"per_page": "100"})]
+    # The secret scan covers exactly the first 20 failures (the cap
+    # ci_failure_evidence itself returns): a secret-looking name in
+    # the 20th failure refuses, in the 21st it is outside the scan.
+    clean = [{"name": f"job-{i}", "conclusion": "failure",
+              "source": "check-run"} for i in range(19)]
+    secret = {"name": "password = \"" + _fake(14) + "\"",
+              "conclusion": "failure", "source": "check-run"}
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-ci-evidence-contains-secret$"):
+        hosted.ci_failure_context(
+            object(), "a" * 40, evidence={"failures": clean + [secret]})
+    context = hosted.ci_failure_context(
+        object(), "a" * 40,
+        evidence={"failures": clean + [clean[0], secret]})
+    assert len(context.splitlines()) == 22
+
+
+def test_positive_mutmut_implementation_packet_missing_and_bound(
+        _admitted):
+    # A missing title or body contributes nothing to the objective.
+    assert hosted.implementation_packet(
+        _admitted, {"title": None, "body": "B"},
+        ("mod.py",))["objective"] == "B"
+    assert hosted.implementation_packet(
+        _admitted, {"title": "T", "body": None},
+        ("mod.py",))["objective"] == "T"
+    assert hosted.implementation_packet(
+        _admitted, {}, ("mod.py",))["objective"] == ""
+    # An over-bound body is cut so body plus truncation marker is
+    # exactly the packet bound, not the bound plus the marker.
+    marker = "\n[objective truncated at bound]"
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "", "body": "b" * 30000}, ("mod.py",))
+    assert packet["objective"] == "b" * (24000 - len(marker)) + marker
+    assert len(packet["objective"]) == 24000
+
+
+def test_positive_mutmut_supporting_cases_exact():
+    retrievable = hosted.supporting_cases_retrievable
+    # "X" is an ordinary letter, not a forbidden control character;
+    # carriage return is forbidden like newline and tab.
+    assert retrievable(
+        "Apply when Xray scheduler lease fencing; "
+        "Do not apply to prose edits") is True
+    assert retrievable(
+        "Apply when scheduler\rlease fencing; "
+        "Do not apply to prose edits") is False
+    # Exactly 11 case tokens is already a long clause: with only
+    # "when" as a sentence marker it is a keyword list, not a
+    # sentence, and is refused.
+    assert retrievable(
+        "Apply when alpha bravo charlie delta echo foxtrot golf hotel "
+        "india juliet kilo; Do not apply to prose edits") is False
+    # Every sentence marker counts: a long clause whose only markers
+    # are "when" plus this word is a sentence. Corrupting any one
+    # marker word leaves "when" alone and the clause is refused.
+    for marker in ("is", "are", "was", "were", "but", "so", "because",
+                   "while", "after", "before", "without", "until"):
+        assert retrievable(
+            "Apply when alpha bravo charlie delta echo foxtrot golf "
+            f"hotel india juliet kilo {marker} lima; "
+            "Do not apply to prose edits") is True, marker

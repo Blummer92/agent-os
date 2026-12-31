@@ -639,8 +639,8 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
     """
     failures: list[dict[str, str]] = []
     try:
-        page = 1
-        while page <= 5:
+        # Bounded exact-head pagination: at most five check-run pages.
+        for page in range(1, 6):
             data = transport.read_json(
                 f"/repos/{GITHUB_REPOSITORY}/commits/{head_sha}/check-runs",
                 {"per_page": "100", "page": str(page)})
@@ -655,7 +655,6 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
                 and r.get("conclusion") in ("failure", "timed_out", "cancelled"))
             if len(runs) < 100:
                 break
-            page += 1
     except Exception:
         pass
     try:
