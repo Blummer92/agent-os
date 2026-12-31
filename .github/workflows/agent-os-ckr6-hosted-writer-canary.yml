@@ -26,15 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install runtime
-        run: |
-          set -euo pipefail
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
+        uses: ./.github/actions/install-ckr6-runtime
       - name: Claim fence canary (real ref create, replay refusal, cleanup)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -80,15 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install runtime
-        run: |
-          set -euo pipefail
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
+        uses: ./.github/actions/install-ckr6-runtime
       - name: Bounded real provider call (exact-reply proof, no secret output)
         env:
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}

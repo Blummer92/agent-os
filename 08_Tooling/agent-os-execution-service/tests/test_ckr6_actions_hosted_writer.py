@@ -52,6 +52,18 @@ def _result(request, changed=("mod.py",)):
     )
 
 
+def test_github_api_request_is_canonical_shape():
+    req = hosted._github_api_request("tok", "POST", "issues/1/comments",
+                                     {"body": "x"})
+    assert req.full_url == ("https://api.github.com/repos/"
+                            "Blummer92/agent-os/issues/1/comments")
+    assert req.method == "POST"
+    assert req.data == b'{"body": "x"}'
+    assert req.headers["Authorization"] == "Bearer tok"
+    assert req.headers["Accept"] == "application/vnd.github+json"
+    assert hosted._github_api_request("tok", "GET", "pulls/1").data is None
+
+
 def test_coding_stage_settles_claim_and_captures_patch(tmp_path, _admitted):
     ws = _workspace(tmp_path)
     calls = []

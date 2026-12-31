@@ -53,6 +53,8 @@ _MAX_JSON_BYTES = 1024 * 1024
 _MAX_PATCH_BYTES = 1024 * 1024
 _MAX_PACKET_CHARS = 24000
 _FORBIDDEN = (".github",)
+_GITHUB_API = "https://api.github.com"
+_NOTION_API = "https://api.notion.com/v1"
 
 # Secret scan (QA 13, F31/F32/F33/F56). No maintained scanner (gitleaks,
 # detect-secrets, trufflehog) exists in this repo and no new dependency is
@@ -583,6 +585,19 @@ def reserve_once(event: object, receipt: object, *, source_sha: object,
     return {**out, "status": "reserved", "reason": "native-claim-reserved"}
 
 
+def _github_api_request(token: str, method: str, path: str,
+                        payload: object = None):
+    """One canonical GitHub REST request shape (desloppify fold)."""
+    import urllib.request
+    return urllib.request.Request(
+        f"{_GITHUB_API}/repos/{GITHUB_REPOSITORY}/{path}",
+        data=None if payload is None else json.dumps(payload).encode(),
+        headers={"Accept": "application/vnd.github+json",
+                 "Authorization": f"Bearer {token}",
+                 "User-Agent": "agent-os-hosted-writer"},
+        method=method)
+
+
 class GitHubRefClient:
     """GitHub REST create-only ref port; no UPDATE, DELETE or token logging."""
 
@@ -594,13 +609,7 @@ class GitHubRefClient:
     def _request(self, method: str, path: str, payload: object = None) -> object:
         import urllib.error
         import urllib.request
-        req = urllib.request.Request(
-            f"https://api.github.com/repos/{GITHUB_REPOSITORY}/{path}",
-            data=None if payload is None else json.dumps(payload).encode(),
-            headers={"Accept": "application/vnd.github+json",
-                     "Authorization": f"Bearer {self._token}",
-                     "User-Agent": "agent-os-hosted-writer"},
-            method=method)
+        req = _github_api_request(self._token, method, path, payload)
         try:
             with urllib.request.urlopen(req, timeout=15) as response:
                 raw = response.read(8193)
@@ -1598,7 +1607,7 @@ def _cli_canary(args: argparse.Namespace) -> dict:
     # Disposable canary ref cleanup; production claim refs are never deleted.
     import urllib.request
     req = urllib.request.Request(
-        f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/"
+        f"{_GITHUB_API}/repos/{GITHUB_REPOSITORY}/git/refs/"
         + first["ref"].removeprefix("refs/"),
         headers={"Authorization": f"Bearer {token}",
                  "Accept": "application/vnd.github+json",
@@ -1655,7 +1664,7 @@ def _cli_notion_probe(args: argparse.Namespace) -> dict:
         return result
     import urllib.request
     req = urllib.request.Request(
-        f"https://api.notion.com/v1/data_sources/{source}",
+        f"{_NOTION_API}/data_sources/{source}",
         headers={"Authorization": f"Bearer {token}",
                  "Notion-Version": "2025-09-03"},
         method="GET")
@@ -2454,7 +2463,7 @@ def _notion_request(token: str, method: str, path: str,
     import urllib.error
     import urllib.request
     req = urllib.request.Request(
-        "https://api.notion.com/v1" + path, method=method,
+        _NOTION_API + path, method=method,
         data=None if payload is None else json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {token}",
                  "Notion-Version": "2025-09-03",
@@ -2813,13 +2822,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         raise HostedWriterBlocked("hosted-writer-publish-token-missing")
 
     def api(method: str, path: str, payload: object = None) -> dict:
-        req = urllib.request.Request(
-            f"https://api.github.com/repos/{GITHUB_REPOSITORY}/{path}",
-            data=None if payload is None else json.dumps(payload).encode(),
-            headers={"Authorization": f"Bearer {token}",
-                     "Accept": "application/vnd.github+json",
-                     "User-Agent": "agent-os-hosted-writer"},
-            method=method)
+        req = _github_api_request(token, method, path, payload)
         with urllib.request.urlopen(req, timeout=30) as response:
             return json.loads(response.read() or b"{}")
 
