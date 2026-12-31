@@ -1446,7 +1446,10 @@ def test_f56_lesson_about_tokens_accepted(_admitted):
 
 def test_scanner_source_itself_is_clean():
     from pathlib import Path
-    source = Path(hosted.__file__).read_text()
+    path = Path(hosted.__file__)
+    if "mutants" in path.parts:  # mutmut instrumented copy: scan original
+        path = Path(*[x for x in path.parts if x != "mutants"])
+    source = path.read_text()
     assert not hosted.contains_secret(source)
     assert hosted.redact_secrets(source) == source.rstrip("\n")
 

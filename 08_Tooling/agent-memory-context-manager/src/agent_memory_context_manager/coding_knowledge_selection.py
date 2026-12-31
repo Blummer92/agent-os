@@ -1320,7 +1320,7 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
             # failure noun ("no failed repair attempt") still evidences
             # nothing because no execution subject/verb pair is present.
             if not exclusion and _negated_failure_report(clause):
-                tokens |= _applicability_tokens(clause, exclusion=exclusion)
+                tokens |= _applicability_tokens(clause)
             continue  # negated segment: asserts the opposite, evidences nothing
         for subclause in subclauses:
             if _HINT_PRE_STATE.search(subclause):
