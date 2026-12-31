@@ -47,7 +47,7 @@ class Launch:
         self.log, self.receipts = tmp_path / "launches.jsonl", {}
         program = tmp_path / "bin" / "claude"
         program.parent.mkdir()
-        result = verified_result(request, files_inspected=("src/b.py",), files_changed=(),
+        result = verified_result(request, files_inspected=("src/b.py",), files_changed=("src/b.py",),
                                  result_sha_or_none=None, patch_identity_or_none=None)
         program.write_text(WORKER.format(python=sys.executable, log=str(self.log),
                                          result=json.dumps({**result.to_dict(), "result_id": ""})))
@@ -61,7 +61,8 @@ class Launch:
             receipt_reader=lambda bound: self.receipts.get(bound.request_id),
             workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
                 repository=bound.repository, base_sha=bound.base_sha,
-                workspace_identity=bound.workspace_identity, changed_paths=()))
+                workspace_identity=bound.workspace_identity,
+                changed_paths=("src/b.py",) if self.log.exists() else ()))
 
     def prompts(self):
         if not self.log.exists():

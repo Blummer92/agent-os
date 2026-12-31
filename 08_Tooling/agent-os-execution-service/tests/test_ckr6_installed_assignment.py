@@ -1294,7 +1294,9 @@ def test_a_blocked_worker_says_why(host, monkeypatch):
     # The same approval carries a fresh request once the cause is fixed.
     Path(run.binary).write_text(Path(run.binary).read_text()
                                 .replace("status=CodingWorkerStatus.BLOCKED", "status=CodingWorkerStatus.COMPLETED")
-                                .replace("blocked_reason_or_none='needs-context-file'", "blocked_reason_or_none=None"))
+                                .replace("blocked_reason_or_none='needs-context-file'", "blocked_reason_or_none=None")
+                                .replace("    pass\n", "    " + base.EDIT + "\n")
+                                .replace("files_changed=()", "files_changed=('src/b.py',)"))
     run.log.write_text("")
     assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
     run.request = replace(run.request, request_id="", task_id="stage-b-2")

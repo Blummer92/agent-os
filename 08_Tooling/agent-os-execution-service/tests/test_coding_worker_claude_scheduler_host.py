@@ -232,9 +232,10 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
             changed_paths=tuple(workspace_paths),
         ),
     )
-    result = verified_result(request, files_changed=())
+    result = verified_result(request)
     def native_run(*args, **kwargs):
         launches.append(request.request_id)
+        workspace_paths.extend(result.files_changed)
         return _process_result()
     monkeypatch.setattr(
         "agent_os_execution_service.coding_worker_claude_scheduler_host.run_bounded_posix_process",
