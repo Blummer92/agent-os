@@ -40,7 +40,6 @@ import ssl
 from dataclasses import dataclass, field
 from typing import Iterator
 
-WIRES = frozenset({"agent-os-v1", "anthropic-messages", "openai-responses"})
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TIMEOUT_SECONDS = 120.0
@@ -113,11 +112,11 @@ class HttpProviderBackend:
         if (type(max_response_bytes) is not int or isinstance(max_response_bytes, bool)
                 or not 0 < max_response_bytes <= MAX_RESPONSE_BYTES_CEILING):
             raise ValueError("provider max_response_bytes is invalid")
-        if wire not in WIRES:
+        spec = self._WIRES.get(wire)
+        if spec is None:
             raise ValueError("provider wire is invalid")
-        if wire in ("anthropic-messages", "openai-responses") and (
-                type(model) is not str
-                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
+        if spec[1] and (type(model) is not str
+                        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
             raise ValueError(f"provider model is required for the {wire} wire")
         if type(max_tokens) is not int or isinstance(max_tokens, bool) or not 0 < max_tokens <= _MAX_TOKENS_CEILING:
             raise ValueError("provider max_tokens is invalid")
@@ -129,7 +128,7 @@ class HttpProviderBackend:
             raise ValueError("provider ca_data is invalid")
         self._host, self._port, self._credential, self._timeout = host, port, credential, float(timeout)
         self._scheme, self._wire, self._model, self._max_tokens = scheme, wire, model, max_tokens
-        self._max = max_response_bytes
+        self._max, self._spec = max_response_bytes, spec
         self._base_path = base_path
         self._context: ssl.SSLContext | None = None
         if scheme == "https":
@@ -152,7 +151,7 @@ class HttpProviderBackend:
         return http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
 
     def _headers(self) -> dict[str, str]:
-        if self._wire == "anthropic-messages":
+        if self._spec[2] == "x-api-key":
             return {"x-api-key": self._credential, "anthropic-version": ANTHROPIC_VERSION,
                     "content-type": "application/json"}
         return {"Authorization": "Bearer " + self._credential, "Content-Type": "application/json"}
@@ -227,25 +226,11 @@ class HttpProviderBackend:
         if type(prompt) is not str:
             raise ProviderError("provider-request-invalid")
         sent: list[bytes] = []
-        if self._wire == "anthropic-messages":
-            conn, response = self._post("/v1/messages", {
-                "model": self._model, "max_tokens": self._max_tokens,
-                "messages": [{"role": "user", "content": prompt}]}, sent=sent)
-            request_id = self._request_id(response)
-            text = self._anthropic_text(self._json(self._read_bounded(conn, response)))
-        elif self._wire == "openai-responses":
-            conn, response = self._post("/v1/responses", {
-                "model": self._model, "input": prompt, "store": False,
-                "max_output_tokens": self._max_tokens}, sent=sent)
-            request_id = self._request_id(response)
-            text = self._openai_text(self._json(self._read_bounded(conn, response)))
-        else:
-            conn, response = self._post("/v1/complete", {"prompt": prompt}, sent=sent)
-            request_id = self._request_id(response)
-            payload = self._json(self._read_bounded(conn, response))
-            if not isinstance(payload, dict) or type(payload.get("text")) is not str:
-                raise ProviderError("provider-response-invalid")
-            text = payload["text"]
+        conn, response = self._post(self._spec[0], self._spec[5](prompt, self._model, self._max_tokens), sent=sent)
+        request_id = self._request_id(response)
+        text = self._spec[3](self._json(self._read_bounded(conn, response)))
+        if type(text) is not str:
+            raise ProviderError("provider-response-invalid")
         return text, ProviderDelivery(
             self._sent_prompt(sent[0]), hashlib.sha256(sent[0]).hexdigest(), request_id)
 
@@ -259,10 +244,7 @@ class HttpProviderBackend:
 
     def _sent_prompt(self, body: bytes) -> str:
         """The prompt as it exists in the transmitted bytes (independent of the caller's string)."""
-        sent = self._json(body)
-        if self._wire == "anthropic-messages":
-            return sent["messages"][0]["content"]
-        return sent["input"] if self._wire == "openai-responses" else sent["prompt"]
+        return self._spec[4](self._json(body))
 
     @staticmethod
     def _anthropic_text(payload: object) -> str:
@@ -311,6 +293,18 @@ class HttpProviderBackend:
         if not parts:
             raise ProviderError("provider-response-invalid")
         return "".join(parts)
+
+    # One row per wire: path, model-required, auth, parser, prompt extractor, payload(prompt, model, tokens).
+    _WIRES = {
+        "agent-os-v1": ("/v1/complete", False, "bearer",
+            lambda payload: payload.get("text") if isinstance(payload, dict) else None,
+            lambda s: s["prompt"], lambda p, m, t: {"prompt": p}),
+        "anthropic-messages": ("/v1/messages", True, "x-api-key", _anthropic_text,
+            lambda s: s["messages"][0]["content"],
+            lambda p, m, t: {"model": m, "max_tokens": t, "messages": [{"role": "user", "content": p}]}),
+        "openai-responses": ("/v1/responses", True, "bearer", _openai_text, lambda s: s["input"],
+            lambda p, m, t: {"model": m, "input": p, "store": False, "max_output_tokens": t}),
+    }
 
     def stream(self, prompt: str) -> Iterator[str]:
         """Lazy: the single request is sent at the first ``next()``, inside the gateway's
