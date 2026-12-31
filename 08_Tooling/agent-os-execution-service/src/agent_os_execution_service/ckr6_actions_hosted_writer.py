@@ -50,6 +50,109 @@ class HostedWriterBlocked(ValueError):
     """One finite, content-free refusal code."""
 
 
+
+class RefAlreadyExists(Exception):
+    """GitHub reports a ref collision; do not create a second claim."""
+
+
+def reservation_ref(event: object, receipt: object) -> str:
+    """Bind a persistent one-use ref to the immutable owner task and PR head."""
+    if not receipt_is_admitted(receipt, event):
+        raise HostedWriterBlocked("native-claim-ckr6-unverified")
+    digest, head = receipt["task_digest"], receipt["head_sha"]  # type: ignore[index]
+    canonical = "\0".join((
+        GITHUB_REPOSITORY, str(receipt["linked_issue_number"]),  # type: ignore[index]
+        str(receipt["pr_number"]), head, digest,  # type: ignore[index]
+    )).encode("ascii")
+    return "refs/heads/agent-os-claims/" + hashlib.sha256(
+        b"agent-os-native-claim:v1\0" + canonical).hexdigest()
+
+
+def reserve_once(event: object, receipt: object, *, source_sha: object,
+                 attempt: object, create_ref: Callable, read_ref: Callable) -> dict:
+    """One exact reservation or a final refusal; never retry a write."""
+    import re
+    name = reservation_ref(event, receipt)
+    if (type(source_sha) is not str
+            or not re.fullmatch(r"[0-9a-f]{40}", source_sha)
+            or type(attempt) is not int or attempt != 1):
+        raise HostedWriterBlocked("native-claim-source-or-attempt-invalid")
+    out: dict[str, object] = {
+        "schema": "agent-os-native-execution-reservation/v1",
+        "ref": name, "status": "blocked", "scheduler_claim_verified": False,
+        "worker_executed": False, "publication_authorized": False,
+        "merge_authorized": False,
+    }
+    try:
+        created = create_ref(name, source_sha)
+    except RefAlreadyExists:
+        try:
+            prior = read_ref(name)
+        except Exception:
+            return {**out, "reason": "native-claim-existing-unreadable"}
+        return {**out, "reason": (
+            "native-claim-already-reserved" if prior == source_sha
+            else "native-claim-existing-source-mismatch")}
+    except Exception:
+        return {**out, "reason": "native-claim-outcome-uncertain"}
+    if created != (name, source_sha):
+        return {**out, "reason": "native-claim-create-unconfirmed"}
+    try:
+        observed = read_ref(name)
+    except Exception:
+        return {**out, "reason": "native-claim-readback-unavailable"}
+    if observed != source_sha:
+        return {**out, "reason": "native-claim-readback-mismatch"}
+    return {**out, "status": "reserved", "reason": "native-claim-reserved"}
+
+
+class GitHubRefClient:
+    """GitHub REST create-only ref port; no UPDATE, DELETE or token logging."""
+
+    def __init__(self, token: str):
+        if type(token) is not str or not token:
+            raise HostedWriterBlocked("native-claim-token-missing")
+        self._token = token
+
+    def _request(self, method: str, path: str, payload: object = None) -> object:
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPOSITORY}/{path}",
+            data=None if payload is None else json.dumps(payload).encode(),
+            headers={"Accept": "application/vnd.github+json",
+                     "Authorization": f"Bearer {self._token}",
+                     "User-Agent": "agent-os-hosted-writer"},
+            method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as response:
+                raw = response.read(8193)
+                if not 0 < len(raw) <= 8192:
+                    raise HostedWriterBlocked("native-claim-api-response-invalid")
+                return json.loads(raw)
+        except urllib.error.HTTPError as exc:
+            if method == "POST" and exc.code == 422:
+                raise RefAlreadyExists() from None
+            raise HostedWriterBlocked("native-claim-github-api-unavailable") from None
+
+    @staticmethod
+    def _ref(result: object) -> tuple:
+        if type(result) is not dict or type(result.get("object")) is not dict:
+            raise HostedWriterBlocked("native-claim-api-response-invalid")
+        return result.get("ref"), result["object"].get("sha")
+
+    def create_ref(self, name: str, sha: str) -> tuple:
+        return self._ref(self._request("POST", "git/refs", {"ref": name, "sha": sha}))
+
+    def read_ref(self, name: str) -> str:
+        if not name.startswith("refs/heads/agent-os-claims/"):
+            raise HostedWriterBlocked("native-claim-ref-invalid")
+        result = self._ref(self._request("GET", "git/ref/" + name.removeprefix("refs/")))
+        if result[0] != name:
+            raise HostedWriterBlocked("native-claim-readback-mismatch")
+        return result[1]
+
+
 def _digest(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode("ascii")).hexdigest()
 
@@ -157,15 +260,10 @@ def revalidate(event: object, receipt: object, *, transport: Any, reader: Any) -
 
 def reserve_claim(event: object, receipt: dict, *, source_sha: str, attempt: int,
                   create_ref: Callable, read_ref: Callable) -> dict:
-    from scripts.agent_os_actions_native_claim import ReservationBlocked, reserve_once
-
-    try:
-        result = reserve_once(
-            event, receipt, source_sha=source_sha, attempt=attempt,
-            create_ref=create_ref, read_ref=read_ref,
-        )
-    except ReservationBlocked as exc:
-        raise HostedWriterBlocked(str(exc)) from None
+    result = reserve_once(
+        event, receipt, source_sha=source_sha, attempt=attempt,
+        create_ref=create_ref, read_ref=read_ref,
+    )
     if result.get("status") != "reserved":
         raise HostedWriterBlocked(str(result.get("reason") or "native-claim-blocked"))
     return result
@@ -293,8 +391,6 @@ def _require_trusted_event() -> None:
 
 
 def _cli_reserve(args: argparse.Namespace) -> dict:
-    from scripts.agent_os_actions_native_claim import GitHubRefClient
-
     _require_trusted_event()
     event, receipt = _read_json(args.event), _read_json(args.receipt)
     transport, reader = _transport_and_reader()
@@ -411,8 +507,6 @@ def _cli_canary(args: argparse.Namespace) -> dict:
     replay refusal, Scheduler claim/Executor settlement, patch capture.
     The provider is a stub executable; no model call is made or claimed.
     """
-    from scripts.agent_os_actions_native_claim import GitHubRefClient
-
     if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
         raise HostedWriterBlocked("hosted-writer-canary-untrusted")
     token = os.getenv("GITHUB_TOKEN", "")

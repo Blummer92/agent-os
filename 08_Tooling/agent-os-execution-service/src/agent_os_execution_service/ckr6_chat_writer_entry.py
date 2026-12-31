@@ -137,12 +137,12 @@ def prepare_chat_writer_entry(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Compose a verified, non-authorizing CKR6 chat-writer selector")
+    parser = argparse.ArgumentParser(
+        description="Compose a verified, non-authorizing CKR6 chat-writer selector")
+    for flag, kind in (("--pr-number", int), ("--linked-issue-number", int),
+                       ("--head-sha", str), ("--request-comment-id", int)):
+        parser.add_argument(flag, type=kind, required=True)
     parser.add_argument("--agent", required=True, choices=sorted(CALLING_AGENTS))
-    parser.add_argument("--pr-number", type=int, required=True)
-    parser.add_argument("--linked-issue-number", type=int, required=True)
-    parser.add_argument("--head-sha", required=True)
-    parser.add_argument("--request-comment-id", type=int, required=True)
     args = parser.parse_args(argv)
     try:
         transport = GitHubRestTransport(

@@ -78,7 +78,7 @@ def test_replay_of_same_task_cannot_relaunch(tmp_path, _admitted):
 
     def create(name, sha):
         if name in state:
-            from scripts.agent_os_actions_native_claim import RefAlreadyExists
+            from agent_os_execution_service.ckr6_actions_hosted_writer import RefAlreadyExists
             raise RefAlreadyExists()
         state[name] = sha
         return name, sha
@@ -117,3 +117,106 @@ def test_identity_is_deterministic_and_head_bound(_admitted):
     one = hosted.task_identity(_admitted)
     assert one == hosted.task_identity(dict(_admitted))
     assert one != hosted.task_identity(dict(_admitted, head_sha="b" * 40))
+
+
+# --- native claim fence (ported) ---
+from agent_os_execution_service.ckr6_actions_hosted_writer import (
+    HostedWriterBlocked as ReservationBlocked, RefAlreadyExists,
+    reservation_ref, reserve_once,
+)
+CLAIM_HEAD = "a" * 40
+CLAIM_DIGEST = "b" * 64
+CLAIM_EVENT = {
+    "action": "created",
+    "repository": {"full_name": "Blummer92/agent-os"},
+    "sender": {"id": 32861845},
+    "issue": {"number": 4564, "pull_request": {"url": "https://api.github.com/pr"}},
+    "comment": {
+        "id": 900, "user": {"id": 32861845, "login": "Blummer92"},
+        "body": f"/agent-os begin-coding {CLAIM_HEAD} issue=4563 request=700 task={CLAIM_DIGEST}",
+        "created_at": "2026-12-31T00:00:00Z",
+        "updated_at": "2026-12-31T00:00:00Z",
+        "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4564",
+        "html_url": "https://github.com/Blummer92/agent-os/pull/4564#issuecomment-900",
+    },
+}
+CLAIM_RECEIPT = {
+    "admitted": True, "write_authorized": False, "worker_executed": False,
+    "merge_authorized": False, "reason": "prewrite-ckr6-admitted",
+    "pr_number": 4564, "head_sha": CLAIM_HEAD, "linked_issue_number": 4563,
+    "request_comment_id": 700, "selector_comment_id": 900,
+    "task_digest": CLAIM_DIGEST, "producer_result_comment_id": 701,
+}
+
+
+def _claim(**kw):
+    args = dict(event=CLAIM_EVENT, receipt=CLAIM_RECEIPT, source_sha=CLAIM_HEAD, attempt=1)
+    args.update(kw)
+    return args
+
+
+def test_single_winner_and_replay_remains_fenced():
+    state = {}
+    def create(name, sha):
+        if name in state:
+            raise RefAlreadyExists()
+        state[name] = sha
+        return name, sha
+    def read(name):
+        return state[name]
+    one = reserve_once(**_claim(create_ref=create, read_ref=read))
+    two = reserve_once(**_claim(create_ref=create, read_ref=read))
+    assert one["status"] == "reserved"
+    assert one["scheduler_claim_verified"] is False
+    assert one["worker_executed"] is False
+    assert two["status"] == "blocked"
+    assert two["reason"] == "native-claim-already-reserved"
+    assert len(state) == 1
+
+
+def test_uncertain_create_does_not_retry():
+    calls = []
+    def create(name, sha):
+        calls.append(name)
+        raise TimeoutError()
+    outcome = reserve_once(**_claim(create_ref=create, read_ref=lambda _: CLAIM_HEAD))
+    assert outcome["reason"] == "native-claim-outcome-uncertain"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("attempt", [0, 2, True, "1"])
+def test_retries_and_noncanonical_attempts_block_before_write(attempt):
+    called = []
+    with pytest.raises(ReservationBlocked):
+        reserve_once(**_claim(attempt=attempt, create_ref=lambda *x: called.append(x),
+                                  read_ref=lambda _: CLAIM_HEAD))
+    assert not called
+
+
+def test_stale_or_false_admission_blocks_before_write():
+    bad = dict(CLAIM_RECEIPT, head_sha="c" * 40)
+    with pytest.raises(ReservationBlocked):
+        reservation_ref(CLAIM_EVENT, bad)
+
+
+def test_different_task_has_different_ref():
+    import copy
+    altered = dict(CLAIM_RECEIPT, task_digest="c" * 64)
+    altered_event = copy.deepcopy(CLAIM_EVENT)
+    altered_event["comment"]["body"] = (
+        f"/agent-os begin-coding {CLAIM_HEAD} issue=4563 request=700 task={'c' * 64}")
+    assert reservation_ref(altered_event, altered) != reservation_ref(CLAIM_EVENT, CLAIM_RECEIPT)
+
+
+def test_wrong_readback_is_not_reserved():
+    outcome = reserve_once(**_claim(
+        create_ref=lambda name, sha: (name, sha), read_ref=lambda _: "c" * 40))
+    assert outcome["reason"] == "native-claim-readback-mismatch"
+    assert outcome["status"] == "blocked"
+
+
+def test_existing_different_source_never_relaunches():
+    outcome = reserve_once(**_claim(
+        create_ref=lambda *_: (_ for _ in ()).throw(RefAlreadyExists()),
+        read_ref=lambda _: "c" * 40))
+    assert outcome["reason"] == "native-claim-existing-source-mismatch"
