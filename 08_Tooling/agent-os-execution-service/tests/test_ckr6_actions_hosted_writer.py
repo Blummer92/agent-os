@@ -474,6 +474,10 @@ def test_lesson_write_ambiguous_create_never_retries(_admitted):
 
 
 def test_guided_lesson_reaches_provider_session_prompt(tmp_path, _admitted):
+    from agent_os_execution_service import ckr_guidance_delivery as delivery
+    from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+
     seen = {}
 
     def complete(prompt):
@@ -481,15 +485,34 @@ def test_guided_lesson_reaches_provider_session_prompt(tmp_path, _admitted):
         return _DIFF
 
     _ws, request, provider = _openai_provider(tmp_path, _admitted, complete)
+    lesson_id, revision = "LL-146", "2026-12-31T19:00:00Z"
+    advice = "Verify the coding worker actually ran."
+    guardrail = "Treat admission as permission to start, not completion."
+    guidance = (delivery.ResolvedGuidance(
+        lesson_id, revision, advice, guardrail,
+        guidance_digest(lesson_id, revision, advice, guardrail),
+    ),)
 
     class Carriage:
-        context = "LESSON-TEXT: verify execution not admission"
+        context = delivery.advisory_context(guidance)
 
     prompt, run = provider.guided_launcher(request, Carriage())
-    assert "LESSON-TEXT" in prompt
+    assert delivery.verify_launch_guidance(prompt, guidance, sha256_text(Carriage.context)) is None
+    assert not seen
     result = run()
-    assert "LESSON-TEXT" in seen["prompt"]
+    assert seen["prompt"] == prompt
+    assert advice in seen["prompt"]
     assert result.status is CodingWorkerStatus.COMPLETED
+
+
+def test_openai_prompt_redacts_secret_like_source_lines(tmp_path, _admitted):
+    workspace, _request, provider = _openai_provider(tmp_path, _admitted, lambda _p: _DIFF)
+    secret = "ntn_" + "0" * 20
+    (workspace / "mod.py").write_text(f"x = 1\ncredential = {secret!r}\n")
+    prompt = provider._prompt()
+    assert "x = 1" in prompt
+    assert secret not in prompt
+    assert "[redacted secret-looking line]" in prompt
 
 
 # --- Independent QA (Claude, head 1986db8f) regression tests ---
