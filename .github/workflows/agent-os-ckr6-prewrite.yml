@@ -192,6 +192,27 @@ jobs:
   # credential: AGENT_OS_CKR6_PROVIDER_CREDENTIAL (Claude host, preferred)
   # or CKR4_MODEL_API_KEY (OpenAI Responses provider). Probe 2026-12-31:
   # neither secret exists yet. A skipped job means not executed.
+  hosted-disabled-notice:
+    name: Report admitted but not executed (hosted writer disabled)
+    needs: [prewrite-admission]
+    if: >-
+      ${{ needs.prewrite-admission.result == 'success' &&
+          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED != 'true' &&
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Comment admitted, not executed, with reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="CKR6 admission succeeded, but coding was **not executed**: the hosted writer is disabled (AGENT_OS_CKR6_HOSTED_WRITER_ENABLED is not true) and no protected host is enabled. A green admission is not execution."
+
   hosted-preflight:
     name: Hosted writer credential preflight (boolean only)
     needs: [prewrite-admission]
@@ -305,7 +326,7 @@ jobs:
             -e 08_Tooling/agent-os-execution-service
           npm install -g @anthropic-ai/claude-code
           echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
-          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version)" >> "$GITHUB_ENV"
+          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
       - name: Run writer (provider holds no GitHub write token)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -368,16 +389,6 @@ jobs:
             -e src \
             -e . \
             -e 08_Tooling/agent-os-execution-service
-      - name: Write agent-authored lesson into Notion (provider never holds this token)
-        env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
-        run: |
-          set -euo pipefail
-          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-write \
-            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
-            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
-            | tee "$RUNNER_TEMP/lesson-receipt.json"
       - name: Apply patch to the PR branch only if the head is unchanged
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -387,4 +398,17 @@ jobs:
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --result "$RUNNER_TEMP/writer-out/writer-result.json" \
             --patch "$RUNNER_TEMP/writer-out/writer.patch" \
-            --workspace "$RUNNER_TEMP/publish-workspace"
+            --workspace "$RUNNER_TEMP/publish-workspace" \
+            | tee "$RUNNER_TEMP/publish-receipt.json"
+      - name: Write agent-authored lesson into Notion after publish (provider never holds this token)
+        continue-on-error: true
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-write \
+            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --publish-result "$RUNNER_TEMP/publish-receipt.json" \
+            | tee "$RUNNER_TEMP/lesson-receipt.json"

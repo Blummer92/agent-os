@@ -103,7 +103,6 @@ jobs:
         run: |
           set -euo pipefail
           python -m agent_os_execution_service.ckr6_actions_hosted_writer notion-probe
-          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-canary
           python -m agent_os_execution_service.ckr6_actions_hosted_writer provider-probe \
             | tee "$RUNNER_TEMP/provider-probe.json"
           python - <<'PY'
@@ -115,3 +114,9 @@ jobs:
           if r["openai_credential_present"]:
               assert r["model_called"] is True and r["reply_exact"] is True, r
           PY
+      - name: Lesson canary (manual dispatch only; never rewrites LL-146 on PR push)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-canary

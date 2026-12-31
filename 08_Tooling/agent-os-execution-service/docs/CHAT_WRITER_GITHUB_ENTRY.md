@@ -65,12 +65,20 @@ result) so the lesson can compare how the diff changed. The existing vector
 route (CKR11 semantic lesson vectors) covers lessons, not PR diffs, and
 requires a separately provisioned and approved local embedding host, so it
 is not usable in Actions; same-path prior-PR retrieval is the smallest
-existing route until a vector host is provisioned and approved. The publish job —
-which holds NOTION_TOKEN, the provider never does — duplicate-scans by exact
-title, creates the page with existing catalog validation/property builder,
-sets Status Applied + Surface Before Work, and readback-verifies title,
-status, and surface. Ambiguous create never retries. Receipt binds page ID,
-URL, Lesson ID, agent identity, PR/issue/head/task digest.
+existing route until a vector host is provisioned and approved. Lesson
+authorship happens only after a completed worker with a non-empty patch;
+failed, blocked, and empty runs publish nothing and write no lesson. The
+publish job — which holds NOTION_TOKEN, the provider never does — publishes
+first, then writes the lesson (a Notion failure never blocks publication and
+is reported separately). Before writing it validates the lesson (generic,
+governance-weakening, closing-keyword, secret-bearing, unretrievable-case,
+and Applies-To-mismatch lessons are rejected), scans for normalized-title,
+near-duplicate, and contradictory Applied lessons, preserves an existing
+lesson's Status/Surface on update (archiving is never undone), and
+readback-verifies. Ambiguous create never retries and reports uncertainty.
+Receipt binds page ID, URL, Lesson ID, agent identity, PR/issue/head/task
+digest. Independent QA at head `1986db8f` (NO-GO) drove these guards; the
+lesson canary is manual-dispatch only and never rewrites LL-146 on PR push.
 
 ## Use from any supported chat client with the owner's GitHub connection
 

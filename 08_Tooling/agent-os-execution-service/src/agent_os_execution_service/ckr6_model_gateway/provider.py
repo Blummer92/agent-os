@@ -119,7 +119,7 @@ class HttpProviderBackend:
         if wire in ("anthropic-messages", "openai-responses") and (
                 type(model) is not str
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
-            raise ValueError("provider model is required for this wire")
+            raise ValueError(f"provider model is required for the {wire} wire")
         if type(max_tokens) is not int or isinstance(max_tokens, bool) or not 0 < max_tokens <= _MAX_TOKENS_CEILING:
             raise ValueError("provider max_tokens is invalid")
         if type(base_path) is not str or not _BASE_PATH.fullmatch(base_path):

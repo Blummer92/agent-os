@@ -1035,6 +1035,9 @@ _APPLICABILITY_SCAFFOLD = frozenset({
 # mismatch) or another matcher path must evidence it.
 _APPLICABILITY_GENERIC_PROCESS = frozenset({
     "exact", "head", "heads", "validation", "evidence",
+    # Platform names (QA 16, 2026-12-31): "github"+"actions" alone
+    # satisfied LL-146's positive case for an unrelated checkout bump.
+    "github", "actions",
 })
 _APPLICABILITY_NEGATION = re.compile(
     r"\b(?:never|do not|must not|should not|don['\u2019\u02bc]t|avoid|skip|reject|not|no)\b"
