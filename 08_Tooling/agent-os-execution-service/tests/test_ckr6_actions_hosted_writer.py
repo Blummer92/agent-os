@@ -505,14 +505,15 @@ def test_guided_lesson_reaches_provider_session_prompt(tmp_path, _admitted):
     assert result.status is CodingWorkerStatus.COMPLETED
 
 
-def test_openai_prompt_redacts_secret_like_source_lines(tmp_path, _admitted):
+def test_openai_prompt_refuses_secret_like_source_lines(tmp_path, _admitted):
+    # F32 refusal supersedes redaction for file content: the run is
+    # refused before any prompt carrying the value is built.
     workspace, _request, provider = _openai_provider(tmp_path, _admitted, lambda _p: _DIFF)
     secret = "ntn_" + "0" * 20
     (workspace / "mod.py").write_text(f"x = 1\ncredential = {secret!r}\n")
-    prompt = provider._prompt()
-    assert "x = 1" in prompt
-    assert secret not in prompt
-    assert "[redacted secret-looking line]" in prompt
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="file-content-contains-secret"):
+        provider._prompt()
 
 
 # --- Independent QA (Claude, head 1986db8f) regression tests ---
@@ -1284,3 +1285,284 @@ def test_f27_guidance_fetch_cli_writes_bound_bundle(
     with pytest.raises(hosted.HostedWriterBlocked,
                        match="guidance-provider-env-refused"):
         hosted._cli_guidance_fetch(args)
+
+
+
+
+# --- F31/F32/F33/F56 secret scan -------------------------------------------
+# Fake values are assembled so this file itself holds no credential literal.
+
+def _fake(n):
+    return ("aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC3fG6hJ9kL2nP5qR8")[:n]
+
+
+def _core(text):
+    import re as _re
+    return max(_re.findall(r"[A-Za-z0-9]{12,}", text), key=len)
+
+
+_F31_FORMATS = [
+    '"password": "' + _fake(14) + '"',
+    '{"api_key": "' + _fake(20) + '"}',
+    "'token': '" + _fake(24) + "'",
+    "pwd=" + _fake(14),
+    "PGPASS=" + _fake(14),
+    "https://hooks.slack.com/services/T0ABCDEFG/B0ABCDEFG/" + _fake(24),
+    "ya29." + _fake(40),
+    "GOCSPX-" + _fake(28),
+    "SG." + _fake(22) + "." + _fake(40),
+    "dop_v1_" + "0123456789abcdef" * 4,
+    "AccountKey=" + _fake(44) + "==",
+    "Authorization: Basic " + _fake(32),
+    "SK" + "0123456789abcdef" * 2,
+    "ASIA" + "ABCDEFGH23456789",
+    "<password>" + _fake(14) + "</password>",
+    "mysql --password " + _fake(14),
+    "password: |\n  " + _fake(20),
+    "redis://:" + _fake(16) + "@h:6379",
+    "curl -u bob:" + _fake(14) + " https://x.example.com",
+    "AGE-SECRET-KEY-1" + _fake(40).upper(),
+    "PRIVATE_KEY=0x" + "0123456789abcdef" * 4,
+    "xoxe-1-" + _fake(30),
+    # Further maintained-scanner formats beyond the 22.
+    "https://discord.com/api/webhooks/123456789012345678/" + _fake(30),
+    "whsec_" + _fake(24),
+    "sq0atp-" + _fake(22),
+    "shpat_" + _fake(24),
+    "dckr_pat_" + _fake(24),
+    "lin_api_" + _fake(24),
+    "sbp_" + _fake(24),
+    "dp.pt." + _fake(24),
+    "hvs." + _fake(24),
+    "key-" + "0123456789abcdef" * 2,
+    "0123456789abcdef" * 2 + "-us12",
+    "123456789:" + _fake(35),
+    "glsoat-" + _fake(24),
+    "sessionid=" + _fake(24),
+    "--api-key=" + _fake(20),
+    "client_secret: " + _fake(20),
+]
+
+
+@pytest.mark.parametrize("secret", _F31_FORMATS)
+def test_f31_formats_redacted_everywhere(secret, _admitted):
+    core = _core(secret)
+    assert hosted.contains_secret(secret)
+    # Objective (coder + author prompts derive from the packet).
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "before\n" + secret + "\nafter"},
+        ("mod.py",))
+    assert core not in packet["objective"]
+    # Current diff context for the lesson author.
+    diff = ("diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+            "@@ -1 +1 @@\n-x = 1\n+" + secret.replace("\n", "\n+") + "\n")
+    assert core not in hosted.bounded_diff_context(diff)
+    # Prior PR diff context.
+    class T:
+        def read_json(self, path, params=None):
+            if path.endswith("/commits"):
+                return [{"sha": "abc"}]
+            if "/commits/abc/pulls" in path:
+                return [{"number": 77}]
+            return [{"filename": "mod.py", "additions": 1, "deletions": 0,
+                     "patch": "@@ -1 +1 @@\n+" + secret.replace("\n", "\n+")}]
+    prior = hosted.prior_pr_diff_context(
+        T(), changed_paths=["mod.py"], current_pr=4564)
+    assert core not in prior
+    # Lesson output is rejected, never written.
+    import json as _json
+    flat = _json.dumps(secret.replace("\n", " "))[1:-1]
+    bad = _LESSON_JSON.replace("Admission was green", "leaked " + flat)
+    lesson, status = hosted.author_lesson_result(
+        lambda _p: bad, packet={"objective": "x"},
+        outcome={"status": "completed", "changed_paths": ["mod.py"]},
+        receipt=_admitted)
+    assert lesson is None and status == "rejected:lesson-contains-secret"
+    # Log/redaction surface.
+    assert core not in hosted.redact_secrets("log " + secret + " end")
+
+
+@pytest.mark.parametrize("line", [
+    "+    token = client.get_token()",
+    "+    transport = GitHubRestTransport(token_source=env_token_source())",
+    "+credential: bool = False",
+    "+    secrets_dir = Path(home)",
+    "token = env_token",
+    "password = password",
+    "token: str = get_token()",
+    'api_key_name = "OPENAI_API_KEY"',
+    "secret_pattern = re.compile(pattern)",
+    "password_hint = 'mother maiden name'",
+    "token_count = 3",
+    "Require token: scoped credentials whenever the scheduler launches.",
+    "password = os.environ['APP_PASSWORD']",
+    'token = "${TOKEN}"',
+    'password = "example-password-123"',
+    "public_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5'",
+])
+def test_f56_ordinary_code_not_redacted(line):
+    assert not hosted.contains_secret(line)
+    assert hosted.redact_secrets(line) == line
+
+
+def test_f56_lesson_about_tokens_accepted(_admitted):
+    text = _LESSON_JSON.replace(
+        "A skipped job means not executed.",
+        "Require token: scoped credentials whenever the ephemeral "
+        "scheduler launches a worker.")
+    lesson, status = hosted.author_lesson_result(
+        lambda _p: text, packet={"objective": "x"},
+        outcome={"status": "completed", "changed_paths": ["mod.py"]},
+        receipt=_admitted)
+    assert status == "authored" and lesson is not None
+
+
+def test_scanner_source_itself_is_clean():
+    from pathlib import Path
+    source = Path(hosted.__file__).read_text()
+    assert not hosted.contains_secret(source)
+    assert hosted.redact_secrets(source) == source.rstrip("\n")
+
+
+def test_f32_file_content_refused_before_provider(tmp_path, _admitted):
+    calls = []
+    ws, request, provider = _openai_provider(
+        tmp_path, _admitted, lambda _p: calls.append(_p) or _DIFF)
+    (ws / "mod.py").write_text("x = '" + "ghp_" + _fake(36) + "'\n")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="file-content-contains-secret"):
+        provider.invoke(request)
+    assert calls == []
+    # Guidance and path names are refused the same way.
+    (ws / "mod.py").write_text("x = 1\n")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="guidance-contains-secret"):
+        provider._prompt("use " + "ghp_" + _fake(36))
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="scope-contains-secret"):
+        hosted.implementation_packet(
+            _admitted, {"title": "t", "body": "b"},
+            ("ghp_" + _fake(36) + ".py",))
+
+
+def test_f32_ci_check_name_refused_and_packet_redacts(_admitted):
+    secret = "ghp_" + _fake(36)
+
+    class T:
+        def read_json(self, path, params=None):
+            return {"check_runs": [
+                {"name": "job " + secret, "conclusion": "failure"}]}
+
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="ci-evidence-contains-secret"):
+        hosted.ci_failure_context(T(), "a" * 40)
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "b"}, ("mod.py",),
+        ci_failure="- job " + secret + ": failure")
+    assert secret not in packet["objective"]
+    assert secret not in packet["ci_failure"]
+
+
+def test_f33_capture_refuses_coder_written_secret(tmp_path):
+    ws = _workspace(tmp_path)
+    (ws / "mod.py").write_text("x = '" + "ghp_" + _fake(36) + "'\n")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="patch-contains-secret"):
+        hosted.capture_patch(ws, ("mod.py",))
+
+
+def test_f33_patch_scan_added_lines_only():
+    secret = "ghp_" + _fake(36)
+    assert hosted.patch_added_lines_contain_secret(
+        "--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n+x = '" + secret + "'\n")
+    # Removing a credential, or context around one, must not block.
+    assert not hosted.patch_added_lines_contain_secret(
+        "--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x = '" + secret
+        + "'\n+x = 2\n")
+    assert not hosted.patch_added_lines_contain_secret(
+        "--- a/mod.py\n+++ b/mod.py\n@@ -1,2 +1,2 @@\n x = '" + secret
+        + "'\n-y = 1\n+y = 2\n")
+    assert hosted.patch_added_lines_contain_secret(
+        "diff --git a/" + secret + ".py b/" + secret + ".py\n"
+        "--- /dev/null\n+++ b/" + secret + ".py\n@@ -0,0 +1 @@\n+x = 1\n")
+
+
+def _publish_args(tmp_path, _admitted, monkeypatch, *, status, patch_bytes):
+    import argparse, io, json as _json, urllib.request
+    comments = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        if req.get_method() == "GET":
+            return Resp(_json.dumps(
+                {"head": {"sha": _admitted["head_sha"], "ref": "agent/x"},
+                 "draft": True}).encode())
+        comments.append(_json.loads(req.data)["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(_json.dumps(_admitted))
+    result = tmp_path / "result.json"
+    result.write_text(_json.dumps(
+        {"status": status, "changed_paths": ["mod.py"]}))
+    patch = tmp_path / "p.patch"
+    patch.write_bytes(patch_bytes)
+    args = argparse.Namespace(receipt=str(receipt), result=str(result),
+                              patch=str(patch),
+                              workspace=str(tmp_path / "pub"))
+    return args, comments
+
+
+def test_f33_publish_blocks_secret_patch_with_honest_comment(
+        tmp_path, _admitted, monkeypatch):
+    secret = "ghp_" + _fake(36)
+    patch = ("diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+             "@@ -1 +1 @@\n-x = 1\n+x = '" + secret + "'\n").encode()
+    args, comments = _publish_args(
+        tmp_path, _admitted, monkeypatch, status="completed",
+        patch_bytes=patch)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-secret-in-patch"):
+        hosted._cli_publish(args)
+    assert comments and "secret-looking value" in comments[0]
+    assert "before any commit was pushed" in comments[0]
+    assert secret not in comments[0]
+
+
+def test_f33_publish_comments_capture_block(
+        tmp_path, _admitted, monkeypatch):
+    args, comments = _publish_args(
+        tmp_path, _admitted, monkeypatch, status="blocked-secret-in-patch",
+        patch_bytes=b"")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-worker-blocked-secret-in-patch"):
+        hosted._cli_publish(args)
+    assert comments and "refused at capture" in comments[0]
+    assert "rotate it" in comments[0]
+
+
+def test_author_prompt_redacts_every_input(_admitted):
+    secret = "ghp_" + _fake(36)
+    prompts = []
+
+    def complete(prompt):
+        prompts.append(prompt)
+        return _LESSON_JSON
+
+    lesson, status = hosted.author_lesson_result(
+        complete, packet={"objective": "fix " + secret},
+        outcome={"status": "completed", "changed_paths": [secret + ".py"]},
+        receipt=_admitted, diff_context="+x = '" + secret + "'",
+        prior_context="+y = '" + secret + "'",
+        failure_evidence="- job " + secret + ": failure")
+    assert status == "authored" and lesson is not None
+    assert secret not in prompts[0]
