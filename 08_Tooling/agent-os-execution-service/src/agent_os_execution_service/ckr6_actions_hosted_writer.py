@@ -605,7 +605,7 @@ def _cli_code(args: argparse.Namespace) -> dict:
         provider_name = "claude-coding-host"
     else:
         # No Anthropic secret: explicit OpenAI Responses provider reusing the
-        # existing CKR4_MODEL_API_KEY secret (documented scope widening).
+        # CKR4_MODEL_API_KEY secret (absent at 2026-12-31 probe).
         provider = OpenAIResponsesCodingProvider(
             request=request, packet=packet, workspace=workspace,
             credential=openai_credential,

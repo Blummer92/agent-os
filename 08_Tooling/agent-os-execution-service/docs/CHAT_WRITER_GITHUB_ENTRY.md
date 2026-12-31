@@ -23,13 +23,12 @@ host job remains intact as the alternative route.
 existing Claude coding host runs. Otherwise the OpenAI Responses provider
 (`openai-responses` wire in the existing model gateway, model
 `AGENT_OS_HOSTED_WRITER_MODEL`, default `gpt-6-astra`) runs using the
-repository's existing `CKR4_MODEL_API_KEY` secret. **That key was created for
-the CKR4 benchmark; reusing it for writer execution is a deliberate, documented
-scope widening** so no new secret chore blocks operation — revoke or replace
-it by adding the Anthropic secret, which takes precedence. GitHub Models was
-retired 2026-07-30 and is not used. The provider-probe job in the canary
-workflow proves credential presence (booleans only) and one bounded real
-model call with an exact-reply check.
+repository's `CKR4_MODEL_API_KEY` secret. **Probe evidence (2026-12-31):
+neither secret currently exists in Actions** — both credential booleans
+returned false, so live coding cannot run until the owner adds one of them.
+GitHub Models was retired 2026-07-30 and is not used. The provider-probe job
+in the canary workflow proves credential presence (booleans only) and one
+bounded real model call with an exact-reply check.
 
 **Enablement is the owner's separate call:** set
 `AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true`. Until it exists, hosted jobs skip
@@ -117,6 +116,93 @@ authorize a provider. Only the separately installed host owns that selection.
   lesson reader fails closed), automatic PR creation, and merge.
 - **No separate stack:** No second Scheduler, approval system, writer, or
   publisher. Durability is the create-only claim ref plus PR receipts.
+
+## Canonical automatic lesson loop (owner direction, 2026-12-31)
+
+The owner directed: automatically access Notion to retrieve the lesson and
+to write the lesson, using the canonical writer; the chatbot's own Notion
+connector may be used only if no API route is set up. There is one system,
+with one fallback — not parallel routes.
+
+**Canonical route (API set up):** chatbot → `/agent-os ckr6` request comment
+→ existing producer automatically retrieves applicable lessons from Notion
+(proven: LL-146 selected, results 8256244087 and 8256333380) → sufficient
+guidance is delivered into the writer session prompt by the guided launcher
+(unresolvable guidance fails closed) → `/agent-os begin-coding` → hosted
+writer codes under the claim fence → writer agent authors its lesson
+in-session → publish job writes it into Notion through the canonical writer
+(duplicate scan by exact title, catalog validation, retrievability check,
+Status Applied + Surface Before Work, exact readback; ambiguous create
+never retries). Retrieval and write are automatic once activated; the
+chatbot never touches Notion directly on this route.
+
+**Fallback route (no API/provider set up):** if the canonical route is not
+activated (no provider secret, enable variable unset, or this change not
+yet merged), the chatbot uses its own Notion connector for both halves:
+search Lessons Learned before work for applicable lessons, and write the
+lesson after work — same fields, same Supporting Cases retrievability
+rules, same duplicate/readback discipline below. The chatbot must state
+which route it used. The fallback is instruction-following, not
+enforcement; it retires as the default once the canonical route activates.
+
+**Activation, in order (owner calls):** (1) add ONE provider secret —
+`AGENT_OS_CKR6_PROVIDER_CREDENTIAL` (Anthropic) or `CKR4_MODEL_API_KEY`
+(OpenAI); (2) set `AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true`; (3) merge
+this change (Ready-mark and merge are the owner's per-PR calls; merging
+alone activates nothing without steps 1–2); (4) dispatch the canary
+workflow, then one real begin-coding task to prove live coding,
+publication, CI repair, agent-authored Notion lesson, and retrieval by
+another agent end to end.
+
+### Paste-ready chatbot instruction block
+
+Paste into ChatGPT Project instructions, Instinct, Muse, and Claude. One
+block, same rules everywhere; it mirrors the enforced writer.
+
+> **Agent OS lessons: retrieve before work, write after work.**
+> Canonical route first: post the `/agent-os ckr6` request comment so the
+> producer automatically retrieves applicable Notion lessons, then enter
+> coding through `/agent-os begin-coding`; the canonical writer authors
+> and writes the lesson into Notion itself. Do not use your Notion
+> connector on this route.
+> Fallback: only if no API/provider route is set up (canonical writer not
+> activated), use your own Notion connector for both retrieval and the
+> lesson write, under the rules below, and state that you used the
+> fallback route.
+> After a task where something reusable was learned, exactly one lesson
+> goes into the Notion **Lessons Learned** database. Nothing reusable
+> learned means no lesson — never manufacture one. Before writing, search
+> for the exact planned title; update that page instead of duplicating.
+> Never retry a create that may have succeeded ambiguously; search first.
+> Fields (exact names): **Lesson Learned** (title, one concrete claim);
+> **What Happened** (with issue/PR/run evidence, ~500 chars max);
+> **What To Do Next Time**; **Guardrail**; **Supporting Cases**;
+> **Area** (Automation, Governance, Testing, or Documentation);
+> **Learning Type** (Mistake, Testing lesson, Deployment lesson,
+> Scope/permission lesson, Trigger lesson, or QA feedback);
+> **Applies To** (Apps Script, Google Workspace, Drive, Notion,
+> Curriculum, Dashboard, Deployment, or Instructional Materials — the
+> real surface, not a default); **Status** = Applied;
+> **Surface Before Work?** = checked; **Owner / Agent** = your identity;
+> **Source Link** = the PR or issue URL.
+> **Supporting Cases** decides whether any future agent ever retrieves the
+> lesson: exactly two semicolon-separated clauses. First starts
+> `Apply when ...` and names the mechanism in words a future task would
+> naturally use — at least three distinctive mechanism words (4+ letters).
+> Second starts `Do not apply ...`, names the closest non-applying case,
+> and must not reuse the first clause's distinctive words. Example:
+> `Apply when verifying GitHub Actions coding execution after admission;
+> Do not apply to reading admission receipts alone`. Matching has no word
+> stemming ("verifying" ≠ "verify"); pick words likely to appear verbatim.
+> A lesson whose cases share fewer than two distinctive words with a
+> future task description is never retrieved — this stranded LL-146 until
+> fixed.
+> After writing, read the page back, confirm every field landed, and
+> report the lesson title, Notion link, and which route you used. A
+> lesson not in Notion does not count; a GitHub comment candidate does
+> not count. Do not invent evidence, do not write lessons for routine
+> success, and never use closing keywords (Fixes/Closes/Resolves) for any
+> issue in lesson text, commits, or PR bodies.
 
 ## Rollback
 

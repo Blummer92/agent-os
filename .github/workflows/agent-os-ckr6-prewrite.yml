@@ -190,8 +190,8 @@ jobs:
   # Enablement is the administrator's separate call:
   # vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' plus a provider
   # credential: AGENT_OS_CKR6_PROVIDER_CREDENTIAL (Claude host, preferred)
-  # or the existing CKR4_MODEL_API_KEY (OpenAI Responses provider; deliberate
-  # documented reuse of the benchmark key). A skipped job means not executed.
+  # or CKR4_MODEL_API_KEY (OpenAI Responses provider). Probe 2026-12-31:
+  # neither secret exists yet. A skipped job means not executed.
   hosted-preflight:
     name: Hosted writer credential preflight (boolean only)
     needs: [prewrite-admission]
