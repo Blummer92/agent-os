@@ -348,61 +348,28 @@ jobs:
         with:
           name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/writer-out
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install verified default-branch runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
       - name: Apply patch to the PR branch only if the head is unchanged
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import json, os, subprocess, urllib.request
-          receipt = json.load(open(os.environ["RUNNER_TEMP"] + "/ckr6-host/ckr6-prewrite-receipt.json"))
-          result = json.load(open(os.environ["RUNNER_TEMP"] + "/writer-out/writer-result.json"))
-          token = os.environ["GITHUB_TOKEN"]
-          repo = os.environ["GITHUB_REPOSITORY"]
-          def api(method, path, payload=None):
-              req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/{path}",
-                  data=None if payload is None else json.dumps(payload).encode(),
-                  headers={"Authorization": f"Bearer {token}",
-                           "Accept": "application/vnd.github+json",
-                           "User-Agent": "agent-os-hosted-writer"},
-                  method=method)
-              with urllib.request.urlopen(req, timeout=30) as r:
-                  return json.loads(r.read() or b"{}")
-          pull = api("GET", f"pulls/{receipt['pr_number']}")
-          if pull["head"]["sha"] != receipt["head_sha"] or pull["draft"] is not True:
-              raise SystemExit("hosted-writer-publish-head-changed")
-          branch = pull["head"]["ref"]
-          patch = os.environ["RUNNER_TEMP"] + "/writer-out/writer.patch"
-          if os.path.getsize(patch) == 0:
-              api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
-                  "Hosted writer ran under the reserved claim and produced no "
-                  f"change. Result: `{result['status']}`. No publication."})
-              raise SystemExit(0)
-          ws = os.environ["RUNNER_TEMP"] + "/publish-workspace"
-          subprocess.run(["git", "init", "-q", ws], check=True)
-          subprocess.run(["git", "-C", ws, "remote", "add", "origin",
-              f"https://x-access-token:{token}@github.com/{repo}.git"], check=True)
-          subprocess.run(["git", "-C", ws, "fetch", "-q", "--depth", "1",
-              "origin", receipt["head_sha"]], check=True)
-          subprocess.run(["git", "-C", ws, "checkout", "-q", "FETCH_HEAD"], check=True)
-          subprocess.run(["git", "-C", ws, "apply", "--index", patch], check=True)
-          subprocess.run(["git", "-C", ws, "-c", "user.email=agent-os@users.noreply.github.com",
-              "-c", "user.name=Agent OS hosted writer", "commit", "-qm",
-              f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}"], check=True)
-          new_head = subprocess.check_output(
-              ["git", "-C", ws, "rev-parse", "HEAD"], text=True).strip()
-          # Non-force push: a moved branch rejects instead of being overwritten.
-          subprocess.run(["git", "-C", ws, "push", "-q", "origin",
-              f"HEAD:refs/heads/{branch}"], check=True)
-          api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
-              {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
-               "expected_head_sha": new_head}})
-          api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
-              "Hosted writer published one commit under the reserved claim.\n\n"
-              f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
-              f"- Changed paths: {', '.join(result['changed_paths'])}\n"
-              "- Exact-head validation dispatched. Merge remains the owner's call.\n"
-              "- If validation fails, post a fresh CKR6 request and begin-coding "
-              "selector at the new head; the new head binds a new claim."})
-          PY
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer publish \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --patch "$RUNNER_TEMP/writer-out/writer.patch" \
+            --workspace "$RUNNER_TEMP/publish-workspace"

@@ -474,6 +474,75 @@ def _cli_canary(args: argparse.Namespace) -> dict:
     }
 
 
+
+def _cli_publish(args: argparse.Namespace) -> dict:
+    """Publish the bounded patch only if the PR head is unchanged.
+
+    Runs in the publish job, which holds the GitHub write token and no
+    provider credential. Non-force push: a moved branch rejects.
+    """
+    import urllib.request
+
+    _require_trusted_event()
+    receipt = _read_json(args.receipt)
+    result = _read_json(args.result)
+    if type(receipt) is not dict or type(result) is not dict:
+        raise HostedWriterBlocked("hosted-writer-publish-input-invalid")
+    token = os.getenv("GITHUB_TOKEN", "")
+    if not token:
+        raise HostedWriterBlocked("hosted-writer-publish-token-missing")
+
+    def api(method: str, path: str, payload: object = None) -> dict:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPOSITORY}/{path}",
+            data=None if payload is None else json.dumps(payload).encode(),
+            headers={"Authorization": f"Bearer {token}",
+                     "Accept": "application/vnd.github+json",
+                     "User-Agent": "agent-os-hosted-writer"},
+            method=method)
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return json.loads(response.read() or b"{}")
+
+    pull = api("GET", f"pulls/{receipt['pr_number']}")
+    if pull["head"]["sha"] != receipt["head_sha"] or pull["draft"] is not True:
+        raise HostedWriterBlocked("hosted-writer-publish-head-changed")
+    branch = pull["head"]["ref"]
+    patch = Path(args.patch)
+    if patch.stat().st_size == 0:
+        api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+            "Hosted writer ran under the reserved claim and produced no "
+            f"change. Result: `{result.get('status')}`. No publication."})
+        return {"status": "no-change", "published": False}
+    if patch.stat().st_size > _MAX_PATCH_BYTES:
+        raise HostedWriterBlocked("hosted-writer-patch-oversized")
+    ws = Path(args.workspace)
+    ws.mkdir(parents=True, exist_ok=True)
+    _git(ws.parent, "init", "-q", str(ws))
+    subprocess.run(["git", "-C", str(ws), "remote", "add", "origin",
+                    f"https://x-access-token:{token}@github.com/{GITHUB_REPOSITORY}.git"],
+                   check=True, capture_output=True, timeout=60)
+    _git(ws, "fetch", "-q", "--depth", "1", "origin", receipt["head_sha"])
+    _git(ws, "checkout", "-q", "FETCH_HEAD")
+    _git(ws, "apply", "--index", str(patch.resolve()))
+    subprocess.run(
+        ["git", "-C", str(ws), "-c", "user.email=agent-os@users.noreply.github.com",
+         "-c", "user.name=Agent OS hosted writer", "commit", "-qm",
+         f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}"],
+        check=True, capture_output=True, timeout=60)
+    new_head = _git(ws, "rev-parse", "HEAD").decode().strip()
+    _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
+        {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
+         "expected_head_sha": new_head}})
+    api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+        "Hosted writer published one commit under the reserved claim.\n\n"
+        f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
+        f"- Changed paths: {', '.join(result.get('changed_paths') or [])}\n"
+        "- Exact-head validation dispatched. Merge remains the owner's call.\n"
+        "- If validation fails, post a fresh CKR6 request and begin-coding "
+        "selector at the new head; the new head binds a new claim."})
+    return {"status": "published", "published": True, "new_head": new_head}
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -485,10 +554,16 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--workspace", required=True)
             p.add_argument("--state", required=True)
             p.add_argument("--out", required=True)
+    pub = sub.add_parser("publish")
+    pub.add_argument("--receipt", required=True)
+    pub.add_argument("--result", required=True)
+    pub.add_argument("--patch", required=True)
+    pub.add_argument("--workspace", required=True)
     sub.add_parser("canary")
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
+                  "publish": _cli_publish,
                   "canary": _cli_canary}[args.mode](args)
     except HostedWriterBlocked as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc)}, sort_keys=True))
