@@ -33,6 +33,16 @@ LEASE_RECOVERY_WORKSPACE_DISPOSITIONS: frozenset[str] = frozenset(
 )
 
 
+def _write_and_sync_metadata(fd: int, payload: bytes) -> None:
+    remaining = memoryview(payload)
+    while remaining:
+        written = os.write(fd, remaining)
+        if written == 0:
+            raise OSError("lease metadata write made no progress")
+        remaining = remaining[written:]
+    os.fsync(fd)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HostLocalLeasePolicy:
     """Closed policy for one private host-local lease directory."""
@@ -249,8 +259,7 @@ class HostLocalLeaseAdapter:
             raise RuntimeError("ambiguous generation update state")
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, self._policy.file_mode)
         try:
-            os.write(fd, str(generation).encode("ascii"))
-            os.fsync(fd)
+            _write_and_sync_metadata(fd, str(generation).encode("ascii"))
         finally:
             os.close(fd)
         os.replace(temp, path)
@@ -422,8 +431,7 @@ class HostLocalLeaseAdapter:
                 reason="lease already acquired",
             )
         try:
-            os.write(fd, payload)
-            os.fsync(fd)
+            _write_and_sync_metadata(fd, payload)
         finally:
             os.close(fd)
 
