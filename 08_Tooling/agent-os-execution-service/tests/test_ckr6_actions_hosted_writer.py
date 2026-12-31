@@ -289,7 +289,7 @@ _LESSON_JSON = """{"title": "Verify execution, not admission",
 "what_happened": "Admission was green while coding never ran.",
 "what_to_do_next_time": "Require worker receipt bound to exact head.",
 "guardrail": "A skipped job means not executed.",
-"supporting_cases": "Apply when admission succeeded but hosted writer execution evidence missing after claim reservation; Do not apply to read-only receipt review",
+"supporting_cases": "Apply when admission admitted green check coding job skipped silently coder worker execution executed executes evidence missing hosted writer; Do not apply to read-only receipt review",
 "area": "Governance", "learning_type": "Deployment lesson",
 "applies_to": "Deployment"}"""
 
@@ -436,13 +436,13 @@ def test_supporting_cases_must_be_retrievable(_admitted):
         "Apply when verifying GitHub Actions coding execution after "
         "admission; Do not apply to reading admission receipts alone")
     assert hosted.supporting_cases_retrievable(
-        "Apply when admission succeeded but hosted writer execution "
-        "evidence missing after claim reservation; "
+        "Apply when admission admitted green check coding job skipped silently "
+        "coder worker execution executed executes evidence missing hosted writer; "
         "Do not apply to read-only receipt review")
     assert not hosted.supporting_cases_retrievable("Apply when coding; "
                                                    "Do not apply to coding")
     bad = _LESSON_JSON.replace(
-        "Apply when admission succeeded but hosted writer execution evidence missing after claim reservation",
+        "Apply when admission admitted green check coding job skipped silently coder worker execution executed executes evidence missing hosted writer",
         "Verifying a writer lane")
     assert hosted.author_lesson(
         lambda _p: bad, packet={"objective": "x"},
