@@ -89,6 +89,10 @@ def prepare_chat_writer_entry(
                 or author.get("id") != DEFAULT_ALLOWED_ACTOR_ID
                 or author.get("login") != DEFAULT_ALLOWED_ACTOR):
             raise ChatWriterEntryBlocked("chat-writer-request-owner-invalid")
+        if (type(request.get("created_at")) is not str
+                or not request["created_at"]
+                or request.get("updated_at") != request["created_at"]):
+            raise ChatWriterEntryBlocked("chat-writer-request-timestamp-invalid")
         body = request.get("body")
         if (type(body) is not str or not body
                 or len(body.encode("utf-8")) > _MAX_COMMENT_BYTES):
