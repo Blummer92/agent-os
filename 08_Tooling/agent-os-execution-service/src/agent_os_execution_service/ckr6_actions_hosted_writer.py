@@ -43,6 +43,7 @@ from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
 )
+from .lesson_publication_review import _jaccard
 
 PROVIDER_CREDENTIAL_ENV = "AGENT_OS_CKR6_PROVIDER_CREDENTIAL"
 OPENAI_CREDENTIAL_ENV = "CKR4_MODEL_API_KEY"
@@ -267,18 +268,27 @@ def _token_looks_secret(token: str) -> bool:
             or any(not c.isalnum() and c not in "-_." for c in token))
 
 
-def _block_value_is_secret(content: str, kind: str) -> bool:
+def _block_value_candidate(content: str) -> tuple[list[str], str] | None:
     tokens = _block_value_tokens(content)
     if not tokens:
-        return False
+        return None
     first = _clean_block_token(tokens[0])
     if (len(first) < 6 or _is_placeholder(tokens[0])
             or _is_placeholder(first)):
+        return None
+    return tokens, first
+
+
+def _block_value_is_secret(content: str) -> bool:
+    # Comment-involved content must look like a value, not prose: a
+    # lone token, or a secret-looking first token. Live ("plain")
+    # content is the value by definition; its caller checks the
+    # candidate alone, so no kind argument is judged twice.
+    candidate = _block_value_candidate(content)
+    if candidate is None:
         return False
-    # Live block content is the value by definition. Comment-involved
-    # content must also look like a value, not prose: a lone token, or
-    # a secret-looking first token.
-    return kind == "plain" or len(tokens) == 1 or _token_looks_secret(first)
+    tokens, first = candidate
+    return len(tokens) == 1 or _token_looks_secret(first)
 
 
 def _block_continuation(block: dict, parsed: dict) -> str | None:
@@ -316,7 +326,9 @@ def _yaml_block_contains_secret(text: str) -> bool:
         if block is not None:
             kind = _block_continuation(block, parsed)
             if kind is not None:
-                if _block_value_is_secret(parsed["content"], kind):
+                if (_block_value_is_secret(parsed["content"])
+                        or (kind == "plain" and _block_value_candidate(
+                            parsed["content"]) is not None)):
                     return True
                 if header is None:
                     continue
@@ -377,7 +389,7 @@ def redact_secrets(text: str) -> str:
         # looks like a value, so commented prose survives.
         block_secret = kind is not None and (
             kind == "plain" or block["secret_confirmed"]
-            or _block_value_is_secret(parsed["content"], kind))
+            or _block_value_is_secret(parsed["content"]))
         if block_secret:
             block["secret_confirmed"] = True
         if kind is not None and parsed["commented"]:
@@ -445,6 +457,18 @@ def _safe_paths(paths: object) -> list[str]:
     return out
 
 
+def _publishable_path(path: str, allowed_paths: tuple[str, ...]) -> bool:
+    """In the admitted scope and outside .github (the one scope guard)."""
+    return (any(path == root or path.startswith(root + "/")
+                for root in allowed_paths)
+            and path != ".github" and not path.startswith(".github/"))
+
+
+def _refuse_secret_paths(paths) -> None:
+    if any(contains_secret(path) for path in paths):
+        raise HostedWriterBlocked("hosted-writer-scope-contains-secret")
+
+
 def _refuse_secret_in_scope_files(workspace: Path,
                                   allowed_paths: tuple[str, ...]) -> None:
     """F32 for both lanes: in-scope file contents reach a provider.
@@ -455,8 +479,7 @@ def _refuse_secret_in_scope_files(workspace: Path,
     embedded by the OpenAI prompt either.
     """
     for path in allowed_paths:
-        if contains_secret(path):
-            raise HostedWriterBlocked("hosted-writer-scope-contains-secret")
+        _refuse_secret_paths((path,))
         target = workspace / path
         if target.is_file() and target.stat().st_size <= _MAX_PATCH_BYTES:
             if contains_secret(target.read_text(errors="replace")):
@@ -508,7 +531,6 @@ def parse_claude_version(text: object) -> str:
     return version
 
 
-
 class RefAlreadyExists(Exception):
     """GitHub reports a ref collision; do not create a second claim."""
 
@@ -517,19 +539,16 @@ def reservation_ref(event: object, receipt: object) -> str:
     """Bind a persistent one-use ref to the immutable owner task and PR head."""
     if not receipt_is_admitted(receipt, event):
         raise HostedWriterBlocked("native-claim-ckr6-unverified")
-    digest, head = receipt["task_digest"], receipt["head_sha"]  # type: ignore[index]
-    canonical = "\0".join((
-        GITHUB_REPOSITORY, str(receipt["linked_issue_number"]),  # type: ignore[index]
-        str(receipt["pr_number"]), head, digest,  # type: ignore[index]
-    )).encode("ascii")
-    return "refs/heads/agent-os-claims/" + hashlib.sha256(
-        b"agent-os-native-claim:v1\0" + canonical).hexdigest()
+    return "refs/heads/agent-os-claims/" + _digest(
+        "agent-os-native-claim:v1", GITHUB_REPOSITORY,
+        str(receipt["linked_issue_number"]),  # type: ignore[index]
+        str(receipt["pr_number"]), receipt["head_sha"],  # type: ignore[index]
+        receipt["task_digest"])  # type: ignore[index]
 
 
 def reserve_once(event: object, receipt: object, *, source_sha: object,
                  attempt: object, create_ref: Callable, read_ref: Callable) -> dict:
     """One exact reservation or a final refusal; never retry a write."""
-    import re
     name = reservation_ref(event, receipt)
     if (type(source_sha) is not str
             or not re.fullmatch(r"[0-9a-f]{40}", source_sha)
@@ -632,7 +651,7 @@ def build_worker_request(receipt: dict, allowed_paths: tuple[str, ...],
                          operation: CodingWorkerOperation = CodingWorkerOperation.IMPLEMENT) -> CodingWorkerRequest:
     if not allowed_paths:
         raise HostedWriterBlocked("hosted-writer-scope-empty")
-    if any(p == ".github" or p.startswith(".github/") for p in allowed_paths):
+    if not all(_publishable_path(p, allowed_paths) for p in allowed_paths):
         raise HostedWriterBlocked("hosted-writer-workflow-scope-refused")
     ident = task_identity(receipt)
     return CodingWorkerRequest(
@@ -751,9 +770,7 @@ def capture_patch(workspace: Path, allowed_paths: tuple[str, ...]) -> tuple[byte
     """Bounded patch of exactly the in-scope workspace changes."""
     changed = workspace_changed_paths(workspace)
     for path in changed:
-        if not any(path == root or path.startswith(root + "/") for root in allowed_paths):
-            raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
-        if path == ".github" or path.startswith(".github/"):
+        if not _publishable_path(path, allowed_paths):
             raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
     if not changed:
         return b"", ()
@@ -857,8 +874,7 @@ def implementation_packet(receipt: dict, issue: dict, pr_files: tuple[str, ...],
                           *, ci_failure: str = "") -> dict:
     # F32: path names reach provider prompts verbatim; refuse a
     # secret-looking name instead of forwarding or renaming it.
-    if any(contains_secret(path) for path in pr_files):
-        raise HostedWriterBlocked("hosted-writer-scope-contains-secret")
+    _refuse_secret_paths(pr_files)
     title = str(issue.get("title") or "")
     if len(title) > 500:
         title = title[:500] + " [title truncated at bound]"
@@ -922,8 +938,7 @@ class OpenAIResponsesCodingProvider:
         # F32: file contents and names are sent to the provider verbatim,
         # so a secret-looking hit refuses the run; redacting code would
         # corrupt the task and still confirm a credential is present.
-        if any(contains_secret(path) for path in self.request.allowed_paths):
-            raise HostedWriterBlocked("hosted-writer-scope-contains-secret")
+        _refuse_secret_paths(self.request.allowed_paths)
         if contains_secret(guidance_context):
             raise HostedWriterBlocked("hosted-writer-guidance-contains-secret")
         files = []
@@ -982,11 +997,8 @@ class OpenAIResponsesCodingProvider:
         status, changed, blocked = CodingWorkerStatus.EXECUTION_FAILURE, (), None
         if text and text != "BLOCKED" and len(text.encode()) <= _MAX_PATCH_BYTES:
             paths = _diff_paths(text)
-            if paths and all(
-                    any(p == r or p.startswith(r + "/")
-                        for r in self.request.allowed_paths)
-                    and not (p == ".github" or p.startswith(".github/"))
-                    for p in paths):
+            if paths and all(_publishable_path(p, self.request.allowed_paths)
+                             for p in paths):
                 proc = subprocess.run(
                     ["git", "-C", str(self.workspace), "apply",
                      "--whitespace=nowarn", "-"],
@@ -1043,7 +1055,6 @@ def _diff_paths(diff: str) -> tuple[str, ...]:
         elif line.startswith("--- a/") and line[6:].strip() not in paths:
             paths.append(line[6:].strip())
     return tuple(sorted(set(paths)))
-
 
 
 _GUIDANCE_BUNDLE_SCHEMA = "agent-os-hosted-guidance-bundle/v1"
@@ -1129,10 +1140,9 @@ def guidance_reader_from_bundle(bundle: object, receipt: dict) -> Callable:
             or type(bundle.get("advisory_context")) is not str):
         raise HostedWriterBlocked("hosted-writer-guidance-bundle-unbound")
     rows = bundle["rows"]
-    if bundle["status"] == "sufficient" and (
-            not rows or not bundle["advisory_context"]):
-        raise HostedWriterBlocked("hosted-writer-guidance-bundle-unbound")
-    if bundle["status"] == "not-needed" and rows:
+    if (bundle["status"] == "sufficient"
+            and (not rows or not bundle["advisory_context"])
+            or bundle["status"] == "not-needed" and rows):
         raise HostedWriterBlocked("hosted-writer-guidance-bundle-unbound")
     for lesson_id, lesson_rows in rows.items():
         if (type(lesson_id) is not str or type(lesson_rows) is not list
@@ -1219,6 +1229,18 @@ def _transport_and_reader():
     return transport, reader
 
 
+def _revalidated(args: argparse.Namespace):
+    event, receipt = _read_json(args.event), _read_json(args.receipt)
+    transport, reader = _transport_and_reader()
+    return (event, revalidate(event, receipt, transport=transport,
+                              reader=reader), transport, reader)
+
+
+def _require_repository(code: str) -> None:
+    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
+        raise HostedWriterBlocked(code)
+
+
 def _require_trusted_event() -> None:
     if (os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY
             or os.getenv("GITHUB_EVENT_NAME") != "issue_comment"
@@ -1228,9 +1250,7 @@ def _require_trusted_event() -> None:
 
 def _cli_reserve(args: argparse.Namespace) -> dict:
     _require_trusted_event()
-    event, receipt = _read_json(args.event), _read_json(args.receipt)
-    transport, reader = _transport_and_reader()
-    receipt = revalidate(event, receipt, transport=transport, reader=reader)
+    event, receipt, _transport, _reader = _revalidated(args)
     client = GitHubRefClient(os.getenv("GITHUB_TOKEN", ""))
     return reserve_claim(
         event, receipt, source_sha=os.getenv("GITHUB_SHA", ""),
@@ -1288,9 +1308,7 @@ def _cli_guidance_fetch(args: argparse.Namespace) -> dict:
     _require_trusted_event()
     if os.getenv(PROVIDER_CREDENTIAL_ENV) or os.getenv(OPENAI_CREDENTIAL_ENV):
         raise HostedWriterBlocked("hosted-writer-guidance-provider-env-refused")
-    event, receipt = _read_json(args.event), _read_json(args.receipt)
-    transport, reader = _transport_and_reader()
-    receipt = revalidate(event, receipt, transport=transport, reader=reader)
+    event, receipt, transport, reader = _revalidated(args)
     from .ckr6_scheduler_dispatch import authenticated_ckr6_result
 
     result = authenticated_ckr6_result(receipt, event, transport, reader)
@@ -1330,6 +1348,11 @@ def _consume_guidance_file(path: Path, receipt: dict) -> Callable:
     return guidance_reader_from_bundle(strict_json_loads(raw, max_bytes=_MAX_JSON_BYTES), receipt)
 
 
+def _write_writer_outcome(out_dir: Path, outcome: dict) -> None:
+    (out_dir / "writer.patch").write_bytes(outcome.pop("patch"))
+    (out_dir / "writer-result.json").write_text(json.dumps(outcome, sort_keys=True))
+
+
 def _cli_code(args: argparse.Namespace) -> dict:
     # F30: whatever fails, the publish job's reporting branch needs a
     # result + patch artifact to comment from. Write bounded failure
@@ -1364,9 +1387,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         # The Notion credential is scoped to the separate trusted read step.
         raise HostedWriterBlocked("hosted-writer-coding-notion-token-refused")
     credential, openai_credential = _provider_credentials()
-    event, receipt = _read_json(args.event), _read_json(args.receipt)
-    transport, reader = _transport_and_reader()
-    receipt = revalidate(event, receipt, transport=transport, reader=reader)
+    event, receipt, transport, reader = _revalidated(args)
     workspace = Path(args.workspace).resolve()
     allowed = _pr_files(transport, receipt["pr_number"])
     repair_evidence = ci_failure_evidence(transport, receipt["head_sha"])
@@ -1406,10 +1427,11 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         # Already validated in preflight before the claim (F29); re-check
         # the exact x.y.z the host adapter accepts.
         version = parse_claude_version(os.getenv("AGENT_OS_CLAUDE_VERSION", ""))
+        ident = task_identity(receipt)
         host = ProtectedClaudeCodingWorkerHost(
             request=request,
-            workflow_id=task_identity(receipt)["workflow_id"],
-            expected_owner=task_identity(receipt)["owner"],
+            workflow_id=ident["workflow_id"],
+            expected_owner=ident["owner"],
             implementation_packet=packet,
             packet_source_fingerprint=hashlib.sha256(
                 json.dumps(packet, sort_keys=True).encode()).hexdigest(),
@@ -1491,10 +1513,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             else "skipped-secret-in-patch"
             if outcome["status"] == "blocked-secret-in-patch"
             else "skipped-worker-not-completed")
-        patch = outcome.pop("patch")
-        (out_dir / "writer.patch").write_bytes(patch)
-        (out_dir / "writer-result.json").write_text(
-            json.dumps(outcome, sort_keys=True))
+        _write_writer_outcome(out_dir, outcome)
         if outcome["status"] == "blocked-secret-in-patch":
             # Publish job posts the honest block comment and refuses.
             return outcome
@@ -1503,20 +1522,14 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         raise HostedWriterBlocked(
             f"hosted-writer-worker-{outcome['status']}")
     try:
-        if credential:
-            from .ckr6_model_gateway.provider import HttpProviderBackend
-            _lesson_complete = HttpProviderBackend(
-                "api.anthropic.com", 443, credential, timeout=120.0,
-                wire="anthropic-messages",
-                model=os.getenv("AGENT_OS_HOSTED_WRITER_MODEL") or "claude-sonnet-4-5",
-                max_tokens=2048).complete
-        else:
-            from .ckr6_model_gateway.provider import HttpProviderBackend
-            _lesson_complete = HttpProviderBackend(
-                "api.openai.com", 443, openai_credential, timeout=120.0,
-                wire="openai-responses",
-                model=os.getenv(OPENAI_MODEL_ENV) or OPENAI_DEFAULT_MODEL,
-                max_tokens=2048).complete
+        from .ckr6_model_gateway.provider import HttpProviderBackend
+        _lesson_complete = HttpProviderBackend(
+            "api.anthropic.com" if credential else "api.openai.com", 443,
+            credential or openai_credential, timeout=120.0,
+            wire="anthropic-messages" if credential else "openai-responses",
+            model=os.getenv(OPENAI_MODEL_ENV) or (
+                "claude-sonnet-4-5" if credential else OPENAI_DEFAULT_MODEL),
+            max_tokens=2048).complete
         prior_context = prior_pr_diff_context(
             transport, changed_paths=outcome.get("changed_paths"),
             current_pr=receipt["pr_number"])
@@ -1533,10 +1546,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     except Exception:
         outcome["lesson"] = None
         outcome["lesson_status"] = "authoring-unavailable"
-    patch = outcome.pop("patch")
-    (out_dir / "writer.patch").write_bytes(patch)
-    (out_dir / "writer-result.json").write_text(
-        json.dumps(outcome, sort_keys=True))
+    _write_writer_outcome(out_dir, outcome)
     return outcome
 
 
@@ -1547,8 +1557,7 @@ def _cli_canary(args: argparse.Namespace) -> dict:
     replay refusal, Scheduler claim/Executor settlement, patch capture.
     The provider is a stub executable; no model call is made or claimed.
     """
-    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
-        raise HostedWriterBlocked("hosted-writer-canary-untrusted")
+    _require_repository("hosted-writer-canary-untrusted")
     token = os.getenv("GITHUB_TOKEN", "")
     source_sha = os.getenv("GITHUB_SHA", "")
     run_id = os.getenv("GITHUB_RUN_ID", "0")
@@ -1609,11 +1618,9 @@ def _cli_canary(args: argparse.Namespace) -> dict:
     }
 
 
-
 def _cli_provider_probe(args: argparse.Namespace) -> dict:
     """Bounded real provider call proof; booleans + exact reply only."""
-    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
-        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    _require_repository("hosted-writer-probe-untrusted")
     anthropic = bool(os.getenv(PROVIDER_CREDENTIAL_ENV))
     openai_key = os.getenv(OPENAI_CREDENTIAL_ENV, "")
     result = {"anthropic_credential_present": anthropic,
@@ -1639,8 +1646,7 @@ def _cli_notion_probe(args: argparse.Namespace) -> dict:
     Prints no secret and no lesson content; select option names only, so the
     agent lesson writer can use values that exist in the live schema.
     """
-    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
-        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    _require_repository("hosted-writer-probe-untrusted")
     token = os.getenv("NOTION_TOKEN", "")
     source = os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "")
     result = {"notion_token_present": bool(token),
@@ -1721,14 +1727,15 @@ def supporting_cases_retrievable(text: object) -> bool:
     # QA 7/16: generic words alone must not make a lesson retrievable;
     # "github/actions/coding" matching everything caused live false
     # positives. Require distinctive mechanism tokens beyond the generic set.
-    positive_tokens = _case_tokens(positive) - _GENERIC_TOKENS
+    positive_case_tokens = _case_tokens(positive)
+    positive_tokens = positive_case_tokens - _GENERIC_TOKENS
     exclusion_tokens = _case_tokens(exclusion)
     # QA 7: exclusion reusing positive words can veto genuine matches.
-    if exclusion_tokens & _case_tokens(positive):
+    if exclusion_tokens & positive_case_tokens:
         return False
     # QA F42: a long positive clause must read as a sentence, not a
     # keyword list stuffed to match everything (that lesson's first shape).
-    if len(_case_tokens(positive)) > 10:
+    if len(positive_case_tokens) > 10:
         markers = {"is", "are", "was", "were", "but", "so", "because",
                    "while", "after", "before", "without", "until", "when"}
         words = set(re.findall(r"[a-z]+", positive.casefold()))
@@ -1756,9 +1763,6 @@ _GENERIC_TOKENS = frozenset({
 })
 
 
-_redact_secret_lines = redact_secrets
-
-
 def bounded_diff_context(patch: object, *, max_chars: int = 12000) -> str:
     """Stat + truncated unified diff so the lesson is grounded in the change.
 
@@ -1768,13 +1772,13 @@ def bounded_diff_context(patch: object, *, max_chars: int = 12000) -> str:
     text = _patch_text(patch)
     if not text.strip():
         return ""
-    files = [line[6:] for line in text.splitlines()
-             if line.startswith("diff --git ")]
-    added = sum(1 for line in text.splitlines()
+    lines = text.splitlines()
+    files = [line[6:] for line in lines if line.startswith("diff --git ")]
+    added = sum(1 for line in lines
                 if line.startswith("+") and not line.startswith("+++"))
-    removed = sum(1 for line in text.splitlines()
+    removed = sum(1 for line in lines
                   if line.startswith("-") and not line.startswith("---"))
-    body = _redact_secret_lines(text)
+    body = redact_secrets(text)
     truncated = len(body) > max_chars
     if truncated:
         body = body[:max_chars] + "\n[diff truncated at bound]"
@@ -1837,13 +1841,11 @@ def prior_pr_diff_context(transport: Any, *, changed_paths: object,
                 patch = entry.get("patch")
                 if type(patch) is not str or not patch.strip():
                     continue
-                redacted = _redact_secret_lines(patch)
+                redacted = redact_secrets(patch)
                 cut = redacted[:2000]
                 if len(redacted) > 2000:
                     cut += "\n[older PR diff truncated at bound]"
-                filename = entry["filename"]
-                if contains_secret(filename):
-                    filename = "[redacted path]"
+                filename = _safe_paths([entry["filename"]])[0]
                 sections.append(
                     f"older PR #{number} {filename} "
                     f"(+{entry.get('additions')}/-{entry.get('deletions')}):\n"
@@ -2305,6 +2307,8 @@ def validate_lesson(lesson: dict, *, changed_paths: object = (),
     if not supporting_cases_retrievable(lesson["Supporting Cases"]):
         return "lesson-cases-unretrievable"
     joined = " ".join(lesson[n] for n in text_fields)
+    joined_folded = joined.casefold()
+    positive_clause = lesson["Supporting Cases"].split(";")[0]
     # Governance-weakening directives (QA F37), negation-aware.
     if _governance_weakening(joined):
         return "lesson-governance-weakening"
@@ -2316,25 +2320,23 @@ def validate_lesson(lesson: dict, *, changed_paths: object = (),
         lesson[n] for n in ("What Happened", "What To Do Next Time",
                             "Guardrail")))
     anchor = _mechanism_tokens(
-        lesson["Lesson Learned"] + " "
-        + lesson["Supporting Cases"].split(";")[0])
+        lesson["Lesson Learned"] + " " + positive_clause)
     if isinstance(changed_paths, str):
         changed_paths = (changed_paths,)
     paths = [str(x) for x in (changed_paths or [])]
     path_named = any(
-        stem and len(stem) >= 4 and stem in joined.casefold()
+        stem and len(stem) >= 4 and stem in joined_folded
         for path in paths
         for stem in [path.rsplit("/", 1)[-1].rsplit(".", 1)[0].casefold()])
     if len(body & anchor) < 2 and not path_named:
         return "lesson-generic"
-    if any(g in joined.casefold() for g in _GENERIC_LESSON) \
+    if any(g in joined_folded for g in _GENERIC_LESSON) \
             and len(body & anchor) < 4 and not path_named:
         return "lesson-generic"
     # Invented jargon (QA F39): the positive clause must be grounded in
     # the lesson's own mechanism words and, for a substantive
     # objective, actually match it under the real matcher.
-    positive_tokens = _mechanism_tokens(
-        lesson["Supporting Cases"].split(";")[0])
+    positive_tokens = _mechanism_tokens(positive_clause)
     lesson_tokens = _mechanism_tokens(" ".join(
         lesson[n] for n in text_fields if n != "Supporting Cases"))
     if len(positive_tokens & lesson_tokens) < 2:
@@ -2474,10 +2476,6 @@ def _page_text(props: dict, name: str) -> str:
     return "".join(i.get("plain_text", "") for i in items if isinstance(i, dict))
 
 
-def _positive_tokens(cases: str) -> frozenset[str]:
-    return _case_tokens(cases.split(";")[0]) - _GENERIC_TOKENS
-
-
 def _all_lesson_rows(request_fn: Callable, token: str,
                      source_id: str) -> list[dict]:
     """QA F34: paginate ALL Notion rows (146 live; first page is 100).
@@ -2526,6 +2524,11 @@ def _guardrail_polarity(text: str) -> str:
     return ""
 
 
+def _row_activation(props: dict) -> tuple:
+    return (((props.get("Status") or {}).get("select") or {}).get("name"),
+            (props.get("Surface Before Work?") or {}).get("checkbox") is True)
+
+
 def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
                            agent_identity: str, task_binding: dict,
                            request_fn: Callable | None = None,
@@ -2547,10 +2550,10 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     # QA F48: the mismatch flag travels in the lesson row itself, on
     # every write path (the CLI leg also appends it; it pops the flag
     # first, so this never doubles).
-    mismatch = lesson.get("_diff_objective_mismatch")
+    mismatch = _mismatch_or_none(lesson.get("_diff_objective_mismatch"))
     lesson = {k: v for k, v in lesson.items()
               if not k.startswith("_diff_objective")}
-    if type(mismatch) is str and mismatch and not contains_secret(mismatch):
+    if mismatch:
         note = f" Diff/objective mismatch: {mismatch}"
         room = 500 - len(str(lesson.get("What Happened", "")))
         if room > 30 and note[:room] not in str(lesson.get("What Happened", "")):
@@ -2586,14 +2589,10 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
             props = row.get("properties") or {}
             old_tokens = _row_mechanism_tokens(props)
             shared = new_tokens & old_tokens
-            union = new_tokens | old_tokens
-            similarity = len(shared) / len(union) if union else 0.0
+            similarity = _jaccard(new_tokens, old_tokens)
             old_title_tokens = _mechanism_tokens(
                 _page_text(props, "Lesson Learned"))
-            title_union = new_title_tokens | old_title_tokens
-            title_similarity = (
-                len(new_title_tokens & old_title_tokens) / len(title_union)
-                if title_union else 0.0)
+            title_similarity = _jaccard(new_title_tokens, old_title_tokens)
             containment = (len(shared) / min(len(new_tokens), len(old_tokens))
                            if new_tokens and old_tokens else 0.0)
             related = (similarity >= 0.5 or title_similarity >= 0.7
@@ -2601,8 +2600,7 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
                        or len(shared) >= 6)
             if not related:
                 continue
-            row_status = ((props.get("Status") or {}).get("select")
-                          or {}).get("name") or ""
+            row_status = _row_activation(props)[0] or ""
             if "archiv" in row_status.casefold():
                 # QA F45: a retired lesson never returns under a new title.
                 raise HostedWriterBlocked(
@@ -2626,11 +2624,8 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         if not page_id:
             raise HostedWriterBlocked("hosted-writer-notion-duplicate-unidentified")
         old_props = match.get("properties") or {}
-        preserved_status = ((old_props.get("Status") or {}).get("select")
-                            or {}).get("name")
+        preserved_status, surfaced = _row_activation(old_props)
         owner = _page_text(old_props, "Owner / Agent")
-        surfaced = (old_props.get("Surface Before Work?")
-                    or {}).get("checkbox") is True
         # QA F54: blank owner is not writer-owned; only a hosted-writer
         # Applied row (or the disposable canary's own unsurfaced row)
         # may be updated, preserving Status/Surface exactly.
@@ -2663,9 +2658,7 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         page_id = page["id"]
     status, readback = request_fn(token, "GET", f"/pages/{page_id}")
     props = readback.get("properties") or {}
-    read_status = ((props.get("Status") or {}).get("select") or {}).get("name")
-    read_surface = (props.get("Surface Before Work?")
-                    or {}).get("checkbox") is True
+    read_status, read_surface = _row_activation(props)
     if updated:
         activation_ok = read_status == preserved_status
     elif disposable:
@@ -2686,6 +2679,10 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
             "page_id": page_id, "url": readback.get("url") or page.get("url"),
             "lesson_id": f"LL-{lesson_id.get('number')}" if lesson_id.get("number") else None,
             "title": title, "agent": agent_identity, **task_binding}
+
+
+def _mismatch_or_none(value: object) -> str | None:
+    return value if type(value) is str and not contains_secret(value) else None
 
 
 def _cli_lesson_write(args: argparse.Namespace) -> dict:
@@ -2718,9 +2715,7 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
             or not (type(publish) is dict and publish.get("published") is True)):
         return {"status": "skipped-not-published", "written": False}
     lesson = dict(lesson)
-    mismatch = lesson.pop("_diff_objective_mismatch", None)
-    if type(mismatch) is not str or contains_secret(mismatch):
-        mismatch = None
+    mismatch = _mismatch_or_none(lesson.pop("_diff_objective_mismatch", None))
     if mismatch:
         # QA F48: the flag travels in the lesson row itself (and in the
         # publish PR comment), not only in the job log/receipt.
@@ -2755,8 +2750,7 @@ def _cli_lesson_canary(args: argparse.Namespace) -> dict:
     readback leg only; agent authorship is proven by author_lesson
     tests and live once a provider credential exists.
     """
-    if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
-        raise HostedWriterBlocked("hosted-writer-probe-untrusted")
+    _require_repository("hosted-writer-probe-untrusted")
     lesson = {
         "Lesson Learned": "Hosted writer lesson canary disposable write-leg proof",
         "What Happened": ("The lesson-canary command in "
@@ -2829,6 +2823,9 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         with urllib.request.urlopen(req, timeout=30) as response:
             return json.loads(response.read() or b"{}")
 
+    def comment(body: str) -> None:
+        api("POST", f"issues/{receipt['pr_number']}/comments", {"body": body})
+
     pull = api("GET", f"pulls/{receipt['pr_number']}")
     if pull["head"]["sha"] != receipt["head_sha"] or pull["draft"] is not True:
         raise HostedWriterBlocked("hosted-writer-publish-head-changed")
@@ -2851,18 +2848,17 @@ def _cli_publish(args: argparse.Namespace) -> dict:
                     f"`{_safe_code(result.get('status'))}`.{reason_text} "
                     "No commit was pushed and no lesson was written. "
                     "Merge remains the owner's call.")
-        api("POST", f"issues/{receipt['pr_number']}/comments",
-            {"body": body})
+        comment(body)
         raise HostedWriterBlocked(
             f"hosted-writer-publish-worker-{_safe_code(result.get('status'))}")
     branch = pull["head"]["ref"]
     patch = Path(args.patch)
     if not patch.exists():
         if result.get("status") == "completed":
-            api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+            comment(
                 "Hosted writer did not publish: the worker reported "
                 "completed but its patch artifact is missing. No commit "
-                "was pushed and no lesson was written."})
+                "was pushed and no lesson was written.")
             raise HostedWriterBlocked("hosted-writer-publish-patch-missing")
         patch.parent.mkdir(parents=True, exist_ok=True)
         patch.write_bytes(b"")
@@ -2872,18 +2868,18 @@ def _cli_publish(args: argparse.Namespace) -> dict:
     # secret-looking added line blocks publication before apply/commit/
     # push, with an honest comment that never shows the value.
     if patch_added_lines_contain_secret(patch.read_bytes()):
-        api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+        comment(
             "Hosted writer did not publish: the patch's added lines "
             "contain a secret-looking value, so publication was blocked "
             "before any commit was pushed and no lesson was written. "
             "The value is not shown here; if it was a real credential, "
-            "rotate it. Merge remains the owner's call."})
+            "rotate it. Merge remains the owner's call.")
         raise HostedWriterBlocked("hosted-writer-publish-secret-in-patch")
     if patch.stat().st_size == 0:
-        api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+        comment(
             "Hosted writer ran under the reserved claim and produced no "
             f"change. Result: `{_safe_code(result.get('status'))}`. "
-            "No publication."})
+            "No publication.")
         return {"status": "no-change", "published": False}
     ws = Path(args.workspace)
     ws.mkdir(parents=True, exist_ok=True)
@@ -2924,22 +2920,21 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         "commit above is live but unvalidated; dispatch validation for "
         "the new head or post a fresh selector. Merge remains the "
         "owner's call.\n")
-    mismatch = ((result.get("lesson") or {}).get("_diff_objective_mismatch")
-                if type(result.get("lesson")) is dict else None)
-    if type(mismatch) is not str or contains_secret(mismatch):
-        mismatch = None
+    mismatch = _mismatch_or_none(
+        (result.get("lesson") or {}).get("_diff_objective_mismatch")
+        if type(result.get("lesson")) is dict else None)
     mismatch_line = (f"- Diff/objective mismatch flagged by the writer: "
                      f"{mismatch}\n" if mismatch else "")
     comment_posted = True
     try:
-        api("POST", f"issues/{receipt['pr_number']}/comments", {"body":
+        comment(
             "Hosted writer published one commit under the reserved claim.\n\n"
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
             f"- Changed paths: {', '.join(_safe_paths(result.get('changed_paths')) )}\n"
             + mismatch_line + validation_line
             + "- If validation fails, post a fresh CKR6 request and "
             "begin-coding selector at the new head; the new head binds a "
-            "new claim."})
+            "new claim.")
     except Exception:
         comment_posted = False
     if validation_dispatched and comment_posted:
@@ -2957,34 +2952,29 @@ def _cli_publish(args: argparse.Namespace) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
+
+    def required(p: argparse.ArgumentParser, *flags: str) -> None:
+        for flag in flags:
+            p.add_argument(flag, required=True)
+
     for name in ("reserve", "code"):
         p = sub.add_parser(name)
-        p.add_argument("--event", required=True)
-        p.add_argument("--receipt", required=True)
+        required(p, "--event", "--receipt")
         if name == "code":
-            p.add_argument("--workspace", required=True)
-            p.add_argument("--state", required=True)
-            p.add_argument("--out", required=True)
+            required(p, "--workspace", "--state", "--out")
             p.add_argument("--guidance", required=False)
-    pub = sub.add_parser("publish")
-    pub.add_argument("--receipt", required=True)
-    pub.add_argument("--result", required=True)
-    pub.add_argument("--patch", required=True)
-    pub.add_argument("--workspace", required=True)
+    required(sub.add_parser("publish"),
+             "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
     gf = sub.add_parser("guidance-fetch")
-    gf.add_argument("--event", required=True)
-    gf.add_argument("--receipt", required=True)
+    required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
     output.add_argument("--out")
     output.add_argument("--check-only", action="store_true")
-    sub.add_parser("canary")
-    sub.add_parser("provider-probe")
-    sub.add_parser("notion-probe")
-    sub.add_parser("lesson-canary")
+    for name in ("canary", "provider-probe", "notion-probe", "lesson-canary"):
+        sub.add_parser(name)
     lw = sub.add_parser("lesson-write")
-    lw.add_argument("--result", required=True)
-    lw.add_argument("--receipt", required=True)
+    required(lw, "--result", "--receipt")
     lw.add_argument("--publish-result", required=False)
     args = parser.parse_args(argv)
     try:

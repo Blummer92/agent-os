@@ -3018,8 +3018,11 @@ def test_negative_mutmut_redact_former_equivalent_sites_behavior():
     # only as the first operand of an or-chain. Both sites are
     # eliminated by restructuring rather than pinned: block_secret
     # is "kind is not None and (...)" with no initial value, and
-    # _block_value_is_secret takes kind and compares it to "plain"
-    # itself, so neither False literal exists. Pins below cover
+    # _block_value_is_secret judges the value only (the "plain"
+    # check lives at its _yaml_block_contains_secret caller, the
+    # one place plain is not already short-circuited), so neither
+    # False literal nor the equivalent kind=None mutant
+    # (redact_secrets__mutmut_47) exists. Pins below cover
     # the observable behavior around both former sites.
     assert hosted.redact_secrets("ordinary line\nkeep") == (
         "ordinary line\nkeep")
@@ -3028,3 +3031,11 @@ def test_negative_mutmut_redact_former_equivalent_sites_behavior():
     assert hosted.redact_secrets(
         "# password: |\n#   Abcdef123456\nkeep") == (
         "# password: |\n[redacted secret-looking line]\nkeep")
+    # Live block content is the value by definition, subject to the
+    # same candidate checks: ordinary multi-token prose under a live
+    # header is secret, a placeholder or short value is not.
+    assert hosted.contains_secret(
+        "password: |\n  ordinary value here") is True
+    assert hosted.contains_secret(
+        "password: |\n  example words here") is False
+    assert hosted.contains_secret("password: |\n  short") is False

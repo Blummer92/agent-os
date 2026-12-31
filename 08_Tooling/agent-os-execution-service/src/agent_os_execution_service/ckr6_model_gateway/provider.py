@@ -34,7 +34,6 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
-import math
 import re
 import socket
 import ssl

@@ -65,9 +65,8 @@ def prepare_chat_writer_entry(
     """
     if type(calling_agent) is not str or calling_agent not in CALLING_AGENTS:
         raise ChatWriterEntryBlocked("chat-writer-agent-unsupported")
-    if (type(pr_number) is not int or pr_number < 1
-            or type(linked_issue_number) is not int or linked_issue_number < 1
-            or type(request_comment_id) is not int or request_comment_id < 1
+    if (any(type(value) is not int or value < 1 for value in
+            (pr_number, linked_issue_number, request_comment_id))
             or type(head_sha) is not str or len(head_sha) != 40
             or any(ch not in "0123456789abcdef" for ch in head_sha)):
         raise ChatWriterEntryBlocked("chat-writer-identity-invalid")
