@@ -448,6 +448,42 @@ def test_ci_repair_recovers_original_running_claim_without_relaunch(monkeypatch)
     assert events == ["read-original-claim", "reconcile-read-only"]
 
 
+@pytest.mark.parametrize("held,authorized", [(None, True), ("held-token", False), ("held-token", 1)])
+def test_shared_dispatch_authorization_refuses_without_exact_held_claim(held, authorized):
+    """The one F04 guard both the claimed and repair routes dispatch through."""
+    request = worker_request()
+    calls = []
+
+    class Repository:
+        def read_unconfirmed_coding_worker_claim(self, task_id, request_id, **kwargs):
+            calls.append(("read", task_id, request_id, kwargs))
+            return held
+
+        def authorize_coding_worker_provider_dispatch(self, task_id, request_id, token):
+            calls.append(("authorize", task_id, request_id, token))
+            return authorized
+
+    claim = {"workflow_id": "workflow-1", "owner": "owner-1"}
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
+        dispatch._authorize_dispatch(Repository(), claim, request)
+    assert str(refused.value) == "ckr6-scheduler-dispatch-authorization-refused"
+    assert calls[0] == ("read", request.task_id, request.request_id, {
+        "workflow_id": "workflow-1", "owner": "owner-1",
+        "operation": request.operation.value})
+    # No held token never reaches the authorization transaction.
+    assert calls[1:] == ([] if held is None else
+                         [("authorize", request.task_id, request.request_id, held)])
+
+
+def test_scheduler_claim_guard_refuses_claim_without_assignment_id():
+    claim = {"workflow_id": "w", "task_id": "t", "owner": "o", "request_id": "r",
+             "repository": "repo", "pr_number": 1, "head_sha": "a" * 40, "issue_number": 2}
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
+        dispatch.scheduler_claim_guard(
+            repository=object(), scheduler_claim=claim, worker_request=worker_request())
+    assert str(refused.value) == "ckr6-scheduler-claim-guard-invalid"
+
+
 @pytest.mark.parametrize("approved,lessons", [
     (True, "assessed"), (True, "never-assessed"), (True, "none-applicable"), (False, "assessed"),
 ], ids=["True", "never-assessed", "none-applicable", "False"])

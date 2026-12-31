@@ -1128,7 +1128,8 @@ def test_merge_shards_accepts_complete_exact_head_evidence(tmp_path):
 
 @pytest.mark.parametrize("damage", [
     "missing-shard", "duplicate-shard", "survivor", "duplicate-row",
-    "head-mismatch", "unverified-row", "dropped-target",
+    "head-mismatch", "unverified-row", "dropped-target", "empty-name-row",
+    "nonkill-row", "within-shard-duplicate-row",
 ])
 def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
     directories = _shard_evidence(tmp_path)
@@ -1157,6 +1158,17 @@ def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
         replay["results"][0]["status"] = "DIRECT_SURVIVED"
         (directories[0] / "direct-survivor-replay.json").write_text(
             json.dumps(replay))
+    elif damage in ("empty-name-row", "nonkill-row", "within-shard-duplicate-row"):
+        replay = json.loads(
+            (directories[0] / "direct-survivor-replay.json").read_text())
+        if damage == "empty-name-row":
+            replay["results"][0]["name"] = ""
+        elif damage == "nonkill-row":
+            replay["results"][0]["classification"] = "survived"
+        else:
+            replay["results"][1]["name"] = replay["results"][0]["name"]
+        (directories[0] / "direct-survivor-replay.json").write_text(
+            json.dumps(replay))
     elif damage == "dropped-target":
         trimmed = json.loads((directories[0] / "selection.json").read_text())
         module = sorted(trimmed["targets"])[0]
@@ -1164,9 +1176,22 @@ def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
         if not trimmed["targets"][module]:
             del trimmed["targets"][module]
         (directories[0] / "selection.json").write_text(json.dumps(trimmed))
-    with pytest.raises(ValueError, match="Mutation shard merge"):
+    expected = {
+        "missing-shard": "Mutation shard merge: incomplete shard set",
+        "duplicate-shard": "Mutation shard merge: duplicate or invalid shard",
+        "survivor": "Mutation shard merge: incomplete kill evidence",
+        "duplicate-row": "Mutation shard merge: unverified or duplicate kill row",
+        "head-mismatch": "Mutation shard merge: head/lane/campaign mismatch",
+        "unverified-row": "Mutation shard merge: unverified or duplicate kill row",
+        "dropped-target": "Mutation shard merge: shard selection mismatch",
+        "empty-name-row": "Mutation shard merge: unverified or duplicate kill row",
+        "nonkill-row": "Mutation shard merge: unverified or duplicate kill row",
+        "within-shard-duplicate-row": "Mutation shard merge: unverified or duplicate kill row",
+    }[damage]
+    with pytest.raises(ValueError) as refused:
         c.merge_shards(directories, expected_head="a" * 40, lane="positive",
                        campaign="ckr6-pr4467", shards=4)
+    assert str(refused.value) == expected
 
 
 def _survivor_inventory(tmp_path):
@@ -1220,6 +1245,38 @@ def test_survivor_targeting_partitions_exact_mutants(tmp_path):
     assert merged["targeted"] == 4 and merged["killed"] == 3
     assert merged["survived_equivalent"] == 1
     assert merged["unclassified_survivors"] == 0
+
+
+@pytest.mark.parametrize("damage,expected", [
+    ("missing-shard", "Survivor merge: incomplete shard set"),
+    ("duplicate-shard", "Survivor merge: duplicate or invalid shard"),
+    ("selection", "Survivor merge: shard selection mismatch"),
+    ("head-mismatch", "Survivor merge: head/lane/campaign mismatch"),
+    ("unverified-row", "Survivor merge: unverified or duplicate kill row"),
+])
+def test_survivor_merge_fails_closed_with_exact_refusal(tmp_path, damage, expected):
+    inventory, directories, _names = _survivor_inventory(tmp_path)
+    if damage == "missing-shard":
+        directories = directories[:1]
+    elif damage == "duplicate-shard":
+        (directories[1] / "shard.json").write_text(json.dumps({"shard": 0, "shards": 2}))
+    elif damage == "selection":
+        selection = json.loads((directories[0] / "survivor-selection.json").read_text())
+        selection["names"] = []
+        (directories[0] / "survivor-selection.json").write_text(json.dumps(selection))
+    elif damage == "head-mismatch":
+        summary = json.loads((directories[0] / "summary.json").read_text())
+        summary["head"] = "b" * 40
+        (directories[0] / "summary.json").write_text(json.dumps(summary))
+    else:
+        replay = json.loads((directories[0] / "direct-survivor-replay.json").read_text())
+        replay["results"][0]["status"] = "DIRECT_SURVIVED"
+        (directories[0] / "direct-survivor-replay.json").write_text(json.dumps(replay))
+    with pytest.raises(ValueError) as refused:
+        c.merge_survivors(
+            directories, expected_head="a" * 40, lane="negative",
+            campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
+    assert str(refused.value) == expected
 
 
 def test_survivor_merge_refuses_unclassified_survivor(tmp_path):

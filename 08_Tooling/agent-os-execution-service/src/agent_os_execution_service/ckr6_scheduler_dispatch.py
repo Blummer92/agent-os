@@ -34,6 +34,11 @@ class CodingDispatchBlocked(ValueError):
 # off again. Deliberately not a setting.
 REPAIR_HAS_LESSON_LOCK = True
 
+_SCHEDULER_CLAIM_KEYS = frozenset({
+    "workflow_id", "task_id", "owner", "request_id", "repository",
+    "pr_number", "head_sha", "issue_number", "assignment_id",
+})
+
 
 def _require_repair_lock() -> None:
     if not REPAIR_HAS_LESSON_LOCK:
@@ -176,18 +181,39 @@ def _prepared_launcher(
     return lambda _bound, _current: launch
 
 
+def _claim_token(repository: Any, scheduler_claim: dict, request: CodingWorkerRequest) -> Any:
+    """The held claim token for exactly this task, request, owner and operation."""
+    return repository.read_unconfirmed_coding_worker_claim(
+        request.task_id, request.request_id,
+        workflow_id=scheduler_claim["workflow_id"], owner=scheduler_claim["owner"],
+        operation=request.operation.value)
+
+
+def _authorize_dispatch(repository: Any, scheduler_claim: dict, bound: CodingWorkerRequest) -> None:
+    """F04 linearization point, shared by the claimed and repair routes: one SQLite
+    transaction commits the dispatch decision only while the workflow is RUNNING and
+    approved; an earlier cancel refuses it, a later one is ordered after the launch."""
+    token = _claim_token(repository, scheduler_claim, bound)
+    if token is None or repository.authorize_coding_worker_provider_dispatch(
+            bound.task_id, bound.request_id, token) is not True:
+        raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
+
+
+def _require_current_bound(repository: Any, scheduler_claim: dict,
+                           require_current: Callable[[], object], bound: CodingWorkerRequest) -> None:
+    # Owner/head currency (external read) cannot be atomic with local state;
+    # the Scheduler stop is fenced by the dispatch authorization after this.
+    require_current()
+    _require_bound_task(repository, scheduler_claim, bound, recovery=True)
+
+
 def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any],
                           request: CodingWorkerRequest,
                           carriage: GuidanceCarriage) -> bool:
     """Record only the validated launch prompt under the original held claim."""
     if not carriage.guidance or carriage.binding() is None:
         return False
-    token = repository.read_unconfirmed_coding_worker_claim(
-        request.task_id, request.request_id,
-        workflow_id=scheduler_claim["workflow_id"],
-        owner=scheduler_claim["owner"],
-        operation=request.operation.value,
-    )
+    token = _claim_token(repository, scheduler_claim, request)
     return (token is not None and repository.record_coding_worker_guidance_launch(
         request.task_id, request.request_id, token, carriage.binding(),
     ))
@@ -308,28 +334,9 @@ def _run_claimed_stage(
         task = repository.get_task(worker_request.task_id)
         return task is not None and task.status is TaskStatus.RUNNING
 
-    def before_provider(bound: CodingWorkerRequest) -> None:
-        # Owner/head currency is an external GitHub read and cannot be
-        # atomic with anything local; the Scheduler stop is fenced below.
-        require_current()
-        _require_bound_task(repository, scheduler_claim, bound, recovery=True)
-
-    def authorize_dispatch(bound: CodingWorkerRequest) -> None:
-        # F04 linearization point: one SQLite transaction commits the
-        # provider dispatch decision only while the parent workflow is
-        # RUNNING and the latest approval is APPROVED. A cancel committed
-        # first refuses it; a cancel committed later is ordered after an
-        # authorized launch and keeps the claim held for reconciliation.
-        token = repository.read_unconfirmed_coding_worker_claim(
-            bound.task_id, bound.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=bound.operation.value,
-        )
-        if token is None or repository.authorize_coding_worker_provider_dispatch(
-            bound.task_id, bound.request_id, token,
-        ) is not True:
-            raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
+    before_provider = lambda bound: _require_current_bound(
+        repository, scheduler_claim, require_current, bound)
+    authorize_dispatch = lambda bound: _authorize_dispatch(repository, scheduler_claim, bound)
 
     def authorized_provider(bound: CodingWorkerRequest) -> CodingWorkerResult:
         authorize_dispatch(bound)
@@ -383,12 +390,7 @@ def _run_claimed_stage(
             repository, worker_request, require_current, holder_termination,
         )
     held = _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
-    token = repository.read_unconfirmed_coding_worker_claim(
-        worker_request.task_id, worker_request.request_id,
-        workflow_id=scheduler_claim["workflow_id"],
-        owner=scheduler_claim["owner"],
-        operation=worker_request.operation.value,
-    )
+    token = _claim_token(repository, scheduler_claim, worker_request)
     if token is None:
         raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
     # A held claim with no launch reservation is NOT proof that its
@@ -534,10 +536,7 @@ def verified_head_binding(
             or type(worker_request) is not CodingWorkerRequest
             or worker_request.operation is CodingWorkerOperation.REPAIR
             or type(scheduler_claim) is not dict
-            or set(scheduler_claim) != {
-                "workflow_id", "task_id", "owner", "request_id", "repository",
-                "pr_number", "head_sha", "issue_number", "assignment_id",
-            }):
+            or set(scheduler_claim) != _SCHEDULER_CLAIM_KEYS):
         raise CodingDispatchBlocked("ckr6-autonomous-worker-unbound")
 
     scheduler_claim = dict(scheduler_claim)
@@ -649,10 +648,7 @@ def scheduler_claim_guard(
     It authorizes no dispatch: the execution seam repeats its own checks.
     """
     if (type(scheduler_claim) is not dict
-            or set(scheduler_claim) != {
-                "workflow_id", "task_id", "owner", "request_id", "repository",
-                "pr_number", "head_sha", "issue_number", "assignment_id",
-            }
+            or set(scheduler_claim) != _SCHEDULER_CLAIM_KEYS
             or type(worker_request) is not CodingWorkerRequest):
         raise CodingDispatchBlocked("ckr6-scheduler-claim-guard-invalid")
     captured = dict(scheduler_claim)
@@ -678,12 +674,7 @@ def scheduler_claim_guard(
             _require_bound_task(
                 repository, captured, worker_request, recovery=recovery,
             )
-            if recovery and repository.read_unconfirmed_coding_worker_claim(
-                worker_request.task_id, worker_request.request_id,
-                workflow_id=captured["workflow_id"],
-                owner=captured["owner"],
-                operation=worker_request.operation.value,
-            ) is None:
+            if recovery and _claim_token(repository, captured, worker_request) is None:
                 return False
             return True
         except Exception:
@@ -895,12 +886,7 @@ def run_verified_ci_repair_stage(
         # Existing receipt-only reconciliation settles the ORIGINAL held
         # SQLite claim. It never launches the provider or recomputes a grant.
         # Reuse it rather than inventing a retry queue or another executor.
-        token = repository.read_unconfirmed_coding_worker_claim(
-            worker_request.task_id, worker_request.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=worker_request.operation.value,
-        )
+        token = _claim_token(repository, scheduler_claim, worker_request)
         if token is None:
             raise CodingDispatchBlocked("ckr6-repair-reconciliation-claim-unavailable")
         require_current()
@@ -912,23 +898,9 @@ def run_verified_ci_repair_stage(
             raise CodingDispatchBlocked("ckr6-repair-reconciliation-not-complete")
         return "pass"
 
-    def before_provider(bound: CodingWorkerRequest) -> None:
-        require_current()
-        _require_bound_task(repository, scheduler_claim, bound, recovery=True)
-
-    def authorize_dispatch(bound: CodingWorkerRequest) -> None:
-        # Same F04 linearization as the claimed stage: commit the provider
-        # dispatch decision only while workflow/approval still admit it.
-        token = repository.read_unconfirmed_coding_worker_claim(
-            bound.task_id, bound.request_id,
-            workflow_id=scheduler_claim["workflow_id"],
-            owner=scheduler_claim["owner"],
-            operation=bound.operation.value,
-        )
-        if token is None or repository.authorize_coding_worker_provider_dispatch(
-            bound.task_id, bound.request_id, token,
-        ) is not True:
-            raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
+    before_provider = lambda bound: _require_current_bound(
+        repository, scheduler_claim, require_current, bound)
+    authorize_dispatch = lambda bound: _authorize_dispatch(repository, scheduler_claim, bound)
 
     _require_bound_task(repository, scheduler_claim, worker_request)
     if material:
