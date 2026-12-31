@@ -630,11 +630,10 @@ def test_qa_4_6_18_dedupe_contradiction_preserve_archived(_admitted):
             assert "Surface Before Work?" not in payload["properties"]
             return 200, {"id": "page-x"}
         return 200, archived
-    receipt = hosted.write_lesson_to_notion(
-        lesson, token="t", source_id="s", agent_identity="a",
-        task_binding={}, request_fn=arch)
-    assert receipt["preserved_status"] == "Archived"
-    assert receipt["status"] == "updated-existing"
+    with pytest.raises(hosted.HostedWriterBlocked, match="existing-row-protected"):
+        hosted.write_lesson_to_notion(
+            lesson, token="t", source_id="s", agent_identity="a",
+            task_binding={}, request_fn=arch)
 
 
 def test_qa_12_24_prior_truncation_marked_and_repair_packet(_admitted):

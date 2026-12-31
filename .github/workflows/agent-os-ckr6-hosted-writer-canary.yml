@@ -6,11 +6,6 @@ name: Agent OS Hosted Writer Canary (manual, disposable)
 # model, never touches a PR branch, and deletes its own claim ref/branch.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/agent-os-ckr6-hosted-writer-canary.yml"
-      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py"
-      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/provider.py"
 
 permissions: {}
 

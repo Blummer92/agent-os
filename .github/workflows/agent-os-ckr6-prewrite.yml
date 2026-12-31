@@ -332,8 +332,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          AGENT_OS_HOSTED_WRITER_MODEL: ${{ vars.AGENT_OS_HOSTED_WRITER_MODEL }}
         run: |
           set -euo pipefail
           python -m agent_os_execution_service.ckr6_actions_hosted_writer code \

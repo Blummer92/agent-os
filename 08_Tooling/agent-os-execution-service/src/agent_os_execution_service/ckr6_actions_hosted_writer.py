@@ -1152,7 +1152,7 @@ def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
         "agent can learn from it, or reply exactly NO_LESSON if nothing "
         "reusable was learned. Reply ONLY with JSON, fields: title, "
         "what_happened, what_to_do_next_time, guardrail, supporting_cases, "
-        "area, learning_type, applies_to. Each text field max 500 characters. "
+        "area, learning_type, applies_to, diff_objective_mismatch. "
         "supporting_cases: exactly two semicolon-separated clauses. First: "
         "'Apply when ...' naming the mechanism in words a future task would "
         "use (at least three distinctive mechanism words). Second: the "
@@ -1207,6 +1207,10 @@ def author_lesson_result(complete: Callable[[str], str], *, packet: dict,
         lesson, changed_paths=outcome.get("changed_paths"))
     if rejection:
         return None, f"rejected:{rejection}"
+    mismatch = raw.get("diff_objective_mismatch")
+    lesson["_diff_objective_mismatch"] = (
+        mismatch[:500] if type(mismatch) is str and mismatch.strip()
+        and not contains_secret(mismatch) else None)
     return lesson, "authored"
 
 
@@ -1263,6 +1267,8 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
     """
     from scripts.agent_os_notion_lessons_write.catalog import validate_entry
     from scripts.agent_os_notion_lessons_write.writer import _lesson_properties
+    lesson = {k: v for k, v in lesson.items()
+              if not k.startswith("_diff_objective")}
     validate_entry({"target_lesson_id": None, "properties": lesson})
     rejection = validate_lesson(
         lesson, changed_paths=task_binding.get("changed_paths"))
@@ -1323,6 +1329,11 @@ def write_lesson_to_notion(lesson: dict, *, token: str, source_id: str,
         old_props = match.get("properties") or {}
         preserved_status = ((old_props.get("Status") or {}).get("select")
                             or {}).get("name")
+        owner = _page_text(old_props, "Owner / Agent")
+        if preserved_status != "Applied" or (
+                owner and not owner.startswith("hosted-writer")):
+            raise HostedWriterBlocked(
+                "hosted-writer-lesson-existing-row-protected")
         # Preserve Status/Surface exactly: never reactivate (QA 18).
         status, page = request_fn(token, "PATCH", f"/pages/{page_id}",
                                   {"properties": properties})
@@ -1385,9 +1396,10 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
             or not (type(publish) is dict and publish.get("published") is True)):
         return {"status": "skipped-not-published", "written": False}
     lesson = dict(lesson)
+    mismatch = lesson.pop("_diff_objective_mismatch", None)
     if isinstance(lesson.get("Applies To"), list):
         lesson["Applies To"] = tuple(lesson["Applies To"])
-    return write_lesson_to_notion(
+    receipt_out = write_lesson_to_notion(
         lesson, token=os.getenv("NOTION_TOKEN", ""),
         source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
         agent_identity=f"hosted-writer:{result.get('provider', 'unknown')}",
@@ -1396,6 +1408,8 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
                       "head_sha": receipt["head_sha"],
                       "changed_paths": result.get("changed_paths"),
                       "task_digest": receipt["task_digest"]})
+    receipt_out["diff_objective_mismatch"] = mismatch
+    return receipt_out
 
 
 def _cli_lesson_canary(args: argparse.Namespace) -> dict:
@@ -1409,7 +1423,7 @@ def _cli_lesson_canary(args: argparse.Namespace) -> dict:
     if os.getenv("GITHUB_REPOSITORY") != GITHUB_REPOSITORY:
         raise HostedWriterBlocked("hosted-writer-probe-untrusted")
     lesson = {
-        "Lesson Learned": "Admission success is not execution: verify the coding job actually runs",
+        "Lesson Learned": "Hosted writer lesson canary disposable write-leg proof",
         "What Happened": ("CKR6 admission succeeded for months while the only coding job "
                           "required a self-hosted protected runner that was never provisioned, "
                           "so no coding ever ran and nothing failed visibly."),
@@ -1427,7 +1441,7 @@ def _cli_lesson_canary(args: argparse.Namespace) -> dict:
         "Applies To": ("Deployment",),
         "Source Link": f"https://github.com/{GITHUB_REPOSITORY}/pull/4564",
     }
-    return write_lesson_to_notion(
+    receipt_out = write_lesson_to_notion(
         lesson, token=os.getenv("NOTION_TOKEN", ""),
         source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
         agent_identity="hosted-writer:lesson-canary (fixed content, write-leg proof)",
@@ -1498,7 +1512,11 @@ def _cli_publish(args: argparse.Namespace) -> dict:
          f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}"],
         check=True, capture_output=True, timeout=60)
     new_head = _git(ws, "rev-parse", "HEAD").decode().strip()
-    _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    try:
+        _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    except HostedWriterBlocked:
+        raise HostedWriterBlocked(
+            "hosted-writer-publish-branch-advanced") from None
     api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
         {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
          "expected_head_sha": new_head}})
