@@ -270,6 +270,12 @@ def _authenticated_result(receipt: Mapping[str, Any], event: object, transport: 
         raise CodingDispatchBlocked("ckr6-guidance-result-unavailable") from None
 
 
+# Public name for the same authenticated read, so the hosted guidance-fetch
+# job can resolve the exact selection the coding stage will re-verify,
+# without duplicating the comment-selection logic.
+authenticated_ckr6_result = _authenticated_result
+
+
 def _parses_to(body: str, payload: Mapping[str, Any], parse: Callable[[str], Any]) -> bool:
     try:
         return parse(body) == payload
@@ -466,6 +472,7 @@ def run_admitted_coding_stage(
     guidance_reader: Callable[[str], Any] | None = None,
     guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None = None,
     holder_termination: Callable[[CodingWorkerRequest], Any] | None = None,
+    repair_evidence: object = None,
 ) -> Any:
     """Execute ONE pre-existing approved Scheduler task under its durable claim.
 
@@ -498,7 +505,8 @@ def run_admitted_coding_stage(
         recovery_result=verified_result,
         build_adapter=lambda invoke, verify, delivery: require_claim_bound_worker(
             receipt, event, scheduler_claim=scheduler_claim, worker_request=worker_request,
-            provider_invoke=invoke, verify_result=verify, delivery_binding=delivery),
+            provider_invoke=invoke, verify_result=verify, delivery_binding=delivery,
+            repair_evidence=repair_evidence),
         provider_invoke=provider_invoke, verify_result=verify_result,
         read_result=read_result, guided_launcher=guided_launcher,
         # Refuse stale admission before a claim is taken.

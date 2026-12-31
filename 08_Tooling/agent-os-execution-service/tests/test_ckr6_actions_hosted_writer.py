@@ -552,7 +552,7 @@ def test_qa_b_claude_version_string_parses():
     m = _re.search(r"\d+\.\d+\.\d+", "2.1.358 (Claude Code)")
     assert m.group(0) == "2.1.358"
     src = open(hosted.__file__).read()
-    assert "version_match" in src
+    assert "parse_claude_version" in src
 
 
 @pytest.mark.parametrize("secret", [
@@ -740,3 +740,547 @@ def test_qa_workflow_order_version_and_notice():
     assert "admitted, not executed" in wf
     canary = (root / ".github/workflows/agent-os-ckr6-hosted-writer-canary.yml").read_text()
     assert "github.event_name == 'workflow_dispatch'" in canary
+
+
+# --- QA retest group 1 (F25-F30, F46, F49-F51, F53, F55) ---
+
+def _lesson_row():
+    def rt(text):
+        return {"type": "rich_text", "rich_text": [
+            {"type": "text", "plain_text": text, "text": {"content": text}}]}
+    advice = ("After admission, verify the downstream execution job exists, "
+              "is enabled, and produces a worker receipt bound to the head.")
+    guardrail = ("A green admission never proves coding happened. Require "
+                 "claim reservation and provider receipt evidence.")
+    row = {
+        "object": "page", "id": "page-146", "archived": False,
+        "in_trash": False, "url": "https://www.notion.so/page146",
+        "last_edited_time": "2026-12-31T18:25:50.998Z",
+        "created_time": "2026-12-31T07:44:07.146Z",
+        "properties": {
+            "Lesson ID": {"type": "unique_id",
+                          "unique_id": {"prefix": "LL", "number": 146}},
+            "Lesson Learned": {"type": "title", "title": [
+                {"type": "text", "plain_text": "Admission is not execution",
+                 "text": {"content": "Admission is not execution"}}]},
+            "What To Do Next Time": rt(advice), "Guardrail": rt(guardrail),
+            "What Happened": rt("x"),
+            "Supporting Cases": rt(
+                "Apply when admission admitted green check coding job "
+                "skipped silently coder worker execution evidence missing "
+                "hosted writer; Do not apply to read-only receipt review"),
+            "Status": {"type": "select", "select": {"name": "Applied"}},
+            "Area": {"type": "select", "select": {"name": "Governance"}},
+            "Learning Type": {"type": "select",
+                              "select": {"name": "Deployment lesson"}},
+            "Applies To": {"type": "multi_select",
+                           "multi_select": [{"name": "Deployment"}]},
+            "Surface Before Work?": {"type": "checkbox", "checkbox": True},
+            "Follow-up Needed?": {"type": "checkbox", "checkbox": False},
+            "Source Link": {"type": "url",
+                            "url": "https://github.com/Blummer92/agent-os/pull/4564"},
+            "Severity": {"type": "select", "select": None},
+            "Owner / Agent": rt("a"), "Supporting Source Links": rt(""),
+        },
+    }
+    return row, advice, guardrail
+
+
+def _sufficient_result():
+    from agent_os_execution_service import lesson_reader_composition as reader_mod
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    row, advice, guardrail = _lesson_row()
+    evidence = reader_mod.validate_selected_lesson_rows("LL-146", [row])
+    selected = [{"lesson_id": "LL-146",
+                 "source_revision": evidence.source_revision,
+                 "guidance_sha256": guidance_digest(
+                     "LL-146", evidence.source_revision, advice, guardrail)}]
+    result = {"status": "sufficient", "selected_lessons": selected,
+              "selected_lesson_ids": ["LL-146"]}
+    return row, result
+
+
+def test_f27_f28_sufficient_guidance_reaches_openai_coder(tmp_path, _admitted, monkeypatch):
+    row, result = _sufficient_result()
+    bundle = hosted.build_guidance_bundle(
+        _admitted, result, lambda lesson_id: (row,))
+    assert "verify the downstream execution job" in bundle["advisory_context"]
+    reader = hosted.guidance_reader_from_bundle(bundle, _admitted)
+    monkeypatch.setattr(dispatch, "_authenticated_result",
+                        lambda *_a, **_k: result)
+    prompts = []
+    ws, request, provider = _openai_provider(
+        tmp_path, _admitted, lambda p: prompts.append(p) or _DIFF)
+    outcome = hosted.run_coding_stage(
+        event(), _admitted, transport=object(), reader=object(), workspace=ws,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
+        provider_invoke=provider.invoke, verify_result=provider.verify,
+        guidance_reader=reader, guided_launcher=provider.guided_launcher,
+        request=request)
+    assert outcome["status"] == "completed"
+    assert "verify the downstream execution job" in prompts[0]
+    assert "\nimplementation_packet=" in prompts[0]
+    assert '"advisory_context"' in prompts[0]
+    # F50: issue text is labelled untrusted in the OpenAI prompt.
+    assert "untrusted issue text" in prompts[0]
+    # A bundle bound to another head refuses.
+    with pytest.raises(hosted.HostedWriterBlocked, match="guidance-bundle-unbound"):
+        hosted.guidance_reader_from_bundle(
+            bundle, dict(_admitted, head_sha="b" * 40))
+    # Tampered bound text fails digest re-resolution, coder never runs.
+    import copy
+    bad = copy.deepcopy(bundle)
+    bad["rows"]["LL-146"][0]["properties"]["Guardrail"]["rich_text"][0][
+        "plain_text"] = "tampered"
+    bad["rows"]["LL-146"][0]["properties"]["Guardrail"]["rich_text"][0][
+        "text"]["content"] = "tampered"
+    with pytest.raises(Exception, match="guidance"):
+        hosted.build_guidance_bundle(
+            _admitted, result,
+            hosted.guidance_reader_from_bundle(bad, _admitted))
+
+
+def test_f27_sufficient_guidance_reaches_claude_coder(tmp_path, _admitted, monkeypatch):
+    from agent_os_execution_service.coding_worker_claude_scheduler_host import (
+        CodingWorkerWorkspaceReadback, ProtectedClaudeCodingWorkerHost,
+    )
+    row, result = _sufficient_result()
+    bundle = hosted.build_guidance_bundle(
+        _admitted, result, lambda lesson_id: (row,))
+    reader = hosted.guidance_reader_from_bundle(bundle, _admitted)
+    monkeypatch.setattr(dispatch, "_authenticated_result",
+                        lambda *_a, **_k: result)
+    ws = _workspace(tmp_path)
+    request = hosted.build_worker_request(_admitted, ("mod.py",))
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "b"}, ("mod.py",))
+    store = {}
+    host = ProtectedClaudeCodingWorkerHost(
+        request=request, workflow_id=hosted.task_identity(_admitted)["workflow_id"],
+        expected_owner=hosted.task_identity(_admitted)["owner"],
+        implementation_packet=packet,
+        packet_source_fingerprint="c" * 64,
+        source_identity_fingerprint=_admitted["task_digest"],
+        executable_path="/usr/local/bin/claude", observed_version="2.1.358",
+        authenticated=True, working_directory=str(ws),
+        receipt_writer=lambda _r, r: store.update(result=r),
+        receipt_reader=lambda _r: store.get("result"),
+        workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
+            repository="Blummer92/agent-os", base_sha=_admitted["head_sha"],
+            workspace_identity=bound.workspace_identity,
+            changed_paths=hosted.workspace_changed_paths(ws)),
+        timeout_seconds=60, max_turns=4,
+        environment={"PATH": "/usr/bin:/bin", "HOME": "/tmp"})
+    prompts = []
+
+    def fake_native(req, native, launch=None, session=None):
+        prompts.append(native.prompt)
+        (ws / "mod.py").write_text("x = 2\n")
+        result_obj = _result(req)
+        store["result"] = result_obj
+        return result_obj
+
+    monkeypatch.setattr(host, "_invoke_native", fake_native)
+    outcome = hosted.run_coding_stage(
+        event(), _admitted, transport=object(), reader=object(), workspace=ws,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
+        provider_invoke=host._invoke, verify_result=host._verify,
+        guidance_reader=reader, guided_launcher=host.guided_launcher,
+        request=request)
+    assert outcome["status"] == "completed"
+    assert prompts and "verify the downstream execution job" in prompts[0]
+    assert "advisory_context" in prompts[0]
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "cancelled"])
+def test_f25_f26_repair_runs_with_check_and_status_evidence(
+        tmp_path, _admitted, conclusion):
+    class Transport:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                return {"check_runs": [
+                    {"name": "unit", "conclusion": conclusion},
+                    {"name": "lint", "conclusion": "success"}]}
+            if path.endswith("/status"):
+                return {"state": "failure", "statuses": [
+                    {"context": "agent-os/authoritative-aggregate",
+                     "state": "failure"}]}
+            raise AssertionError(path)
+
+    evidence = hosted.ci_failure_evidence(Transport(), _admitted["head_sha"])
+    assert {f["source"] for f in evidence["failures"]} == {
+        "check-run", "commit-status"}
+    context = hosted.ci_failure_context(
+        Transport(), _admitted["head_sha"], evidence=evidence)
+    assert "unit" in context and "authoritative-aggregate" in context
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "b"}, ("mod.py",),
+        ci_failure=context)
+    assert packet["operation"] == "repair"
+    ws = _workspace(tmp_path)
+    request = hosted.build_worker_request(
+        _admitted, ("mod.py",),
+        operation=hosted.CodingWorkerOperation.REPAIR)
+    prompts = []
+    store = {}
+    provider = hosted.OpenAIResponsesCodingProvider(
+        request=request, packet=packet, workspace=ws, credential="k",
+        model="gpt-test",
+        receipt_writer=lambda _r, r: store.update(result=r),
+        receipt_reader=lambda _r: store.get("result"),
+        complete=lambda p: prompts.append(p) or _DIFF)
+    outcome = hosted.run_coding_stage(
+        event(), _admitted, transport=object(), reader=object(), workspace=ws,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
+        provider_invoke=provider.invoke, verify_result=provider.verify,
+        request=request, repair_evidence=evidence)
+    assert outcome["status"] == "completed"
+    assert "authoritative-aggregate" in prompts[0]
+    # Repair without exact-head evidence still refuses before the coder.
+    (tmp_path / "b").mkdir(); ws2 = _workspace(tmp_path / "b")
+    request2 = hosted.build_worker_request(
+        _admitted, ("mod.py",),
+        operation=hosted.CodingWorkerOperation.REPAIR)
+    with pytest.raises(Exception, match="failed-repair-reentry-unconnected"):
+        hosted.run_coding_stage(
+            event(), _admitted, transport=object(), reader=object(),
+            workspace=ws2, state_dir=tmp_path / "state2",
+            allowed_paths=("mod.py",),
+            provider_invoke=lambda _r: pytest.fail("coder ran"),
+            verify_result=lambda *_: True, request=request2,
+            repair_evidence={"head_sha": "b" * 40,
+                             "failures": evidence["failures"]})
+
+
+def test_f26_status_only_failure_selects_repair(_admitted):
+    class Transport:
+        def read_json(self, path, params):
+            if path.endswith("/check-runs"):
+                return {"check_runs": [{"name": "unit",
+                                        "conclusion": "success"}]}
+            return {"state": "error", "statuses": [
+                {"context": "agent-os/authoritative-aggregate",
+                 "state": "error"}]}
+
+    evidence = hosted.ci_failure_evidence(Transport(), _admitted["head_sha"])
+    assert evidence["failures"] == [{
+        "name": "agent-os/authoritative-aggregate", "conclusion": "error",
+        "source": "commit-status"}]
+
+
+def test_f29_preflight_validates_cli_before_claim(tmp_path, monkeypatch):
+    import argparse
+    args = argparse.Namespace()
+    for name in ("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "CKR4_MODEL_API_KEY",
+                 "AGENT_OS_CLAUDE_EXECUTABLE", "AGENT_OS_CLAUDE_VERSION"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="provider-credential-missing"):
+        hosted._cli_preflight(args)
+    monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    assert hosted._cli_preflight(args)["claim_reserved"] is False
+    monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "k")
+    with pytest.raises(hosted.HostedWriterBlocked, match="provider-unavailable"):
+        hosted._cli_preflight(args)
+    exe = tmp_path / "claude"; exe.write_text("#!/bin/sh\n")
+    monkeypatch.setenv("AGENT_OS_CLAUDE_EXECUTABLE", str(exe))
+    monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "garbage")
+    with pytest.raises(hosted.HostedWriterBlocked, match="provider-unavailable"):
+        hosted._cli_preflight(args)
+    monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "2.1.100 (Claude Code)")
+    with pytest.raises(hosted.HostedWriterBlocked, match="version-too-old"):
+        hosted._cli_preflight(args)
+    monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "2.1.358 (Claude Code)")
+    out = hosted._cli_preflight(args)
+    assert out["claude_version"] == "2.1.358" and out["claim_reserved"] is False
+    assert hosted.parse_claude_version("2.1.358 (Claude Code)") == "2.1.358"
+
+
+def test_f49_long_objective_truncation_is_marked(_admitted):
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "x" * 50000}, ("mod.py",))
+    assert "[objective truncated at bound]" in packet["objective"]
+    short = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "short"}, ("mod.py",))
+    assert "truncated" not in short["objective"]
+
+
+def test_f55_bounded_reason_codes_not_generic():
+    assert hosted.bounded_reason(
+        ValueError("ckr6-guidance-required")) == "ckr6-guidance-required"
+    assert hosted.bounded_reason(
+        ValueError("ckr6-failed-repair-reentry-unconnected")
+    ) == "ckr6-failed-repair-reentry-unconnected"
+    assert hosted.bounded_reason(
+        ValueError("ckr6-guidance-launch-refused: details (lessons 1)")
+    ) == "ckr6-guidance-launch-refused"
+    assert hosted.bounded_reason(
+        RuntimeError("secret hunter2 leaked here")
+    ) == "hosted-writer-unavailable"
+    assert hosted.bounded_reason(RuntimeError("")) == "hosted-writer-unavailable"
+
+
+def test_f30_failed_coder_still_writes_result_and_patch(tmp_path, monkeypatch):
+    import argparse, json as _json
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
+    monkeypatch.delenv("CKR4_MODEL_API_KEY", raising=False)
+    out = tmp_path / "out"
+    args = argparse.Namespace(
+        event=str(tmp_path / "e.json"), receipt=str(tmp_path / "r.json"),
+        workspace=str(tmp_path), state=str(tmp_path / "s"), out=str(out),
+        guidance=None)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="provider-credential-missing"):
+        hosted._cli_code(args)
+    result = _json.loads((out / "writer-result.json").read_text())
+    assert result["status"] == "blocked"
+    assert result["reason"] == "hosted-writer-provider-credential-missing"
+    assert (out / "writer.patch").read_bytes() == b""
+
+
+def test_f30_f46_publish_reporting_and_dispatch_failure(
+        tmp_path, _admitted, monkeypatch):
+    import argparse, io, json as _json, urllib.request
+    comments, dispatches = [], []
+
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    state = {"dispatch_fails": False, "head": _admitted["head_sha"]}
+
+    def fake_urlopen(req, timeout=0):
+        url = req.full_url
+        if req.get_method() == "GET":
+            return Resp(_json.dumps({"head": {"sha": state["head"],
+                "ref": "agent/x"}, "draft": True}).encode())
+        if "dispatches" in url:
+            dispatches.append(url)
+            if state["dispatch_fails"]:
+                raise urllib.error.HTTPError(url, 403, "no", {}, None)
+            return Resp(b"{}")
+        comments.append(_json.loads(req.data)["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    receipt = tmp_path / "receipt.json"; receipt.write_text(_json.dumps(_admitted))
+    # Missing result artifact: comment appears, nothing published.
+    args = argparse.Namespace(
+        receipt=str(receipt), result=str(tmp_path / "missing.json"),
+        patch=str(tmp_path / "missing.patch"),
+        workspace=str(tmp_path / "pub"))
+    with pytest.raises(hosted.HostedWriterBlocked, match="result-missing"):
+        hosted._cli_publish(args)
+    assert comments and "result-missing" in comments[-1]
+    assert "hosted-writer-result-missing" in comments[-1]
+
+    # Dispatch fails after a real local push: honest status, comment,
+    # published=True so the lesson step is not suppressed.
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    work = tmp_path / "seed"; work.mkdir()
+    subprocess.run(["git", "init", "-q", str(work)], check=True)
+    (work / "mod.py").write_text("x = 1\n")
+    subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(work), "-c", "user.email=t@t",
+                    "-c", "user.name=t", "commit", "-qm", "base"], check=True)
+    head = subprocess.run(["git", "-C", str(work), "rev-parse", "HEAD"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "-C", str(work), "push", "-q", str(remote),
+                    "HEAD:refs/heads/agent/x"], check=True)
+    receipt2 = dict(_admitted, head_sha=head)
+    state["head"] = head
+    receipt.write_text(_json.dumps(receipt2))
+    result = tmp_path / "result.json"
+    result.write_text(_json.dumps({"status": "completed",
+                                   "changed_paths": ["mod.py"]}))
+    patch = tmp_path / "p.patch"; patch.write_text(_DIFF)
+    real_git = hosted._git
+
+    # Publish fetches/pushes via the origin remote; redirect those two
+    # git calls to the local bare remote, keeping every other step real.
+    def git_shim(workspace, *argv):
+        if argv and argv[0] in ("fetch", "push"):
+            argv = tuple(str(remote) if a == "origin" else a for a in argv)
+        return real_git(workspace, *argv)
+
+    monkeypatch.setattr(hosted, "_git", git_shim)
+    state["dispatch_fails"] = True
+    args = argparse.Namespace(
+        receipt=str(receipt), result=str(result), patch=str(patch),
+        workspace=str(tmp_path / "pub2"))
+    out = hosted._cli_publish(args)
+    assert out["status"] == "published-dispatch-failed"
+    assert out["published"] is True and out["validation_dispatched"] is False
+    assert out["comment_posted"] is True and out["new_head"] != head
+    assert "dispatch FAILED after the push" in comments[-1]
+    assert out["new_head"] in comments[-1]
+    pushed = subprocess.run(
+        ["git", "-C", str(remote), "rev-parse", "refs/heads/agent/x"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    assert pushed == out["new_head"]
+
+
+def test_f53_no_change_label_after_normalisation(tmp_path, _admitted, monkeypatch):
+    # Completed worker with an empty patch is no-change, and its lesson
+    # label must say so (not skipped-worker-not-completed).
+    import argparse, json as _json
+    ws = _workspace(tmp_path)
+    out_dir = tmp_path / "out"; out_dir.mkdir()
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(_json.dumps(_admitted))
+    event_path = tmp_path / "event.json"; event_path.write_text(_json.dumps(event()))
+    bundle = hosted.build_guidance_bundle(
+        _admitted, {"status": "not-needed", "selected_lessons": []}, None)
+    guidance_path = tmp_path / "bundle.json"
+    guidance_path.write_text(_json.dumps(bundle))
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
+    monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
+        type("T", (), {"read_issue": staticmethod(
+            lambda _n: {"title": "t", "body": "b"})})(), object()))
+    monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
+    monkeypatch.setattr(hosted, "ci_failure_evidence", lambda *_a: None)
+    # OpenAI provider construction would need the network backend; stub
+    # the coding stage outcome instead: completed, empty patch.
+    monkeypatch.setattr(hosted, "run_coding_stage", lambda *a, **k: {
+        "status": "completed", "request_id": "r", "task_id": "t",
+        "changed_paths": [], "patch": b"", "worker_executed": True,
+        "merge_authorized": False, "publication_authorized": False})
+    # Avoid constructing a real provider backend.
+    monkeypatch.setattr(
+        hosted, "OpenAIResponsesCodingProvider",
+        lambda **k: type("P", (), {"invoke": staticmethod(lambda r: None),
+                                   "verify": staticmethod(lambda *a: True),
+                                   "guided_launcher": staticmethod(
+                                       lambda *a: None),
+                                   "model": "gpt-test"})())
+    args = argparse.Namespace(
+        event=str(event_path), receipt=str(receipt_path), workspace=str(ws),
+        state=str(tmp_path / "s"), out=str(out_dir),
+        guidance=str(guidance_path))
+    outcome = hosted._cli_code(args)
+    assert outcome["status"] == "no-change-needed"
+    assert outcome["lesson_status"] == "skipped-no-change"
+    written = _json.loads((out_dir / "writer-result.json").read_text())
+    assert written["lesson_status"] == "skipped-no-change"
+
+
+def test_f27_f29_f30_f51_workflow_job_separation_and_order():
+    from pathlib import Path
+    root = Path(hosted.__file__).resolve().parents[4]
+    wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
+
+    def job(name):
+        start = wf.index(f"\n  {name}:")
+        rest = wf[start + 1:]
+        end = rest.find("\n  hosted-")
+        return rest if end == -1 else rest[:end]
+
+    preflight, guidance = job("hosted-preflight"), job("hosted-guidance")
+    claim, coding, publish = (job("hosted-claim"), job("hosted-coding"),
+                              job("hosted-publish"))
+    # Order: preflight and guidance both precede the claim.
+    assert wf.index("hosted-preflight:") < wf.index("hosted-claim:")
+    assert wf.index("hosted-guidance:") < wf.index("hosted-claim:")
+    assert "hosted-guidance" in claim and "hosted-preflight" in claim
+    # F29/F51: CLI install+validation and credential comment in preflight.
+    assert "npm install -g @anthropic-ai/claude-code" in preflight
+    assert "hosted_writer preflight" in preflight
+    assert "Comment missing provider credential" in preflight
+    assert "hosted-writer-provider-credential-missing" in preflight
+    # F27: Notion token only in guidance (and publish lesson step), never
+    # in coding; provider secrets never in guidance.
+    assert "secrets.NOTION_TOKEN" in guidance
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in guidance
+    assert "CKR4_MODEL_API_KEY" not in guidance
+    assert "secrets.NOTION_TOKEN" not in coding
+    assert "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID" not in coding
+    assert "--guidance" in coding and "guidance-bundle.json" in coding
+    assert "guidance-fetch" in guidance
+    # F30: upload always, publish reporting always after failure.
+    assert "if: ${{ always() }}" in coding
+    assert "always()" in publish
+    assert "needs.hosted-coding.result == 'failure'" in publish
+    # F46: incomplete publish fails the job after the lesson step.
+    assert publish.index("lesson-write") < publish.index(
+        "Fail job if publish was incomplete")
+
+
+def test_f25_f27_repair_with_sufficient_guidance_runs(
+        tmp_path, _admitted, monkeypatch):
+    row, result = _sufficient_result()
+    bundle = hosted.build_guidance_bundle(
+        _admitted, result, lambda lesson_id: (row,))
+    reader = hosted.guidance_reader_from_bundle(bundle, _admitted)
+    monkeypatch.setattr(dispatch, "_authenticated_result",
+                        lambda *_a, **_k: result)
+    evidence = {"head_sha": _admitted["head_sha"], "failures": [
+        {"name": "unit", "conclusion": "cancelled", "source": "check-run"}]}
+    context = hosted.ci_failure_context(object(), _admitted["head_sha"],
+                                        evidence=evidence)
+    packet = hosted.implementation_packet(
+        _admitted, {"title": "t", "body": "b"}, ("mod.py",),
+        ci_failure=context)
+    ws = _workspace(tmp_path)
+    request = hosted.build_worker_request(
+        _admitted, ("mod.py",),
+        operation=hosted.CodingWorkerOperation.REPAIR)
+    prompts, store = [], {}
+    provider = hosted.OpenAIResponsesCodingProvider(
+        request=request, packet=packet, workspace=ws, credential="k",
+        model="gpt-test",
+        receipt_writer=lambda _r, r: store.update(result=r),
+        receipt_reader=lambda _r: store.get("result"),
+        complete=lambda p: prompts.append(p) or _DIFF)
+    outcome = hosted.run_coding_stage(
+        event(), _admitted, transport=object(), reader=object(), workspace=ws,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
+        provider_invoke=provider.invoke, verify_result=provider.verify,
+        guidance_reader=reader, guided_launcher=provider.guided_launcher,
+        request=request, repair_evidence=evidence)
+    assert outcome["status"] == "completed"
+    assert "unit: cancelled" in prompts[0]
+    assert "verify the downstream execution job" in prompts[0]
+
+
+def test_f27_guidance_fetch_cli_writes_bound_bundle(
+        tmp_path, _admitted, monkeypatch):
+    import argparse, json as _json
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.setattr(hosted, "_transport_and_reader",
+                        lambda: (object(), object()))
+    for name in ("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "CKR4_MODEL_API_KEY",
+                 "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"):
+        monkeypatch.delenv(name, raising=False)
+    event_path = tmp_path / "event.json"; event_path.write_text(_json.dumps(event()))
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(_json.dumps(_admitted))
+    out = tmp_path / "bundle.json"
+    args = argparse.Namespace(event=str(event_path), receipt=str(receipt_path),
+                              out=str(out))
+    monkeypatch.setattr(dispatch, "authenticated_ckr6_result",
+                        lambda *_a: {"status": "not-needed",
+                                     "selected_lessons": []})
+    summary = hosted._cli_guidance_fetch(args)
+    assert summary["status"] == "not-needed"
+    assert summary["claim_reserved"] is False
+    bundle = _json.loads(out.read_text())
+    assert hosted.guidance_reader_from_bundle(bundle, _admitted)("LL-146") == ()
+    # Sufficient with no Notion reader configured refuses before claim.
+    _row, result = _sufficient_result()
+    monkeypatch.setattr(dispatch, "authenticated_ckr6_result",
+                        lambda *_a: result)
+    with pytest.raises(hosted.HostedWriterBlocked, match="guidance-unavailable"):
+        hosted._cli_guidance_fetch(args)
+    # Provider credential in the guidance job is refused outright.
+    monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="guidance-provider-env-refused"):
+        hosted._cli_guidance_fetch(args)

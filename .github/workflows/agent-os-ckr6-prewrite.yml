@@ -214,33 +214,145 @@ jobs:
             -f body="CKR6 admission succeeded, but coding was **not executed**: the hosted writer is disabled (AGENT_OS_CKR6_HOSTED_WRITER_ENABLED is not true) and no protected host is enabled. A green admission is not execution."
 
   hosted-preflight:
-    name: Hosted writer credential preflight (boolean only)
+    name: Hosted writer credential and CLI preflight (before claim)
     needs: [prewrite-admission]
     if: >-
       ${{ needs.prewrite-admission.result == 'success' &&
           vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Require provider credential before burning the claim
+        id: credential
         env:
           PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           OPENAI_CREDENTIAL: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "$PROVIDER_CREDENTIAL" ] && [ -z "$OPENAI_CREDENTIAL" ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
             echo "hosted-writer-provider-credential-missing" >&2
-            exit 1
+          else
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+            echo "anthropic credential present: $([ -n "$PROVIDER_CREDENTIAL" ] && echo true || echo false)"
+            echo "openai credential present: $([ -n "$OPENAI_CREDENTIAL" ] && echo true || echo false)"
           fi
-          echo "anthropic credential present: $([ -n "$PROVIDER_CREDENTIAL" ] && echo true || echo false)"
-          echo "openai credential present: $([ -n "$OPENAI_CREDENTIAL" ] && echo true || echo false)"
+      # F51: a missing credential is reported on the PR, not only in the log.
+      - name: Comment missing provider credential on the PR
+        if: ${{ steps.credential.outputs.missing == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="Hosted writer is enabled but did **not execute**: no provider credential is configured (AGENT_OS_CKR6_PROVIDER_CREDENTIAL and CKR4_MODEL_API_KEY are both absent). Reason: \`hosted-writer-provider-credential-missing\`. No claim was reserved."
+      - name: Fail preflight when credential is missing
+        if: ${{ steps.credential.outputs.missing == 'true' }}
+        run: exit 1
+      # F29: install and validate the provider CLI here, before the claim
+      # job, so an npm or version failure burns no one-use claim.
+      - name: Install verified default-branch runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Install and validate provider CLI before claim
+        env:
+          PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PROVIDER_CREDENTIAL" ]; then
+            npm install -g @anthropic-ai/claude-code
+            export AGENT_OS_CLAUDE_EXECUTABLE="$(command -v claude)"
+            export AGENT_OS_CLAUDE_VERSION="$(claude --version | awk '{print $1}')"
+          fi
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer preflight
 
-  hosted-claim:
-    name: Reserve durable one-use writer claim
+  # F27: guidance is fetched in this provider-inaccessible job. It holds
+  # NOTION_TOKEN and no provider credential; the coding job holds the
+  # provider credential and no Notion token, and receives only the bound
+  # guidance bundle artifact. Runs before the claim.
+  hosted-guidance:
+    name: Fetch bound CKR6 guidance (provider holds no Notion token)
     needs: [prewrite-admission, hosted-preflight]
     if: >-
       ${{ needs.hosted-preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Install verified default-branch runtime
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Fetch selected guidance into a bound bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer guidance-fetch \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --out "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
+      - name: Preserve bound guidance bundle for the coding job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-os-ckr6-guidance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-guidance/guidance-bundle.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Comment guidance failure on the PR
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="Hosted writer did **not execute**: fetching the selected CKR6 guidance failed before any claim was reserved. See the hosted-guidance job log for the bounded reason code. No commit was pushed and no lesson was written."
+
+  hosted-claim:
+    name: Reserve durable one-use writer claim
+    needs: [prewrite-admission, hosted-preflight, hosted-guidance]
+    if: >-
+      ${{ needs.hosted-guidance.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -301,6 +413,11 @@ jobs:
         with:
           name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-host
+      - name: Retrieve bound guidance bundle from the guidance job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-guidance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-guidance
       - name: Check out exact admitted PR head as the writer workspace
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -327,7 +444,9 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
           echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
-      - name: Run writer (provider holds no GitHub write token)
+      # No NOTION_TOKEN or lessons data-source id in this job: selected
+      # guidance arrives only as the bound bundle artifact (F27).
+      - name: Run writer (provider holds no GitHub write or Notion token)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
@@ -340,22 +459,30 @@ jobs:
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --workspace "$RUNNER_TEMP/writer-workspace" \
             --state "$RUNNER_TEMP/writer-state" \
-            --out "$RUNNER_TEMP/writer-out"
+            --out "$RUNNER_TEMP/writer-out" \
+            --guidance "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
+      # F30: upload even when the coder failed, so publish can report.
       - name: Preserve bounded patch and result for the publish job
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/writer-out/writer.patch
             ${{ runner.temp }}/writer-out/writer-result.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 1
 
   hosted-publish:
     name: Publish verified patch and dispatch exact-head validation
     needs: [prewrite-admission, hosted-coding]
+    # F30: reporting runs after a failed coder too; only a skipped or
+    # cancelled coding job (no claim consumed) skips this job.
     if: >-
-      ${{ needs.hosted-coding.result == 'success' }}
+      ${{ always() &&
+          needs.prewrite-admission.result == 'success' &&
+          (needs.hosted-coding.result == 'success' ||
+           needs.hosted-coding.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -370,6 +497,7 @@ jobs:
           name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-host
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
         with:
           name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/writer-out
@@ -411,3 +539,9 @@ jobs:
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --publish-result "$RUNNER_TEMP/publish-receipt.json" \
             | tee "$RUNNER_TEMP/lesson-receipt.json"
+      # F46: a pushed-but-unvalidated commit fails this job honestly,
+      # after the lesson step above has had its chance to run.
+      - name: Fail job if publish was incomplete after the push
+        run: |
+          set -euo pipefail
+          python -c "import json,os,sys; r=json.load(open(os.environ['RUNNER_TEMP']+'/publish-receipt.json')); sys.exit(0 if r.get('status') in ('published','no-change') else 1)"

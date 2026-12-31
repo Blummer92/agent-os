@@ -72,6 +72,37 @@ if __name__ == "__main__":
 
 
 
+_REPAIR_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "error"})
+_REPAIR_SOURCES = frozenset({"check-run", "commit-status"})
+
+
+def repair_evidence_is_bound(evidence: object, receipt: object) -> bool:
+    """Exact-head CI failure evidence for a REPAIR launch (F25/F26).
+
+    The evidence is host-read GitHub state at the admitted head: at least
+    one check run or commit status in a failing conclusion, each named and
+    bounded. It never grants authority by itself; the admitted receipt,
+    claim binding and Scheduler claim below still decide the launch.
+    """
+    if type(evidence) is not dict or set(evidence) != {"head_sha", "failures"}:
+        return False
+    if type(receipt) is not dict or evidence.get("head_sha") != receipt.get("head_sha"):
+        return False
+    failures = evidence.get("failures")
+    if type(failures) is not list or not 1 <= len(failures) <= 20:
+        return False
+    for failure in failures:
+        if type(failure) is not dict or set(failure) != {"name", "conclusion", "source"}:
+            return False
+        name = failure.get("name")
+        if (type(name) is not str or not name.strip() or len(name) > 200
+                or any(ord(char) < 32 for char in name)
+                or failure.get("conclusion") not in _REPAIR_CONCLUSIONS
+                or failure.get("source") not in _REPAIR_SOURCES):
+            return False
+    return True
+
+
 def require_claim_bound_worker(
     receipt: object,
     event: object,
@@ -81,6 +112,7 @@ def require_claim_bound_worker(
     provider_invoke: object,
     verify_result: object,
     delivery_binding: object = None,
+    repair_evidence: object = None,
 ) -> object:
     """Construct the existing durable-claim adapter only with trusted inputs.
 
@@ -101,13 +133,16 @@ def require_claim_bound_worker(
 
     if type(worker_request) is not CodingWorkerRequest:
         raise ValueError("ckr6-worker-request-invalid")
-    # PR #4281's evidence is issue-start only. In particular a previously
-    # admitted issue-start must never be recycled for a subsequent failed
-    # repair attempt: that attempt has its own canonical CKR6 obligation.
-    # Do not launch a repair worker until a separate protected retry gate
-    # is connected and independently verified for the exact failed attempt.
+    # A repair launch needs its own exact-attempt evidence: a fresh admitted
+    # receipt for this head (checked above) plus host-read CI failure
+    # evidence bound to that same head (F25). An issue-start receipt alone,
+    # recycled without failing-check/status evidence at the admitted head,
+    # still refuses; so does repair evidence attached to a non-repair launch.
     if worker_request.operation is CodingWorkerOperation.REPAIR:
-        raise ValueError("ckr6-failed-repair-reentry-unconnected")
+        if not repair_evidence_is_bound(repair_evidence, receipt):
+            raise ValueError("ckr6-failed-repair-reentry-unconnected")
+    elif repair_evidence is not None:
+        raise ValueError("ckr6-worker-claim-mismatch")
     if (
         scheduler_claim["repository"] != "Blummer92/agent-os"
         or scheduler_claim["pr_number"] != receipt["pr_number"]
