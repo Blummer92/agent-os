@@ -296,19 +296,15 @@ def live_transport():
 
 
 
-_CLI_ARGUMENTS = (
-    ("--repository", {"required": True}),
-    ("--pr-number", {"type": int, "required": True}),
-)
-
-
 def parse_cli_args(argv, description=None, *, expected_head=False):
     """The one --repository/--pr-number parser both linkage commands share."""
-    parser = argparse.ArgumentParser(description=description)
-    for flag, options in _CLI_ARGUMENTS:
-        parser.add_argument(flag, **options)
+    arguments = [("--repository", {"required": True}),
+                 ("--pr-number", {"type": int, "required": True})]
     if expected_head:
-        parser.add_argument("--expected-head", default="")
+        arguments.append(("--expected-head", {"default": ""}))
+    parser = argparse.ArgumentParser(description=description)
+    for flag, options in arguments:
+        parser.add_argument(flag, **options)
     return parser.parse_args(argv)
 
 
