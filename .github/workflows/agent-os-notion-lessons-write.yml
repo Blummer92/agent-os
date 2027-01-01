@@ -60,7 +60,7 @@ jobs:
           if status not in ("admitted", "pending", "skipped"):
               raise SystemExit("Unexpected lesson admission status")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"execute={str(status == 'admitted').lower()}\\n".replace("\\\\n", "\\n"))
+              out.write(f"execute={str(status == 'admitted').lower()}\\n")
           PY
       - name: Execute one bounded write and two canonical readbacks
         if: ${{ steps.ready.outputs.execute == 'true' }}
