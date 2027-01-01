@@ -1291,6 +1291,7 @@ def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
         host, monkeypatch, evidence, expected_state, reason):
     run = host()
     run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     qa = _retained_qa_run(run)
     qa_file = "agent-os-ckr6-mutation-gate.yml"

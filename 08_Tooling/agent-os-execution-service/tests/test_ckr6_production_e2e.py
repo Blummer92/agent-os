@@ -106,7 +106,7 @@ def actions_routes(head: str, zip_bytes: bytes, observed_at: str) -> dict:
     def r(status, payload=None, headers=None, body=None):
         return HttpResponse(status, {k.lower(): v for k, v in (headers or {}).items()},
                             body if body is not None else json.dumps(payload).encode())
-    gate = {"id": 8800, "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml", "event": "pull_request",
+    gate = {"id": 8800, "path": ".github/workflows/agent-os-ckr6-hosted-refresh.yml", "event": "pull_request",
             "head_sha": head, "head_branch": "coder/task-e2e", "repository": {"full_name": REPO},
             "pull_requests": [{"number": PR}], "created_at": observed_at, "status": "completed",
             "conclusion": "failure", "run_attempt": 1}
