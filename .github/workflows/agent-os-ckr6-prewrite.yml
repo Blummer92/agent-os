@@ -9,6 +9,8 @@ name: Agent OS CKR6 Prewrite Admission (GitHub MCP)
 on:
   issue_comment:
     types: [created]
+  # Read-only wakeup for the existing protected QA App's signed verdict.
+  status:
 
 permissions: {}
 
@@ -25,11 +27,65 @@ env:
   AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY: "sha512-hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
 
 concurrency:
-  group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number }}
+  group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number || github.event.sha }}
   cancel-in-progress: false
   queue: max
 
 jobs:
+
+  hosted-qa-observe:
+    name: Consume signed QA status for GitHub-hosted writer
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      github.event_name == 'status' &&
+      github.event.context == 'agent-os/independent-qa-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Checkout trusted default-branch source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Install trusted CKR6 runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Authenticate signed QA status and live PR head
+        id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_qa_handoff > "$RUNNER_TEMP/hosted-qa-observation.json"
+          cat "$RUNNER_TEMP/hosted-qa-observation.json" >> "$GITHUB_STEP_SUMMARY"
+          state="$(jq -r '.state' "$RUNNER_TEMP/hosted-qa-observation.json")"
+          if [ "$state" = "signed-qa-pass" ] || [ "$state" = "signed-qa-fail" ]; then
+            echo "observed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reply with authenticated QA verdict
+        if: steps.verify.outputs.observed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/hosted-qa-observation.json"
+          pr="$(jq -r '.pr_number' "$receipt")"
+          head="$(jq -r '.head_sha' "$receipt")"
+          state="$(jq -r '.state' "$receipt")"
+          status_id="$(jq -r '.status_id' "$receipt")"
+          marker="<!-- agent-os-hosted-qa:${status_id} -->"
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments?per_page=100" --jq '.[].body')"
+          if printf '%s\n' "$existing" | grep -Fq "$marker"; then
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" \
+            -f body="${marker}
+          Protected independent QA verdict for exact PR head ${head}: **${state}** (authenticated QA App status ${status_id}). This is a signed-QA status projection, not an independent permission to merge. Technical CI and owner protections still apply."
+
   prewrite-admission:
     name: Verify CKR6 before controlled coding
     if: >-

@@ -128,7 +128,7 @@ authorize a provider. Only the separately installed host owns that selection.
    may run: the protected `claim-bound-coding` job (separately provisioned
    runner/host bindings) or the hosted lane (`hosted-preflight` →
    `hosted-claim` → `hosted-coding` → `hosted-publish`) when the owner has
-   enabled it. A skipped job means **not executed**. If prewrite fails,
+   enabled it. A skipped job means **not executed**. After hosted code publication, signed QA remains pending. When the configured protected QA App projects `agent-os/independent-qa-v2` on the exact PR head, the status-event observer re-reads its authenticated publisher and current PR and reports signed pass/fail on the PR. A GitHub status event never signs QA or authorizes merge. Without the QA App configuration the handoff remains unverified. If prewrite fails,
    a sanitized comment links to the failed Actions run without disclosing
    its private receipt. Successful publication still posts a result and an
    automatic lesson proposal on the source PR.
