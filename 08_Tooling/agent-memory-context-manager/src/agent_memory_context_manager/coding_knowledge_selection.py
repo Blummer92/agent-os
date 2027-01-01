@@ -1350,8 +1350,10 @@ def _positive_case_evidence(
                 and shared in source_pairs
                 and shared != signal
                 and not any(
-                    len(word) >= 5 and word.endswith(("ied", "ies"))
-                    and (word[:-3] + "y") in case_tokens - shared
+                    (len(word) >= 5 and word.endswith(("ied", "ies"))
+                     and (word[:-3] + "y") in case_tokens - shared)
+                    or (len(word) >= 7 and word.endswith("ation")
+                        and (word[:-5] + "ated") in case_tokens - shared)
                     for word in signal - shared
                 )):
             continue
