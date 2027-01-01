@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     admitted_request_id = None
     approved_draft = None
     phase = "transport"
+    context = {}
     try:
         with args.event.open("rb") as source:
             raw = source.read(MAX_EVENT_BYTES + 1)
