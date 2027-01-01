@@ -1,31 +1,9 @@
-name: Agent OS CKR6 Mutation Gate
+name: Agent OS CKR6 Independent QA
 
-# Landing-only enforcement (#2425 follow-up): refuses to let governed work
-# land without a trusted CKR6 admission bound to the newest owner request on
-# the linked issue or PR thread. This workflow publishes an ordinary check;
-# making it REQUIRED is a separate owner branch-protection decision and is
-# not part of this change. It performs read-only issue-comment reads through
-# the job's repo-scoped github.token (the binding pattern shipped by #3963)
-# and grants no write, merge, closure, Notion, or execution authority.
-#
-# Known residual (independent QA, Finding 5): until this gate module is on
-# the default branch AND inside the trusted status publisher's authority
-# surface, a PR that edits the gate module would self-certify its own
-# enforcement. Owner-side follow-up: add
-# 08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py
-# to the publisher's authority paths before making this check required.
-#
-# Head binding: the gate reads the earliest server-created Actions
-# observation of this exact PR head and branch, not the incomplete Events
-# activity feed. This observation is not a claim about the exact push time.
-# The newest trusted CKR6 request must postdate that observation and name
-# the FULL 40-hex head SHA in task_reference. Missing provenance fails closed.
-# Remediation when this check fails:
-# post a fresh /agent-os ckr6 request naming the new head's full SHA.
-# After the separate comment-revalidation workflow is deployed on main,
-# trusted owner request / bot result comments attempt an exact-current-head
-# rerun of this same gate. Until live revalidation is qualified, operators
-# must verify the rerun occurred and manually rerun the failed check if not.
+# Retains the independent exact-head baseline comparison and focused CKR6 QA.
+# The redundant post-commit CKR6 mutation/recency gate was retired under #4570.
+# Original task admission, protected writes, and authoritative aggregate remain
+# governed by their separate source-owned contracts.
 
 on:
   pull_request:
@@ -41,110 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mutation-gate:
-    name: CKR6 mutation boundary gate
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out canonical source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
-
-      - name: Install existing Agent OS runtime
-        run: |
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
-
-      - name: Verify exact-file source grant
-        id: exact_file
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          ROUTE_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set +e
-          python -m scripts.agent_os_issue_acceptance.exact_file_draft_route \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr-number "$ROUTE_PR" \
-            --expected-head "$ROUTE_HEAD" \
-            > "$RUNNER_TEMP/exact-file-route.json"
-          result=$?
-          cat "$RUNNER_TEMP/exact-file-route.json"
-          if [ "$result" -eq 3 ]; then
-            echo "route=issue-primary" >> "$GITHUB_OUTPUT"
-          elif [ "$result" -eq 0 ]; then
-            echo "route=exact-file" >> "$GITHUB_OUTPUT"
-          else
-            exit 1
-          fi
-
-      - name: Evaluate CKR6 mutation boundary
-        env:
-          # The job's already-present repo-scoped token, used only for
-          # read-only issue-comment GETs. Never logged; the gate prints a
-          # bounded JSON verdict only (no bodies, no token).
-          GITHUB_TOKEN: ${{ github.token }}
-          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-          # Second route (#4254): verified autonomous producer evidence under an
-          # owner authorization record. Unset repository variable = disabled,
-          # and the manual route behaves exactly as before.
-          AGENT_OS_CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
-        run: |
-          # No issue-primary substitution. For an authenticated exact-file
-          # Draft, the PR thread is the CKR6 request/result authority. The
-          # existing gate still requires an exact-head owner request and a
-          # valid admitting producer result; missing/blocked remains red.
-          issue_opt=()
-          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
-            issue_opt=(--issue-number "$ROUTE_PR")
-          fi
-          python -m agent_os_execution_service.ckr6_mutation_gate \
-            --event "$GITHUB_EVENT_PATH" \
-            --repository "${{ github.repository }}" \
-            "${issue_opt[@]}"
-
-      - name: Observe CKR6 lesson lifecycle (read-only, non-blocking)
-        # Observation only (#4310), never a gate: reuses run_gate and the
-        # existing application review over the same read-only token and
-        # permissions, prints a bounded JSON record and a step-summary table
-        # (no lesson text), always exits 0 and cannot change the job result.
-        if: ${{ !cancelled() && steps.exact_file.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          EXACT_FILE_ROUTE: ${{ steps.exact_file.outputs.route }}
-          ROUTE_PR: ${{ github.event.pull_request.number }}
-        run: |
-          issue_opt=()
-          if [ "$EXACT_FILE_ROUTE" = "exact-file" ]; then
-            issue_opt=(--issue-number "$ROUTE_PR")
-          fi
-          python -m agent_os_execution_service.ckr6_application_observation \
-            --event "$GITHUB_EVENT_PATH" \
-            --repository "${{ github.repository }}" \
-            "${issue_opt[@]}"
-
-
-  # Speed trial (owner 2026-12-20, target ~1m): the baseline and candidate
-  # full suites used to run serially in one job (8m52s-12m39s). Each
-  # revision is sharded by test file across 8 parallel legs (union of
-  # shards = complete suite, deterministic duration-weighted assignment, empty
-  # shard fails) with pytest-xdist -n 4 inside each leg; xdist is already
-  # declared in requirements-dev.txt. The compare job keeps the original
-  # check name and exact failed-ID semantics: SHA+shard-bound artifacts,
-  # source-sha.txt re-verified per shard, merge fails closed on duplicate
-  # identities or empty shards, then the unchanged comparison runs.
   execution-service-suite:
     name: CKR6 full-suite (${{ matrix.revision }} shard ${{ matrix.shard }})
     if: ${{ github.repository == 'Blummer92/agent-os' }}
