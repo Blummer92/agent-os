@@ -1922,7 +1922,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         outcome["lesson_context_route"] = (
             "current-diff+same-path-prior-prs" if prior_context
             else "current-diff-only")
-        failure_evidence = ci_failure or (
+        failure_evidence = packet["ci_failure"] or (
             f"worker status {outcome['status']}, operation "
             f"{request.operation.value}")
         outcome["lesson"], outcome["lesson_status"] = author_lesson_result(
