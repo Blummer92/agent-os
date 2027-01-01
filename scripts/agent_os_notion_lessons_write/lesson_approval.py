@@ -104,7 +104,7 @@ def render(proposal: Proposal) -> str:
         "Reject:", "~~~~text", "/agent-os lesson-reject " + bound, "~~~~",
         "Edit, with one line for each changed field (the edited text then needs its own approval):",
         "~~~~text", "/agent-os lesson-edit " + bound, "Guardrail: your replacement text", "~~~~",
-        *((("Approval after merge automatically publishes this lesson; no separate write request.", "")
+        *((("Approve before or after merge; publication follows both approval and merge automatically.", "")
            if proposal.automatic else
            ("After approval and merge, publish by posting this on any ordinary issue:",
             "~~~~text", COMMAND_PREFIX + proposal.request_id, "~~~~", ""))),
