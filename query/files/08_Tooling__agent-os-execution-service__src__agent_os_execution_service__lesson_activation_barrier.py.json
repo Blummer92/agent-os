@@ -1,0 +1,611 @@
+{
+ "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "lesson_activation_barrier",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 101,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L101"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L148"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ActivationRecordsUnavailable",
+   "line": 38,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L38"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 112,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._managed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L112"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L89"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 119,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L119"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_notion_id",
+   "line": 42,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L42"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._time",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._time",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 91,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier._time",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L91"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._time",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L121"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_time",
+   "line": 49,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L49"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 99,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning_acceptance._activation_matches",
+     "target": "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning_acceptance.py#L99"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L123"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "lesson_content_sha256",
+   "line": 56,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "row"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L56"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._records",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._records",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L144"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_records",
+   "line": 68,
+   "outgoing": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 73,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_service_file",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L73"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 74,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.ckr6_model_gateway.worker_client.GatewayClient.open",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L74"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 74,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.coding_worker_lesson_session.LessonSession.open",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L74"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 101,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L101"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L89"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 91,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.lesson_activation_barrier._time",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L91"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 72,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.owner_file_inputs.require_absolute_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L72"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 76,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._records",
+     "target": "agent_os_execution_service.owner_file_inputs.unique_json_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L76"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L68"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._managed",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._managed",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._managed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_managed",
+   "line": 104,
+   "outgoing": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 112,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._managed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L112"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "publisher",
+    "row"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L104"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_witnessed",
+   "line": 117,
+   "outgoing": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 119,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._notion_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L119"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier._time",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L121"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "target": "agent_os_execution_service.lesson_activation_barrier.lesson_content_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L123"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "active",
+    "row"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L117"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier._held",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier._held",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._held",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_held",
+   "line": 129,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "row"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L129"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py",
+   "id": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_activation_barrier",
+     "target": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 259,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route.execute_read",
+     "target": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L259"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "hold_unwitnessed_lessons",
+   "line": 136,
+   "outgoing": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier.ActivationRecordsUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L148"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._held",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._managed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L144"
+    },
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_activation_barrier.hold_unwitnessed_lessons",
+     "target": "agent_os_execution_service.lesson_activation_barrier._witnessed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L150"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "output"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_activation_barrier.py#L136"
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
+   "id": "agent_os_execution_service.request_validation.contains_secret_marker",
+   "incoming": [
+    {
+     "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 211,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.lesson_review._plain",
+     "target": "agent_os_execution_service.request_validation.contains_secret_marker",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L211"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "contains_secret_marker",
+   "line": 55,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8aa5fb78db038375d7ecb4d73403751fcdea6196/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py#L55"
+  }
+ ]
+}
