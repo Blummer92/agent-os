@@ -12,6 +12,18 @@ on:
 
 permissions: {}
 
+# H2/J7: one exact provider-CLI pin for every install in this workflow.
+# Bump deliberately by PR: update the version and BOTH sha512 integrity
+# values together (npm view @anthropic-ai/claude-code@<version>
+# dist.integrity, and the same for the -linux-x64 optional-dependency
+# package, whose native binary the wrapper's postinstall places).
+# Install steps run with no provider secret in env; the tarballs are
+# integrity-verified before npm installs them.
+env:
+  AGENT_OS_CLAUDE_CODE_VERSION: "2.1.358"
+  AGENT_OS_CLAUDE_CODE_INTEGRITY: "sha512-vOhjx8df1dHH0dG1bIX7ww+xQaYmbZYbAgwHYNZzLPq78/iDfGthO9tBUbtu2sSuLacgtzAUTRrjlXWq/KfX6A=="
+  AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY: "sha512-hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
+
 concurrency:
   group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -223,6 +235,13 @@ jobs:
           OPENAI_CREDENTIAL: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
           set -euo pipefail
+          # Presence booleans only; values never leave this step. The
+          # secret-free install step below gates on anthropic_present.
+          if [ -n "$PROVIDER_CREDENTIAL" ]; then
+            echo "anthropic_present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "anthropic_present=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -z "$PROVIDER_CREDENTIAL" ] && [ -z "$OPENAI_CREDENTIAL" ]; then
             echo "missing=true" >> "$GITHUB_OUTPUT"
             echo "hosted-writer-provider-credential-missing" >&2
@@ -247,18 +266,50 @@ jobs:
       # job, so an npm or version failure burns no one-use claim.
       - name: Install verified default-branch runtime
         uses: ./.github/actions/install-ckr6-runtime
-      - name: Install and validate provider CLI before claim
+      # H2: npm lifecycle code runs in this step only, with no provider
+      # secret in env; it gates on the presence boolean above.
+      - name: Install pinned provider CLI before claim (secret-free)
+        if: ${{ steps.credential.outputs.anthropic_present == 'true' }}
+        run: |
+          set -euo pipefail
+          # Exact pin, integrity-verified tarballs. The -linux-x64
+          # tarball is the wrapper's exact-version optional dependency
+          # (native binary); installing both local tarballs keeps npm
+          # from fetching it unverified from the registry.
+          mkdir -p "$RUNNER_TEMP/claude-code-pin"
+          npm pack "@anthropic-ai/claude-code@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          npm pack "@anthropic-ai/claude-code-linux-x64@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          python - <<'PY'
+          import base64, hashlib, os, pathlib
+          pin = pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-code-pin"
+          version = os.environ["AGENT_OS_CLAUDE_CODE_VERSION"]
+          expected = {
+              f"anthropic-ai-claude-code-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_INTEGRITY"],
+              f"anthropic-ai-claude-code-linux-x64-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY"],
+          }
+          for name, integrity in expected.items():
+              digest = hashlib.sha512((pin / name).read_bytes()).digest()
+              actual = "sha512-" + base64.b64encode(digest).decode()
+              if actual != integrity:
+                  raise SystemExit(f"claude-code tarball integrity mismatch: {name}")
+          print("claude-code tarball integrity verified")
+          PY
+          npm install -g \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz" \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-linux-x64-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz"
+          echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
+          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
+          test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
+      - name: Validate provider CLI before claim
         env:
-          PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -n "$PROVIDER_CREDENTIAL" ]; then
-            npm install -g @anthropic-ai/claude-code
-            export AGENT_OS_CLAUDE_EXECUTABLE="$(command -v claude)"
-            export AGENT_OS_CLAUDE_VERSION="$(claude --version | awk '{print $1}')"
-          fi
           python -m agent_os_execution_service.ckr6_actions_hosted_writer preflight
 
   # Preclaim check retains no private lesson data across jobs.
@@ -372,19 +423,55 @@ jobs:
           HEAD_SHA="$(python -c "import json,os;print(json.load(open(os.environ['RUNNER_TEMP']+'/ckr6-host/ckr6-prewrite-receipt.json'))['head_sha'])")"
           git init -q "$RUNNER_TEMP/writer-workspace"
           git -C "$RUNNER_TEMP/writer-workspace" remote add origin \
-            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git -C "$RUNNER_TEMP/writer-workspace" fetch -q --depth 1 origin "$HEAD_SHA"
+            "https://github.com/${GITHUB_REPOSITORY}.git"
+          # H1/J6: token only in the fetch child's env as an extraheader,
+          # never in argv, the remote URL, or .git/config. printf is a
+          # shell builtin, so the token is in no process argv either.
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
+            git -C "$RUNNER_TEMP/writer-workspace" fetch -q --depth 1 origin "$HEAD_SHA"
+          unset AUTH_HEADER
           git -C "$RUNNER_TEMP/writer-workspace" checkout -q FETCH_HEAD
           git -C "$RUNNER_TEMP/writer-workspace" remote remove origin
           test "$(git -C "$RUNNER_TEMP/writer-workspace" rev-parse HEAD)" = "$HEAD_SHA"
       - name: Install verified default-branch runtime
         uses: ./.github/actions/install-ckr6-runtime
-      - name: Install provider CLI
+      # H2: same exact pin and integrity verification as preflight, so
+      # the coding version cannot drift from the validated version.
+      # No secret in this step's env.
+      - name: Install pinned provider CLI (secret-free)
         run: |
           set -euo pipefail
-          npm install -g @anthropic-ai/claude-code
+          mkdir -p "$RUNNER_TEMP/claude-code-pin"
+          npm pack "@anthropic-ai/claude-code@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          npm pack "@anthropic-ai/claude-code-linux-x64@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          python - <<'PY'
+          import base64, hashlib, os, pathlib
+          pin = pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-code-pin"
+          version = os.environ["AGENT_OS_CLAUDE_CODE_VERSION"]
+          expected = {
+              f"anthropic-ai-claude-code-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_INTEGRITY"],
+              f"anthropic-ai-claude-code-linux-x64-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY"],
+          }
+          for name, integrity in expected.items():
+              digest = hashlib.sha512((pin / name).read_bytes()).digest()
+              actual = "sha512-" + base64.b64encode(digest).decode()
+              if actual != integrity:
+                  raise SystemExit(f"claude-code tarball integrity mismatch: {name}")
+          print("claude-code tarball integrity verified")
+          PY
+          npm install -g \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz" \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-linux-x64-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz"
           echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
           echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
+          test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
       # Resolve again on this trusted checkout and scope the Notion
       # credential to this step. The next step consumes the local file.
       - name: Prepare runner-local private guidance
@@ -467,26 +554,82 @@ jobs:
         run: |
           set -euo pipefail
           python -m agent_os_execution_service.ckr6_actions_hosted_writer publish \
+            --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --result "$RUNNER_TEMP/writer-out/writer-result.json" \
             --patch "$RUNNER_TEMP/writer-out/writer.patch" \
             --workspace "$RUNNER_TEMP/publish-workspace" \
             | tee "$RUNNER_TEMP/publish-receipt.json"
+      # C2/J3: no continue-on-error. A failed lesson write fails this
+      # job (red run) and the follow-up step below posts the concrete
+      # reason on the PR. This step still holds only the Notion token.
       - name: Write agent-authored lesson into Notion after publish (provider never holds this token)
-        continue-on-error: true
+        id: lesson-write
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
         run: |
           set -euo pipefail
           python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-write \
+            --event "$GITHUB_EVENT_PATH" \
             --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --patch "$RUNNER_TEMP/writer-out/writer.patch" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --publish-result "$RUNNER_TEMP/publish-receipt.json" \
             | tee "$RUNNER_TEMP/lesson-receipt.json"
-      # F46: a pushed-but-unvalidated commit fails this job honestly,
-      # after the lesson step above has had its chance to run.
-      - name: Fail job if publish was incomplete after the push
+      # J3: state WHY the run is red on the PR itself. Only bounded
+      # reason/status codes and the publish state are read from the
+      # receipt files; anything outside the bounded charset is replaced,
+      # never echoed. Wording avoids workflow trigger phrases and
+      # closing keywords. This step does not mask the failure: the job
+      # is already red from the lesson step.
+      - name: Comment lesson-write failure reason on the PR
+        if: ${{ failure() && steps.lesson-write.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          python - <<'PY' > "$RUNNER_TEMP/lesson-failure-comment.md"
+          import json, os, re
+          temp = os.environ["RUNNER_TEMP"]
+          def load(name):
+              try:
+                  with open(os.path.join(temp, name)) as handle:
+                      value = json.load(handle)
+              except Exception:
+                  return {}
+              return value if isinstance(value, dict) else {}
+          def bounded(value, pattern):
+              if isinstance(value, str) and re.fullmatch(pattern, value):
+                  return value
+              return "unavailable"
+          lesson = load("lesson-receipt.json")
+          publish = load("publish-receipt.json")
+          reason = bounded(lesson.get("reason"), r"[a-z0-9][a-z0-9-]{0,127}")
+          status = bounded(lesson.get("status"), r"[a-z][a-z-]{0,63}")
+          published = publish.get("published") is True
+          new_head = bounded(publish.get("new_head"), r"[0-9a-f]{40}")
+          print(
+              "Hosted writer lesson step **failed** after the publish step, "
+              "so this run is red and the lesson is not confirmed written. "
+              f"Concrete reason code: `{reason}` (lesson status: `{status}`). "
+              f"Publish state: published={str(published).lower()}, "
+              f"new head: `{new_head}`. "
+              "See the hosted-publish job log for the bounded receipt."
+          )
+          PY
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -F body=@"$RUNNER_TEMP/lesson-failure-comment.md"
+      # F46: a pushed-but-unvalidated commit fails this job honestly,
+      # after the lesson step above has had its chance to run. always()
+      # so publish incompleteness is still reported when the lesson
+      # step failed first.
+      - name: Fail job if publish was incomplete after the push
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/publish-receipt.json" ]; then
+            echo "publish-receipt.json is missing; publish did not complete" >&2
+            exit 1
+          fi
           python -c "import json,os,sys; r=json.load(open(os.environ['RUNNER_TEMP']+'/publish-receipt.json')); sys.exit(0 if r.get('status') in ('published','no-change') else 1)"

@@ -56,8 +56,16 @@ jobs:
           echo "canary ${GITHUB_RUN_ID}" > .hosted-writer-canary
           git add .hosted-writer-canary
           git commit -qm "canary: disposable hosted-writer publication proof"
-          git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
-          git push -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ":refs/heads/${BRANCH}"
+          # H1/J6: token only in the git children's env as an
+          # extraheader, never in argv or the remote URL. printf is a
+          # shell builtin, so the token is in no process argv either.
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="$AUTH_HEADER"
+          unset AUTH_HEADER
+          git push -q "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          git push -q "https://github.com/${GITHUB_REPOSITORY}.git" ":refs/heads/${BRANCH}"
           echo "disposable branch push and delete verified"
 
   provider-probe:
