@@ -1,5 +1,5 @@
 {
- "commit": "3a94b4c7c03527e3070cfecf231df6b3a2cc1039",
+ "commit": "9c4cd5f7f36e4972fc2418b49147977f9fc8f622",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -9408,6 +9408,13 @@
     "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection._published",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
     "method"
+   ]
+  ],
+  "_published_commit_evidence": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._published_commit_evidence",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
+    "function"
    ]
   ],
   "_put_body": [

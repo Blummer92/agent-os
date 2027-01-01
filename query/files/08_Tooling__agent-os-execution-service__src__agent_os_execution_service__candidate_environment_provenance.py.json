@@ -1,9 +1,9 @@
 {
- "commit": "3a94b4c7c03527e3070cfecf231df6b3a2cc1039",
+ "commit": "9c4cd5f7f36e4972fc2418b49147977f9fc8f622",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 64,
    "outgoing": [
     {
-     "commit": "3a94b4c7c03527e3070cfecf231df6b3a2cc1039",
+     "commit": "9c4cd5f7f36e4972fc2418b49147977f9fc8f622",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 72,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.candidate_environment_provenance._python_spec",
      "target": "workflow_scheduler.execution.concrete_runtime_adapters._local_project_sha256",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L72"
+     "url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L72"
     },
     {
-     "commit": "3a94b4c7c03527e3070cfecf231df6b3a2cc1039",
+     "commit": "9c4cd5f7f36e4972fc2418b49147977f9fc8f622",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -35,7 +35,7 @@
      "source": "agent_os_execution_service.candidate_environment_provenance._python_spec",
      "target": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L88"
     }
    ],
    "outgoing_not_shown": 0,
@@ -43,7 +43,7 @@
     "required_tests",
     "root"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L64"
+   "url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L64"
   },
   {
    "fields": [],
@@ -56,7 +56,7 @@
    "line": 93,
    "outgoing": [
     {
-     "commit": "3a94b4c7c03527e3070cfecf231df6b3a2cc1039",
+     "commit": "9c4cd5f7f36e4972fc2418b49147977f9fc8f622",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 114,
@@ -64,7 +64,7 @@
      "source": "agent_os_execution_service.candidate_environment_provenance._node_spec",
      "target": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L114"
+     "url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L114"
     }
    ],
    "outgoing_not_shown": 0,
@@ -72,7 +72,7 @@
     "required_tests",
     "root"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/3a94b4c7c03527e3070cfecf231df6b3a2cc1039/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L93"
+   "url": "https://github.com/Blummer92/agent-os/blob/9c4cd5f7f36e4972fc2418b49147977f9fc8f622/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L93"
   }
  ]
 }
