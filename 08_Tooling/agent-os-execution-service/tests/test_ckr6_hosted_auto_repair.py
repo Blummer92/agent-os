@@ -189,3 +189,38 @@ def test_post_request_checks_owner_claim_before_any_comment(monkeypatch):
     result = auto.post_request({}, g, receipt, HEAD)
     assert result["request_comment_id"] == 89
     assert g.posts == 1
+
+
+
+def test_queued_selector_requires_owner_readback(monkeypatch):
+    monkeypatch.setattr(auto, "selector", lambda *_: "/agent-os begin-coding test")
+
+    class GitHub:
+        owner = True
+        posts = 0
+
+        def post_pr_request(self, pr, body, *, verify_current):
+            assert pr == PR and body == "/agent-os begin-coding test"
+            verify_current()
+            self.posts += 1
+            return 123
+
+        def read_comment(self, comment):
+            assert comment == 123
+            return {
+                "id": comment, "body": "/agent-os begin-coding test",
+                "user": {"id": auto.DEFAULT_ALLOWED_ACTOR_ID if self.owner else 0,
+                         "login": auto.DEFAULT_ALLOWED_ACTOR},
+                "created_at": "2027-01-01T00:00:00Z",
+                "updated_at": "2027-01-01T00:00:00Z",
+            }
+
+    gh = GitHub()
+    receipt = {"pr_number": PR, "attempt_id": "ci-71-attempt-1"}
+    ready = auto.post_selector({}, gh, receipt, 88, "/agent-os begin-coding test")
+    assert ready["state"] == "auto-repair-queued"
+    assert ready["merge_authorized"] is False
+    gh.owner = False
+    with pytest.raises(auto.AutoRepairBlocked, match="auto-repair-selector-post-unverified"):
+        auto.post_selector({}, gh, receipt, 88, "/agent-os begin-coding test")
+    assert gh.posts == 2  # A failed readback cannot report a queued retry.
