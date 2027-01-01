@@ -132,7 +132,9 @@ def plan(event: object, transport) -> dict:
         "repair_context": "ci-diagnosis",
     }, pr_number=pr, head_sha=head, linked_issue_number=issue)
     claim = hashlib.sha256(json.dumps(
-        [GITHUB_REPOSITORY, pr, head, attempt_id, lineage["root_selector_id"]],
+        # One claim per HEAD, not per run ID. Multiple red reruns on the
+        # same published commit must never buy multiple provider launches.
+        [GITHUB_REPOSITORY, pr, head, lineage["root_selector_id"]],
         separators=(",", ":")).encode()).hexdigest()
     if transport.read_pull(pr)["head"]["sha"] != head:
         raise AutoRepairBlocked("auto-repair-head-changed")
