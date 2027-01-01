@@ -1203,12 +1203,17 @@ CAMPAIGNS["ckr6-pr4564"] = {
                 "contains_secret", "redact_secrets",
                 "patch_added_lines_contain_secret",
                 "_require_trusted_event", "capture_patch",
+                # QA #4564 C1/C2/H1 remediation: publish patch scope,
+                # staged-tree truth, git child env, workspace git
+                # sanitization, and lesson binding must fail closed.
+                "parse_patch_scope", "parse_staged_raw", "_git_env",
+                "_sanitize_workspace_git", "verify_lesson_binding",
             ],
         },
         "tests": [
             SERVICE + "/tests/test_ckr6_actions_hosted_writer.py",
         ],
-        "intent": "secret-looking values are refused/redacted, untrusted events and out-of-scope or .github patch paths fail closed",
+        "intent": "secret-looking values are refused/redacted, untrusted events and out-of-scope or .github patch paths fail closed; tampered publish patches, staged-tree disagreement, secret-bearing git children, coder git config, and unbound lesson writes fail closed",
     },
 }
 

@@ -52,6 +52,89 @@ def _result(request, changed=("mod.py",)):
     )
 
 
+_PUBLISH_DIFF = (
+    "diff --git a/mod.py b/mod.py\n"
+    "--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n")
+
+
+def _admitted_for(head):
+    """Admitted receipt bound to a (possibly real) head via event()."""
+    receipt = admitting_receipt()
+    receipt["head_sha"] = head
+    receipt["task_digest"] = event(head=head)["comment"]["body"].split(
+        " task=")[1]
+    return receipt
+
+
+def _bind_publish(monkeypatch, tmp_path, receipt, *, branch="agent/x",
+                  allowed=("mod.py",), claim_sha="c" * 40,
+                  pull_head=None, draft=True):
+    """Fake transport/ref seams for C1 publish revalidation.
+
+    Admission itself is NOT mocked away in the new C1 tests: they drive
+    ``revalidate`` through these fakes (read_pull/read_json) plus the
+    real receipt/event shapes. Returns the event file path.
+    """
+    import json as _json
+    event_path = tmp_path / "event.json"
+    event_path.write_text(_json.dumps(event(head=receipt["head_sha"])))
+
+    class Transport:
+        def read_pull(self, pr):
+            return {
+                "number": pr, "state": "open", "draft": draft,
+                "body": f"Part of #{receipt['linked_issue_number']}",
+                "head": {"sha": pull_head or receipt["head_sha"],
+                         "ref": branch,
+                         "repo": {"full_name": hosted.GITHUB_REPOSITORY}},
+                "base": {"ref": "main",
+                         "repo": {"full_name": hosted.GITHUB_REPOSITORY}},
+            }
+
+        def read_json(self, path, params):
+            assert path.endswith("/files")
+            return [{"filename": p} for p in allowed]
+
+    monkeypatch.setattr(hosted, "_transport_and_reader",
+                        lambda: (Transport(), object()))
+    monkeypatch.setattr(hosted, "prewrite_decision",
+                        lambda *_a, **_k: receipt)
+
+    class RefClient:
+        def __init__(self, token):
+            assert token
+
+        def read_ref(self, name):
+            assert name.startswith("refs/heads/agent-os-claims/")
+            return claim_sha
+
+    monkeypatch.setattr(hosted, "GitHubRefClient", RefClient)
+    monkeypatch.setenv("GITHUB_SHA", claim_sha)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    return event_path
+
+
+def _bound_publish_receipt(receipt, result_path, patch_path, *,
+                           changed=("mod.py",), provider="claude-coding-host"):
+    import hashlib
+    from pathlib import Path as _P
+    return {
+        "status": "published", "published": True,
+        "pr_number": receipt["pr_number"],
+        "linked_issue_number": receipt["linked_issue_number"],
+        "head_sha": receipt["head_sha"], "new_head": "d" * 40,
+        "branch": "agent/x", "changed_paths": list(changed),
+        "task_digest": receipt["task_digest"], "provider": provider,
+        "result_sha256": hashlib.sha256(
+            _P(result_path).read_bytes()).hexdigest(),
+        "patch_sha256": hashlib.sha256(
+            _P(patch_path).read_bytes()).hexdigest(),
+    }
+
+
 def test_github_api_request_is_canonical_shape():
     req = hosted._github_api_request("tok", "POST", "issues/1/comments",
                                      {"body": "x"})
@@ -705,7 +788,7 @@ def test_qa_12_24_prior_truncation_marked_and_repair_packet(_admitted):
     assert req.operation.value == "repair"
 
 
-def test_qa_d_lesson_write_gated_on_publish(tmp_path, _admitted):
+def test_qa_d_lesson_write_gated_on_publish(tmp_path, _admitted, monkeypatch):
     import argparse, json as _json
     result = {"status": "completed", "changed_paths": ["mod.py"],
               "lesson": _lesson(_admitted), "provider": "test"}
@@ -714,10 +797,18 @@ def test_qa_d_lesson_write_gated_on_publish(tmp_path, _admitted):
                             **{"Applies To": list(result["lesson"]["Applies To"])})
     rp = tmp_path / "result.json"; rp.write_text(_json.dumps(result))
     cp = tmp_path / "receipt.json"; cp.write_text(_json.dumps(_admitted))
-    args = argparse.Namespace(result=str(rp), receipt=str(cp),
-                              publish_result=None)
-    out = hosted._cli_lesson_write(args)
-    assert out == {"status": "skipped-not-published", "written": False}
+    ep = tmp_path / "event.json"; ep.write_text(_json.dumps(event()))
+    patch = tmp_path / "p.patch"; patch.write_text(_PUBLISH_DIFF)
+    pp = tmp_path / "publish.json"
+    pp.write_text(_json.dumps({"published": False}))
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    args = argparse.Namespace(event=str(ep), result=str(rp), receipt=str(cp),
+                              patch=str(patch), publish_result=str(pp))
+    # C2: a lesson with no bound publish refuses loudly, never writes.
+    with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
+        hosted._cli_lesson_write(args)
 
 
 def test_qa_c_failed_worker_never_published(tmp_path, _admitted, monkeypatch):
@@ -733,15 +824,15 @@ def test_qa_c_failed_worker_never_published(tmp_path, _admitted, monkeypatch):
         comments.append(_json.loads(req.data)["body"])
         return Resp(b"{}")
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted)
     receipt = tmp_path / "receipt.json"; receipt.write_text(_json.dumps(_admitted))
     result = tmp_path / "result.json"
     result.write_text(_json.dumps({"status": "execution-failure",
                                    "changed_paths": ["mod.py"]}))
     patch = tmp_path / "p.patch"; patch.write_bytes(b"diff")
-    args = argparse.Namespace(receipt=str(receipt), result=str(result),
-                              patch=str(patch), workspace=str(tmp_path / "pub"))
+    args = argparse.Namespace(event=str(ep), receipt=str(receipt),
+                              result=str(result), patch=str(patch),
+                              workspace=str(tmp_path / "pub"))
     with pytest.raises(hosted.HostedWriterBlocked, match="publish-worker"):
         hosted._cli_publish(args)
     assert comments and "did not publish" in comments[0]
@@ -1094,12 +1185,12 @@ def test_f30_f46_publish_reporting_and_dispatch_failure(
         return Resp(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted)
     receipt = tmp_path / "receipt.json"; receipt.write_text(_json.dumps(_admitted))
     # Missing result artifact: comment appears, nothing published.
     args = argparse.Namespace(
-        receipt=str(receipt), result=str(tmp_path / "missing.json"),
+        event=str(ep), receipt=str(receipt),
+        result=str(tmp_path / "missing.json"),
         patch=str(tmp_path / "missing.patch"),
         workspace=str(tmp_path / "pub"))
     with pytest.raises(hosted.HostedWriterBlocked, match="result-missing"):
@@ -1121,26 +1212,32 @@ def test_f30_f46_publish_reporting_and_dispatch_failure(
                           capture_output=True, text=True, check=True).stdout.strip()
     subprocess.run(["git", "-C", str(work), "push", "-q", str(remote),
                     "HEAD:refs/heads/agent/x"], check=True)
-    receipt2 = dict(_admitted, head_sha=head)
+    receipt2 = _admitted_for(head)
     state["head"] = head
     receipt.write_text(_json.dumps(receipt2))
     result = tmp_path / "result.json"
     result.write_text(_json.dumps({"status": "completed",
                                    "changed_paths": ["mod.py"]}))
-    patch = tmp_path / "p.patch"; patch.write_text(_DIFF)
+    patch = tmp_path / "p.patch"; patch.write_text(_PUBLISH_DIFF)
+    ep = _bind_publish(monkeypatch, tmp_path, receipt2)
     real_git = hosted._git
 
-    # Publish fetches/pushes via the origin remote; redirect those two
-    # git calls to the local bare remote, keeping every other step real.
-    def git_shim(workspace, *argv):
+    # Publish fetches/pushes via https origin in production; redirect
+    # those two calls to the local bare remote (test transport seam),
+    # keeping every other step real through the hardened _git.
+    def git_shim(workspace, *argv, **kw):
         if argv and argv[0] in ("fetch", "push"):
             argv = tuple(str(remote) if a == "origin" else a for a in argv)
-        return real_git(workspace, *argv)
+            return subprocess.run(
+                ["git", "-C", str(workspace), *argv],
+                check=True, capture_output=True, timeout=60).stdout
+        return real_git(workspace, *argv, **kw)
 
     monkeypatch.setattr(hosted, "_git", git_shim)
     state["dispatch_fails"] = True
     args = argparse.Namespace(
-        receipt=str(receipt), result=str(result), patch=str(patch),
+        event=str(ep), receipt=str(receipt), result=str(result),
+        patch=str(patch),
         workspace=str(tmp_path / "pub2"))
     out = hosted._cli_publish(args)
     assert out["status"] == "published-dispatch-failed"
@@ -1219,7 +1316,9 @@ def test_f27_f29_f30_f51_workflow_job_separation_and_order():
     assert wf.index("hosted-guidance:") < wf.index("hosted-claim:")
     assert "hosted-guidance" in claim and "hosted-preflight" in claim
     # F29/F51: CLI install+validation and credential comment in preflight.
-    assert "npm install -g @anthropic-ai/claude-code" in preflight
+    # H2: pinned, integrity-verified install (never floating latest).
+    assert "AGENT_OS_CLAUDE_CODE_VERSION" in preflight
+    assert "npm install -g @anthropic-ai/claude-code\n" not in preflight
     assert "hosted_writer preflight" in preflight
     assert "Comment missing provider credential" in preflight
     assert "hosted-writer-provider-credential-missing" in preflight
@@ -1623,8 +1722,7 @@ def _publish_args(tmp_path, _admitted, monkeypatch, *, status, patch_bytes):
         return Resp(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted)
     receipt = tmp_path / "receipt.json"
     receipt.write_text(_json.dumps(_admitted))
     result = tmp_path / "result.json"
@@ -1632,8 +1730,8 @@ def _publish_args(tmp_path, _admitted, monkeypatch, *, status, patch_bytes):
         {"status": status, "changed_paths": ["mod.py"]}))
     patch = tmp_path / "p.patch"
     patch.write_bytes(patch_bytes)
-    args = argparse.Namespace(receipt=str(receipt), result=str(result),
-                              patch=str(patch),
+    args = argparse.Namespace(event=str(ep), receipt=str(receipt),
+                              result=str(result), patch=str(patch),
                               workspace=str(tmp_path / "pub"))
     return args, comments
 
@@ -2054,14 +2152,21 @@ def test_f48_mismatch_in_lesson_and_receipt(_admitted, tmp_path, monkeypatch):
     rp.write_text(_json.dumps(result))
     cp = tmp_path / "receipt.json"
     cp.write_text(_json.dumps(_admitted))
+    patch = tmp_path / "p.patch"; patch.write_text(_PUBLISH_DIFF)
     pp = tmp_path / "publish.json"
-    pp.write_text(_json.dumps({"published": True}))
+    pp.write_text(_json.dumps(
+        _bound_publish_receipt(_admitted, rp, patch)))
+    ep = tmp_path / "event.json"; ep.write_text(_json.dumps(event()))
     notion = _FakeNotion([])
     monkeypatch.setattr(hosted, "_notion_request", notion)
     monkeypatch.setenv("NOTION_TOKEN", "t")
     monkeypatch.setenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "s")
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     out = hosted._cli_lesson_write(argparse.Namespace(
-        result=str(rp), receipt=str(cp), publish_result=str(pp)))
+        event=str(ep), result=str(rp), receipt=str(cp), patch=str(patch),
+        publish_result=str(pp)))
     assert out["diff_objective_mismatch"].startswith("Objective asked")
     stored = notion.rows[0]["properties"]["What Happened"]["rich_text"][0][
         "plain_text"]
@@ -2095,13 +2200,13 @@ def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
         return Resp(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted)
     monkeypatch.setattr(
         hosted, "_git",
-        lambda cwd, *a: b"newhead123\n" if a[:1] == ("rev-parse",) else b"")
-    monkeypatch.setattr(hosted.subprocess, "run",
-                        lambda *a, **k: None)
+        lambda cwd, *a, **k: (
+            b"d" * 40 + b"\n" if a[:1] == ("rev-parse",)
+            else b":100644 100644 abc def M\0mod.py\0"
+            if a[:2] == ("diff", "--cached") else b""))
     receipt = tmp_path / "receipt.json"
     receipt.write_text(_json.dumps(_admitted))
     result = tmp_path / "result.json"
@@ -2110,10 +2215,10 @@ def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
         "lesson": {"_diff_objective_mismatch":
                    "Objective asked for docs; diff changes code."}}))
     patch = tmp_path / "p.patch"
-    patch.write_bytes(b"diff")
+    patch.write_text(_PUBLISH_DIFF)
     out = hosted._cli_publish(argparse.Namespace(
-        receipt=str(receipt), result=str(result), patch=str(patch),
-        workspace=str(tmp_path / "pub")))
+        event=str(ep), receipt=str(receipt), result=str(result),
+        patch=str(patch), workspace=str(tmp_path / "pub")))
     assert out["published"] is True
     assert comments and "Diff/objective mismatch flagged" in comments[0]
 
@@ -2223,13 +2328,13 @@ def _f52_publish_setup(tmp_path, _admitted, monkeypatch, *, head=None,
         return Resp(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted,
+                       pull_head=head, draft=draft)
     real_git = hosted._git
 
-    def recording_git(workspace, *argv):
+    def recording_git(workspace, *argv, **kw):
         git_calls.append(argv)
-        return real_git(workspace, *argv)
+        return real_git(workspace, *argv, **kw)
 
     monkeypatch.setattr(hosted, "_git", recording_git)
     receipt = tmp_path / "receipt.json"
@@ -2238,8 +2343,8 @@ def _f52_publish_setup(tmp_path, _admitted, monkeypatch, *, head=None,
     result.write_text(_json.dumps({"status": status,
                                    "changed_paths": ["mod.py"]}))
     patch = tmp_path / "p.patch"; patch.write_bytes(patch_bytes)
-    args = argparse.Namespace(receipt=str(receipt), result=str(result),
-                              patch=str(patch),
+    args = argparse.Namespace(event=str(ep), receipt=str(receipt),
+                              result=str(result), patch=str(patch),
                               workspace=str(tmp_path / "pub"))
     return args, comments, git_calls
 
@@ -2248,13 +2353,13 @@ def test_f52_publish_rechecks_head_and_draft(tmp_path, _admitted, monkeypatch):
     # HM08: a moved head refuses publication before any git work.
     args, comments, git_calls = _f52_publish_setup(
         tmp_path, _admitted, monkeypatch, head="b" * 40)
-    with pytest.raises(hosted.HostedWriterBlocked, match="publish-head-changed"):
+    with pytest.raises(hosted.HostedWriterBlocked, match="publish-binding-refused"):
         hosted._cli_publish(args)
     assert not git_calls and not comments
     # HM09: a non-draft PR refuses publication the same way.
     args, comments, git_calls = _f52_publish_setup(
         tmp_path, _admitted, monkeypatch, draft=False)
-    with pytest.raises(hosted.HostedWriterBlocked, match="publish-head-changed"):
+    with pytest.raises(hosted.HostedWriterBlocked, match="publish-binding-refused"):
         hosted._cli_publish(args)
     assert not git_calls and not comments
 
@@ -2286,7 +2391,7 @@ def test_f52_publish_push_is_never_forced(tmp_path, _admitted, monkeypatch):
                           check=True).stdout.strip()
     subprocess.run(["git", "-C", str(work), "push", "-q", str(remote),
                     "HEAD:refs/heads/agent/x"], check=True)
-    receipt_data = dict(_admitted, head_sha=head)
+    receipt_data = _admitted_for(head)
     comments, git_calls = [], []
 
     class Resp(io.BytesIO):
@@ -2307,15 +2412,17 @@ def test_f52_publish_push_is_never_forced(tmp_path, _admitted, monkeypatch):
         return Resp(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    ep = _bind_publish(monkeypatch, tmp_path, receipt_data)
     real_git = hosted._git
 
-    def shim(workspace, *argv):
+    def shim(workspace, *argv, **kw):
         git_calls.append(argv)
         if argv and argv[0] in ("fetch", "push"):
             argv = tuple(str(remote) if a == "origin" else a for a in argv)
-        return real_git(workspace, *argv)
+            return subprocess.run(
+                ["git", "-C", str(workspace), *argv],
+                check=True, capture_output=True, timeout=60).stdout
+        return real_git(workspace, *argv, **kw)
 
     monkeypatch.setattr(hosted, "_git", shim)
     receipt = tmp_path / "receipt.json"
@@ -2323,10 +2430,10 @@ def test_f52_publish_push_is_never_forced(tmp_path, _admitted, monkeypatch):
     result = tmp_path / "result.json"
     result.write_text(_json.dumps({"status": "completed",
                                    "changed_paths": ["mod.py"]}))
-    patch = tmp_path / "p.patch"; patch.write_text(_DIFF)
+    patch = tmp_path / "p.patch"; patch.write_text(_PUBLISH_DIFF)
     out = hosted._cli_publish(argparse.Namespace(
-        receipt=str(receipt), result=str(result), patch=str(patch),
-        workspace=str(tmp_path / "pub")))
+        event=str(ep), receipt=str(receipt), result=str(result),
+        patch=str(patch), workspace=str(tmp_path / "pub")))
     assert out["status"] == "published" and out["published"] is True
     pushes = [a for a in git_calls if a and a[0] == "push"]
     assert len(pushes) == 1
@@ -2749,15 +2856,21 @@ def test_negative_mutmut_capture_patch_exact(tmp_path, monkeypatch):
     monkeypatch.setattr(hosted, "workspace_changed_paths",
                         lambda _ws: ("mod.py",))
 
-    def fake_git(workspace, *args):
+    def fake_git(workspace, *args, **kw):
         calls.append((workspace, args))
+        if "--raw" in args:
+            return b":100644 100644 abc def M\0mod.py\0"
         return b"patch-bytes" if args[0] == "diff" else b""
 
     monkeypatch.setattr(hosted, "_git", fake_git)
     assert hosted.capture_patch(ws, ("mod.py",)) == (
         b"patch-bytes", ("mod.py",))
-    assert calls == [(ws, ("add", "-A", "--", "mod.py")),
-                     (ws, ("diff", "--cached", "--binary"))]
+    assert calls == [
+        (ws, ("add", "-A", "--", "mod.py")),
+        (ws, ("diff", "--cached", "--raw", "-z", "--no-renames",
+              "--no-ext-diff", "--no-textconv")),
+        (ws, ("diff", "--cached", "--binary", "--no-renames",
+              "--no-ext-diff", "--no-textconv"))]
 
 
 # --- Positive-lane mutmut survivors at 8432d921: exact pins ---
@@ -3105,3 +3218,444 @@ def test_lesson_challenge_wired_into_hosted_writer(tmp_path, _admitted, monkeypa
     staged = _json.loads((out_dir / "lesson-challenges.json").read_text())
     assert staged["proposals"][0]["lesson_id"] == "LL-146"
     assert "stays Applied" in staged["route"]
+
+
+# --- QA #4564 remediation C1/C2/H1/H2 (spec tests 1-23) ---
+
+def _c1_publish_args(tmp_path, _admitted, monkeypatch, *, patch_text,
+                     result=None, **bind_kw):
+    import argparse, io, json as _json, urllib.request
+    comments, git_calls = [], []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        if req.get_method() == "GET":
+            return Resp(_json.dumps({
+                "head": {"sha": _admitted["head_sha"], "ref": "agent/x"},
+                "draft": True}).encode())
+        body = _json.loads(req.data)
+        if "body" in body:
+            comments.append(body["body"])
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    ep = _bind_publish(monkeypatch, tmp_path, _admitted, **bind_kw)
+    real_git = hosted._git
+
+    def recording(workspace, *argv, **kw):
+        git_calls.append(argv)
+        return real_git(workspace, *argv, **kw)
+
+    monkeypatch.setattr(hosted, "_git", recording)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(_json.dumps(_admitted))
+    result_path = tmp_path / "result.json"
+    result_path.write_text(_json.dumps(result or {
+        "status": "completed", "changed_paths": ["mod.py"]}))
+    patch = tmp_path / "p.patch"
+    patch.write_text(patch_text)
+    args = argparse.Namespace(
+        event=str(ep), receipt=str(receipt), result=str(result_path),
+        patch=str(patch), workspace=str(tmp_path / "pub"))
+    return args, comments, git_calls
+
+
+def test_c1_receipt_event_mismatch_refuses_no_comment_no_git(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 1: wrong selector/head/authority in receipt vs event.
+    import json as _json
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF)
+    bad = dict(_admitted, selector_comment_id=999)
+    (tmp_path / "receipt.json").write_text(_json.dumps(bad))
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="receipt-not-admitted"):
+        hosted._cli_publish(args)
+    assert not comments and not git_calls
+
+
+def test_c1_live_admission_changed_refuses(tmp_path, _admitted, monkeypatch):
+    # Spec 2: fresh prewrite_decision no longer equals the receipt
+    # (head moved / gate now insufficient), driven at the transport seam
+    # for binding and by a changed decision value for admission.
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF)
+    monkeypatch.setattr(hosted, "prewrite_decision", lambda *_a, **_k: {
+        **_admitted, "admitted": False, "reason": "prewrite-ckr6-changed"})
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="current-admission-refused"):
+        hosted._cli_publish(args)
+    assert not comments and not git_calls
+
+
+@pytest.mark.parametrize("branch", ["main", "master"])
+def test_c1_main_branch_never_push_target(
+        tmp_path, _admitted, monkeypatch, branch):
+    # Spec 3.
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF,
+        branch=branch)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-binding-refused"):
+        hosted._cli_publish(args)
+    assert not comments and not git_calls
+
+
+def test_c1_claim_ref_missing_or_mismatched_refuses(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 4.
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF,
+        claim_sha="e" * 40)
+    monkeypatch.setenv("GITHUB_SHA", "c" * 40)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-claim-unverified"):
+        hosted._cli_publish(args)
+    assert not comments and not git_calls
+
+
+@pytest.mark.parametrize("path", [
+    ".github/workflows/evil.yml", ".env", "other.py", "mod.py/evil",
+    "../escape.py", "/abs.py", "src/../mod.py",
+])
+def test_c1_tampered_patch_out_of_scope_refuses_before_apply(
+        tmp_path, _admitted, monkeypatch, path):
+    # Spec 5.
+    patch_text = (
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1 +1 @@\n-x = 1\n+x = 2\n")
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=patch_text)
+    with pytest.raises(hosted.HostedWriterBlocked, match="patch-"):
+        hosted._cli_publish(args)
+    assert not any(a and a[0] == "apply" for a in git_calls)
+
+
+@pytest.mark.parametrize("patch_text", [
+    # symlink add
+    "diff --git a/mod.py b/mod.py\nnew file mode 120000\n"
+    "--- /dev/null\n+++ b/mod.py\n@@ -0,0 +1 @@\n+/etc/passwd\n",
+    # gitlink
+    "diff --git a/mod.py b/mod.py\nnew file mode 160000\n"
+    "--- /dev/null\n+++ b/mod.py\n@@ -0,0 +1 @@\n+Subproject commit abc\n",
+    # exec
+    "diff --git a/mod.py b/mod.py\nnew file mode 100755\n"
+    "--- /dev/null\n+++ b/mod.py\n@@ -0,0 +1 @@\n+x = 2\n",
+    # mode-only
+    "diff --git a/mod.py b/mod.py\nold mode 100644\nnew mode 100755\n",
+    # binary
+    "diff --git a/mod.py b/mod.py\nindex abc..def 100644\n"
+    "GIT binary patch\nliteral 3\nabc\n",
+    "diff --git a/mod.py b/mod.py\nBinary files a/mod.py and b/mod.py differ\n",
+    # rename / copy
+    "diff --git a/mod.py b/other.py\nsimilarity index 100%\n"
+    "rename from mod.py\nrename to other.py\n",
+    "diff --git a/mod.py b/other.py\nsimilarity index 100%\n"
+    "copy from mod.py\ncopy to other.py\n",
+    # quoted path
+    'diff --git "a/mod.py" "b/mod.py"\n--- "a/mod.py"\n+++ "b/mod.py"\n'
+    "@@ -1 +1 @@\n-x = 1\n+x = 2\n",
+    # malformed / truncated hunk
+    "diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+    "@@ -1,5 +1,5 @@\n-x = 1\n",
+    # ---/+++ disagree with header
+    "diff --git a/mod.py b/mod.py\n--- a/other.py\n+++ b/mod.py\n"
+    "@@ -1 +1 @@\n-x = 1\n+x = 2\n",
+    # not a diff at all
+    "hello\n",
+])
+def test_c1_patch_classes_refuse(tmp_path, _admitted, monkeypatch, patch_text):
+    # Spec 6 (J1/J2 strict).
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=patch_text)
+    with pytest.raises(hosted.HostedWriterBlocked, match="patch-"):
+        hosted._cli_publish(args)
+    assert not any(a and a[0] == "apply" for a in git_calls)
+
+
+@pytest.mark.parametrize("claimed", [["mod.py", "extra.py"], [], ["other.py"]])
+def test_c1_changed_paths_mismatch_refuses(
+        tmp_path, _admitted, monkeypatch, claimed):
+    # Spec 7 (J10).
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF,
+        result={"status": "completed", "changed_paths": claimed})
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-result-mismatch"):
+        hosted._cli_publish(args)
+    assert not any(a and a[0] == "apply" for a in git_calls)
+
+
+def test_c1_staged_tree_disagreement_refuses_before_commit(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 8: staged raw shows an extra entry the patch text did not.
+    args, comments, git_calls = _c1_publish_args(
+        tmp_path, _admitted, monkeypatch, patch_text=_PUBLISH_DIFF,
+        allowed=("mod.py", "extra.py"))
+    real_git = hosted._git
+
+    def shim(workspace, *argv, **kw):
+        git_calls.append(argv)
+        if argv[:2] == ("diff", "--cached"):
+            return (b":100644 100644 abc def M\0mod.py\0"
+                    b":100644 100644 abc def M\0extra.py\0")
+        if argv and argv[0] in ("fetch", "checkout", "apply"):
+            return b""
+        return real_git(workspace, *argv, **kw)
+
+    monkeypatch.setattr(hosted, "_git", shim)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="publish-staged-mismatch"):
+        hosted._cli_publish(args)
+    assert not any(a and a[0] == "commit" for a in git_calls)
+
+
+def test_c1_parse_patch_scope_positive_add_modify_delete():
+    # Spec 9 (parser half; e2e positive is test_f52_publish_push_*).
+    patch = (
+        "diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+        "@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+        "diff --git a/new.py b/new.py\nnew file mode 100644\n"
+        "--- /dev/null\n+++ b/new.py\n@@ -0,0 +1 @@\n+y = 1\n"
+        "diff --git a/old.py b/old.py\ndeleted file mode 100644\n"
+        "--- a/old.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-z = 1\n").encode()
+    assert hosted.parse_patch_scope(
+        patch, ("mod.py", "new.py", "old.py")) == (
+        "mod.py", "new.py", "old.py")
+
+
+def _c2_lesson_args(tmp_path, _admitted, monkeypatch, *, publish_mutate=None,
+                    result_mutate=None, event_data=None):
+    import argparse, json as _json
+    lesson = _lesson(_admitted)
+    result = {"status": "completed", "changed_paths": ["mod.py"],
+              "lesson": dict(lesson, **{
+                  "Applies To": list(lesson["Applies To"])}),
+              "provider": "spoofed-provider"}
+    if result_mutate:
+        result_mutate(result)
+    rp = tmp_path / "result.json"; rp.write_text(_json.dumps(result))
+    cp = tmp_path / "receipt.json"; cp.write_text(_json.dumps(_admitted))
+    ep = tmp_path / "event.json"
+    ep.write_text(_json.dumps(event_data if event_data is not None
+                              else event()))
+    patch = tmp_path / "p.patch"; patch.write_text(_PUBLISH_DIFF)
+    publish = _bound_publish_receipt(_admitted, rp, patch)
+    if publish_mutate:
+        publish_mutate(publish)
+    pp = tmp_path / "publish.json"; pp.write_text(_json.dumps(publish))
+    notion = _FakeNotion([])
+    monkeypatch.setattr(hosted, "_notion_request", notion)
+    monkeypatch.setenv("NOTION_TOKEN", "t")
+    monkeypatch.setenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "s")
+    monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    args = argparse.Namespace(event=str(ep), result=str(rp), receipt=str(cp),
+                              patch=str(patch), publish_result=str(pp))
+    return args, notion
+
+
+def test_c2_lesson_untrusted_event_refuses_no_notion(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 10.
+    bad_event = event()
+    bad_event["comment"] = dict(bad_event["comment"], id=999)
+    args, notion = _c2_lesson_args(
+        tmp_path, _admitted, monkeypatch, event_data=bad_event)
+    with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
+        hosted._cli_lesson_write(args)
+    assert notion.log == []
+    monkeypatch.setenv("GITHUB_REPOSITORY", "evil/repo")
+    args, notion = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "evil/repo")
+    with pytest.raises(hosted.HostedWriterBlocked, match="event-untrusted"):
+        hosted._cli_lesson_write(args)
+    assert notion.log == []
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda p: p.update(published=False),
+    lambda p: p.update(pr_number=9999),
+    lambda p: p.update(linked_issue_number=9999),
+    lambda p: p.update(head_sha="f" * 40),
+    lambda p: p.update(task_digest="f" * 64),
+    lambda p: p.update(branch="main"),
+    lambda p: p.update(new_head="not-a-sha"),
+    lambda p: p.update(changed_paths=[]),
+])
+def test_c2_lesson_bound_field_mismatch_refuses(
+        tmp_path, _admitted, monkeypatch, mutate):
+    # Spec 11.
+    args, notion = _c2_lesson_args(
+        tmp_path, _admitted, monkeypatch, publish_mutate=mutate)
+    with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
+        hosted._cli_lesson_write(args)
+    assert notion.log == []
+
+
+def test_c2_lesson_artifact_tamper_after_publish_refuses(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 12: result/patch bytes altered after publish (digest mismatch).
+    args, notion = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
+    (tmp_path / "p.patch").write_text(_PUBLISH_DIFF + "# tampered\n")
+    with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
+        hosted._cli_lesson_write(args)
+    assert notion.log == []
+
+
+def test_c2_lesson_binding_from_receipts_not_artifact(
+        tmp_path, _admitted, monkeypatch):
+    # Spec 13+15: spoofed provider/changed_paths in artifact are ignored;
+    # bound lesson writes exactly as before.
+    args, notion = _c2_lesson_args(
+        tmp_path, _admitted, monkeypatch,
+        result_mutate=lambda r: r.update(
+            changed_paths=["spoofed.py"], provider="evil"))
+    out = hosted._cli_lesson_write(args)
+    assert out["status"] in ("written", "updated")
+    assert "spoofed" not in str(notion.rows)
+    assert "evil" not in str(out.get("agent", ""))
+
+
+def test_c2_lesson_failure_propagates_and_workflow_is_loud():
+    # Spec 14 (workflow half; CLI propagation is the raises above).
+    root = _repo_root()
+    wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
+    lesson_step = wf.split("Write agent-authored lesson")[1].split(
+        "- name:")[0]
+    assert "continue-on-error" not in lesson_step
+    assert "--event" in lesson_step and "--patch" in lesson_step
+    assert "always()" in wf.split("Fail job if publish was incomplete")[1]
+
+
+def test_h1_git_child_env_allowlist(tmp_path, monkeypatch):
+    # Spec 16: planted secrets never reach a git child.
+    monkeypatch.setenv("GITHUB_TOKEN", "sentinel-gh")
+    monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "sentinel-a")
+    monkeypatch.setenv("CKR4_MODEL_API_KEY", "sentinel-o")
+    monkeypatch.setenv("NOTION_TOKEN", "sentinel-n")
+    shim = tmp_path / "bin"; shim.mkdir()
+    (shim / "git").write_text("#!/bin/sh\nenv\n")
+    (shim / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim}:/usr/bin:/bin")
+    out = hosted._git(tmp_path, "status").decode()
+    for sentinel in ("sentinel-gh", "sentinel-a", "sentinel-o",
+                     "sentinel-n"):
+        assert sentinel not in out
+    keys = {line.split("=", 1)[0] for line in out.splitlines() if "=" in line}
+    assert keys <= {
+        "PATH", "HOME", "LC_ALL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GIT_ASKPASS",
+        "SSH_ASKPASS", "GIT_SSH_COMMAND", "PWD", "SHLVL", "_"}
+    # Credentialed call: token only as extraheader env, never argv.
+    (shim / "git").write_text("#!/bin/sh\necho \"ARGV:$@\"\nenv\n")
+    out = hosted._git(tmp_path, "fetch", "origin", "abc",
+                      credential_token="sentinel-gh").decode()
+    argv_line = [l for l in out.splitlines() if l.startswith("ARGV:")][0]
+    assert "sentinel-gh" not in argv_line
+    assert "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic " in out
+
+
+def test_h1_capture_sanitizes_coder_git_config(tmp_path):
+    # Spec 17: filter/diff/fsmonitor/hooks/include + info/attributes and
+    # info/exclude hiding are all neutralized at capture.
+    ws = _workspace(tmp_path)
+    marker = tmp_path / "pwned"
+    (ws / ".gitattributes").write_text("mod.py filter=evil diff=evil\n")
+    (ws / "hidden.py").write_text("h = 1\n")
+    (ws / "mod.py").write_text("x = 2\n")
+    config = ws / ".git" / "config"
+    config.write_text(config.read_text() + (
+        f"\n[filter \"evil\"]\n\tclean = touch {marker}\n"
+        f"\n[diff \"evil\"]\n\tcommand = touch {marker}\n"
+        f"\n[core]\n\tfsmonitor = touch {marker}\n"
+        f"\n[include]\n\tpath = /etc/passwd\n"))
+    info = ws / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("mod.py filter=evil\n")
+    (info / "exclude").write_text("hidden.py\n")
+    try:
+        patch, changed = hosted.capture_patch(ws, ("mod.py", "hidden.py",
+                                                   ".gitattributes"))
+    except hosted.HostedWriterBlocked:
+        patch, changed = b"", ()
+    assert not marker.exists()
+    if patch:
+        assert b"x = 2" in patch
+        assert "hidden.py" in changed  # exclude did not hide it
+
+
+def test_h1_capture_rejects_symlink_and_gitlink(tmp_path):
+    # Spec 18.
+    ws = _workspace(tmp_path)
+    (ws / "link.py").symlink_to("mod.py")
+    with pytest.raises(hosted.HostedWriterBlocked, match="out-of-scope"):
+        hosted.capture_patch(ws, ("mod.py", "link.py"))
+
+
+def test_h1_no_raw_git_subprocess_outside_runner():
+    # Spec 20.
+    import inspect
+    src = inspect.getsource(hosted)
+    assert src.count('subprocess.run(') == 1
+    assert '"git", *_GIT_HARDENING' in src
+    assert "x-access-token:" not in src.split("def _git_env")[0].split(
+        "def _cli_publish")[-1] if "def _cli_publish" in src else True
+
+
+def test_h2_parse_claude_version_exact_pin():
+    # Spec 21.
+    assert hosted.parse_claude_version(
+        "2.1.358 (Claude Code)", expected="2.1.358") == "2.1.358"
+    for bad in ("2.1.359 (Claude Code)", "2.1.357 (Claude Code)",
+                "9.9.9 (Claude Code)", "garbage"):
+        with pytest.raises(hosted.HostedWriterBlocked):
+            hosted.parse_claude_version(bad, expected="2.1.358")
+    # Floor behavior unchanged when no pin is given.
+    assert hosted.parse_claude_version("9.9.9 (Claude Code)") == "9.9.9"
+
+
+def test_h2_workflow_pinning_and_secret_free_install():
+    # Spec 22.
+    root = _repo_root()
+    wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
+    assert "AGENT_OS_CLAUDE_CODE_VERSION:" in wf
+    assert "npm install -g @anthropic-ai/claude-code\n" not in wf
+    assert wf.count("@anthropic-ai/claude-code@") >= 1 or \
+        "claude-code@${AGENT_OS_CLAUDE_CODE_VERSION}" in wf or \
+        'claude-code@$AGENT_OS_CLAUDE_CODE_VERSION' in wf or \
+        "npm pack" in wf
+    for step in wf.split("- name:"):
+        if "npm install" in step or "npm pack" in step:
+            assert "secrets." not in step.split("run:")[0], step[:200]
+    act = (root / ".github/actions/install-ckr6-runtime/action.yml").read_text()
+    assert "--require-hashes" in act
+    assert "--no-deps" in act and "--no-build-isolation" in act
+    canary = (root / ".github/workflows/"
+              "agent-os-ckr6-hosted-writer-canary.yml").read_text()
+    assert "x-access-token:${" not in canary
+    assert "x-access-token:${" not in wf
+
+
+def test_h2_hashed_requirements_complete():
+    # Spec 23.
+    root = _repo_root()
+    req = (root / ".github/actions/install-ckr6-runtime/"
+           "requirements-hashed.txt").read_text()
+    entries = [l for l in req.splitlines()
+               if l and not l.startswith((" ", "#", "--hash"))]
+    assert entries
+    for line in entries:
+        assert "==" in line, line
+    assert req.count("--hash=sha256:") >= len(entries)
+    lowered = req.lower()
+    for dist in ("pyyaml", "pygithub", "requests", "typer", "rich",
+                 "mcp", "cryptography", "setuptools", "wheel"):
+        assert dist in lowered, dist

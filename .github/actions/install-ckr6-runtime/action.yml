@@ -1,14 +1,34 @@
 name: Install CKR6 runtime
-description: Install the CKR6 runtime packages as editable installs, in order.
+description: >-
+  Install the CKR6 runtime packages as editable installs, in order, on an
+  exact-pinned Python with hash-verified third-party dependencies (H2/J8).
 
 runs:
   using: composite
   steps:
-    - name: Install CKR6 runtime
+    # Exact patch pin (J8): bump deliberately by PR, regenerating
+    # requirements-hashed.txt in the same change (see README.md here).
+    # SHA reused from the repo's other setup-python steps.
+    - name: Set up exact-pinned Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.11.18'
+    - name: Install hash-verified third-party dependencies
       shell: bash
       run: |
         set -euo pipefail
-        python -m pip install \
+        python -m pip install --require-hashes \
+          -r .github/actions/install-ckr6-runtime/requirements-hashed.txt
+    # Editable locals cannot carry hashes, so they install in a second
+    # phase: --no-deps guarantees nothing else is fetched, and
+    # --no-build-isolation guarantees the build backend is the pinned
+    # setuptools/wheel from the hashed phase, not a fresh download.
+    # Order is unchanged from the original single-phase install.
+    - name: Install CKR6 runtime packages (editable, no deps)
+      shell: bash
+      run: |
+        set -euo pipefail
+        python -m pip install --no-deps --no-build-isolation \
           -e 08_Tooling/reusable-capability-registry \
           -e 08_Tooling/agent-memory-context-manager \
           -e 08_Tooling/workflow-scheduler \

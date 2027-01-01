@@ -3,7 +3,12 @@
 The protected self-hosted host was never provisioned, so admission succeeded
 and coding silently never ran. This module is the smallest complete hosted
 composition of pieces that already exist; it adds no second writer, Scheduler,
-approval system, or publisher:
+or approval system. Publication is the one deliberate exception: the
+protected-host scoped publisher cannot run across ephemeral Actions jobs
+(its Scheduler store and settled-task readback do not exist there), so the
+hosted lane publishes through this module's own revalidating publish leg,
+which re-derives admission, claim, branch, allowed paths, and patch scope
+from trusted inputs before pushing (QA C1 remediation, PR #4564):
 
     owner selector -> prewrite admission (existing)
                    -> native claim-ref reservation (durable one-use fence)
@@ -29,16 +34,20 @@ substitution. GitHub Models was retired 2026-07-30 and is not used.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable
 import re  # noqa: E402  (kept apart: import-block clone gate)
 
-from .ckr6_actions_prewrite import GITHUB_REPOSITORY, default_transport, prewrite_decision
+from .ckr6_actions_prewrite import (
+    GITHUB_REPOSITORY, _pr_binding, default_transport, prewrite_decision,
+)
 from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .coding_worker_contract import (
     CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest,
@@ -466,6 +475,194 @@ def _publishable_path(path: str, allowed_paths: tuple[str, ...]) -> bool:
             and path != ".github" and not path.startswith(".github/"))
 
 
+def _valid_patch_path(path: str, allowed_paths: tuple[str, ...]) -> bool:
+    """One publishable patch path: plain ASCII, in scope, no tricks (J1/J2).
+
+    Publish scope is the re-derived PR file list, so membership is exact:
+    ``mod.py/evil`` under an allowed ``mod.py`` file is a prefix trick,
+    not an in-scope path (spec test 5).
+    """
+    if not path or path != path.strip() or " " in path or "\\" in path:
+        return False
+    if any(ord(ch) < 0x21 or ord(ch) > 0x7E for ch in path):
+        return False  # control/non-ASCII: git C-quoted forms are rejected
+    parts = path.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    if parts[0] == ".git":
+        return False
+    return path in allowed_paths and _publishable_path(path, allowed_paths)
+
+
+def parse_patch_scope(patch: bytes,
+                      allowed_paths: tuple[str, ...]) -> tuple[str, ...]:
+    """Derived in-scope paths of a patch, or refuse (QA C1, J1/J2).
+
+    Pure unified-diff structure parsing, no execution. Only regular-file
+    ``100644`` add/modify/delete entries pass; exec, symlink, gitlink,
+    binary, rename, copy, mode-only, quoted-path, and malformed entries
+    refuse. Anything unrecognized refuses.
+    """
+    invalid = "hosted-writer-publish-patch-invalid"
+    lines = patch.split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    paths: list[str] = []
+    i = 0
+    while i < len(lines):
+        header = lines[i].decode("ascii", "strict") if _ascii(lines[i]) else ""
+        match = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", header)
+        if match is None:
+            raise HostedWriterBlocked(invalid)
+        old_path, new_path = match.group(1), match.group(2)
+        i += 1
+        modes: dict[str, str] = {}
+        minus = plus = None
+        hunks = 0
+        while i < len(lines):
+            line = lines[i]
+            text = line.decode("ascii", "replace")
+            if text.startswith("diff --git "):
+                break
+            if text.startswith(("rename ", "copy ", "similarity ",
+                                 "dissimilarity ", "GIT binary patch",
+                                 "Binary files ")):
+                raise HostedWriterBlocked(invalid)
+            mode_match = re.fullmatch(
+                r"(new file mode|deleted file mode|old mode|new mode) (\d+)",
+                text)
+            if mode_match:
+                modes[mode_match.group(1)] = mode_match.group(2)
+                i += 1
+                continue
+            if re.fullmatch(r"index [0-9a-f]+\.\.[0-9a-f]+( \d+)?", text):
+                if text.rsplit(" ", 1)[-1] not in ("100644",) \
+                        and " " in text[6:]:
+                    raise HostedWriterBlocked(invalid)
+                i += 1
+                continue
+            if text.startswith("--- "):
+                if minus is not None:
+                    raise HostedWriterBlocked(invalid)
+                minus = text[4:]
+                i += 1
+                continue
+            if text.startswith("+++ "):
+                if plus is not None or minus is None:
+                    raise HostedWriterBlocked(invalid)
+                plus = text[4:]
+                i += 1
+                continue
+            hunk = re.fullmatch(
+                r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*", text)
+            if hunk:
+                if minus is None or plus is None:
+                    raise HostedWriterBlocked(invalid)
+                old_left = int(hunk.group(2) or "1")
+                new_left = int(hunk.group(4) or "1")
+                i += 1
+                while old_left > 0 or new_left > 0:
+                    if i >= len(lines):
+                        raise HostedWriterBlocked(invalid)
+                    body = lines[i][:1]
+                    if body == b" " or lines[i] == b"":
+                        old_left -= 1
+                        new_left -= 1
+                    elif body == b"-":
+                        old_left -= 1
+                    elif body == b"+":
+                        new_left -= 1
+                    elif body == b"\\":
+                        pass
+                    else:
+                        raise HostedWriterBlocked(invalid)
+                    i += 1
+                if old_left < 0 or new_left < 0:
+                    raise HostedWriterBlocked(invalid)
+                # A trailing "\ No newline" marker belongs to this hunk.
+                if i < len(lines) and lines[i][:1] == b"\\":
+                    i += 1
+                hunks += 1
+                continue
+            raise HostedWriterBlocked(invalid)
+        if minus is None or plus is None or hunks == 0:
+            raise HostedWriterBlocked(invalid)  # mode-only / header-only
+        if any(mode != "100644" for mode in modes.values()):
+            raise HostedWriterBlocked(invalid)
+        if "old mode" in modes or "new mode" in modes:
+            raise HostedWriterBlocked(invalid)  # mode change, even to 100644
+        expected_minus = "/dev/null" if "new file mode" in modes \
+            else f"a/{old_path}"
+        expected_plus = "/dev/null" if "deleted file mode" in modes \
+            else f"b/{new_path}"
+        if minus != expected_minus or plus != expected_plus:
+            raise HostedWriterBlocked(invalid)
+        if old_path != new_path:
+            raise HostedWriterBlocked(invalid)  # rename/copy by header
+        if not _valid_patch_path(new_path, allowed_paths):
+            raise HostedWriterBlocked("hosted-writer-publish-patch-out-of-scope")
+        if new_path in paths:
+            raise HostedWriterBlocked(invalid)
+        paths.append(new_path)
+    if not paths:
+        raise HostedWriterBlocked(invalid)
+    return tuple(sorted(paths))
+
+
+def _ascii(raw: bytes) -> bool:
+    try:
+        raw.decode("ascii")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def parse_staged_raw(raw: bytes,
+                     allowed_paths: tuple[str, ...]) -> tuple[str, ...]:
+    """Paths from ``git diff --cached --raw -z`` ground truth (QA C1).
+
+    Only ``100644`` add/modify and ``000000`` delete entries in scope
+    pass; rename/copy/typechange and any other mode refuse.
+    """
+    invalid = "hosted-writer-publish-staged-mismatch"
+    paths: list[str] = []
+    tokens = [token for token in raw.split(b"\0") if token]
+    if len(tokens) % 2:
+        raise HostedWriterBlocked(invalid)
+    for index in range(0, len(tokens), 2):
+        meta, path_raw = tokens[index], tokens[index + 1]
+        fields = meta.decode("ascii", "replace").split(" ")
+        if len(fields) != 5 or not fields[0].startswith(":"):
+            raise HostedWriterBlocked(invalid)
+        old_mode, new_mode, status = fields[0][1:], fields[1], fields[4]
+        if status not in ("A", "M", "D"):
+            raise HostedWriterBlocked(invalid)
+        if old_mode not in ("100644", "000000") \
+                or new_mode not in ("100644", "000000"):
+            raise HostedWriterBlocked(invalid)
+        if (status == "A") != (old_mode == "000000") \
+                or (status == "D") != (new_mode == "000000"):
+            raise HostedWriterBlocked(invalid)
+        try:
+            path = path_raw.decode("ascii")
+        except UnicodeDecodeError:
+            raise HostedWriterBlocked(invalid) from None
+        if not _valid_patch_path(path, allowed_paths) or path in paths:
+            raise HostedWriterBlocked(invalid)
+        paths.append(path)
+    return tuple(sorted(paths))
+
+
+def _sanitized_provider(value: object) -> str:
+    """Bounded provider identity for receipts/comments (QA C1/C2)."""
+    text = value if type(value) is str else ""
+    if text == "claude-coding-host":
+        return text
+    match = re.fullmatch(r"openai-responses:([A-Za-z0-9][A-Za-z0-9._-]{0,63})",
+                         text)
+    return text if match else "unknown"
+
+
 def _refuse_secret_paths(paths) -> None:
     if any(contains_secret(path) for path in paths):
         raise HostedWriterBlocked("hosted-writer-scope-contains-secret")
@@ -511,16 +708,21 @@ def bounded_reason(exc: BaseException) -> str:
     return "hosted-writer-unavailable"
 
 
-def parse_claude_version(text: object) -> str:
+def parse_claude_version(text: object, expected: object = None) -> str:
     """Exact x.y.z at or above the adapter's frozen minimum, or refuse.
 
     `claude --version` prints "2.1.358 (Claude Code)". Validated in the
     preflight job before the claim is reserved (F29) and again here.
+    When ``expected`` (the workflow's exact pin, QA H2) is given, the
+    parsed version must equal it exactly; the floor remains defense in
+    depth so preflight and coding can never drift apart.
     """
     match = re.search(r"\d+\.\d+\.\d+", text) if type(text) is str else None
     if match is None:
         raise HostedWriterBlocked("hosted-writer-provider-unavailable")
     version = match.group(0)
+    if expected is not None and version != expected:
+        raise HostedWriterBlocked("hosted-writer-claude-version-mismatch")
     try:
         from workflow_scheduler.execution.claude_code_executor_adapter import (
             MINIMUM_CLAUDE_CODE_VERSION,
@@ -756,14 +958,78 @@ def reserve_claim(event: object, receipt: dict, *, source_sha: str, attempt: int
     return result
 
 
-def _git(workspace: Path, *args: str) -> bytes:
+_GIT_HARDENING = (
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.untrackedCache=false",
+    "-c", "core.attributesFile=/dev/null",
+    "-c", "core.excludesFile=/dev/null",
+    "-c", "diff.external=",
+    "-c", "protocol.allow=never",
+    "-c", "protocol.https.allow=always",
+    "-c", "credential.helper=",
+)
+
+
+def _git_env(credential_token: str | None = None) -> dict[str, str]:
+    """Fresh allowlist env for git children (QA H1): no secret inheritance.
+
+    The one credentialed call shape carries the token only as an
+    extraheader in this child's env (GIT_CONFIG_*), never in argv or
+    ``.git/config``.
+    """
+    home = Path(tempfile.gettempdir()) / "agent-os-git-home"
+    home.mkdir(parents=True, exist_ok=True)
+    env = {
+        "PATH": os.getenv("PATH", "/usr/bin:/bin"),
+        "HOME": str(home),
+        "LC_ALL": "C",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_SYSTEM": "/dev/null",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "/bin/false",
+        "SSH_ASKPASS": "/bin/false",
+        "GIT_SSH_COMMAND": "/bin/false",
+    }
+    if credential_token:
+        basic = base64.b64encode(
+            f"x-access-token:{credential_token}".encode()).decode()
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader"
+        env["GIT_CONFIG_VALUE_0"] = f"AUTHORIZATION: basic {basic}"
+    return env
+
+
+def _git(workspace: Path, *args: str, input_bytes: bytes | None = None,
+         credential_token: str | None = None) -> bytes:
+    """The one hardened git runner (QA H1): scrubbed env, config flags."""
     proc = subprocess.run(
-        ["git", "-C", str(workspace), *args],
-        capture_output=True, timeout=60, check=False,
+        ["git", *_GIT_HARDENING, "-C", str(workspace), *args],
+        input=input_bytes, capture_output=True, timeout=60, check=False,
+        env=_git_env(credential_token),
     )
     if proc.returncode != 0:
         raise HostedWriterBlocked("hosted-writer-workspace-unavailable")
     return proc.stdout
+
+
+def _sanitize_workspace_git(workspace: Path) -> None:
+    """Discard coder-controlled git metadata before capture (QA H1/J11).
+
+    ``.git`` contents are never publishable output; rewriting config to a
+    minimal known set and removing info/attributes+exclude removes the
+    filter/diff-driver exec path and the untracked-file hiding path.
+    """
+    git_dir = workspace / ".git"
+    if not git_dir.is_dir():
+        raise HostedWriterBlocked("hosted-writer-workspace-unavailable")
+    (git_dir / "config").write_text(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n")
+    for name in ("attributes", "exclude"):
+        info_file = git_dir / "info" / name
+        if info_file.exists() or info_file.is_symlink():
+            info_file.unlink()
 
 
 def workspace_changed_paths(workspace: Path) -> tuple[str, ...]:
@@ -777,14 +1043,28 @@ def workspace_changed_paths(workspace: Path) -> tuple[str, ...]:
 
 def capture_patch(workspace: Path, allowed_paths: tuple[str, ...]) -> tuple[bytes, tuple[str, ...]]:
     """Bounded patch of exactly the in-scope workspace changes."""
+    _sanitize_workspace_git(workspace)
     changed = workspace_changed_paths(workspace)
     for path in changed:
         if not _publishable_path(path, allowed_paths):
             raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
+        target = workspace / path
+        if target.is_symlink() or (target.is_dir()
+                                   and (target / ".git").exists()):
+            raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
     if not changed:
         return b"", ()
     _git(workspace, "add", "-A", "--", *changed)
-    patch = _git(workspace, "diff", "--cached", "--binary")
+    raw = _git(workspace, "diff", "--cached", "--raw", "-z", "--no-renames",
+               "--no-ext-diff", "--no-textconv")
+    for entry in raw.split(b"\0"):
+        if entry:
+            modes = entry.split(b"\t", 1)[0].decode("ascii", "replace").split(" ")
+            if len(modes) >= 2 and (modes[0][1:] in ("120000", "160000")
+                                    or modes[1] in ("120000", "160000")):
+                raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
+    patch = _git(workspace, "diff", "--cached", "--binary", "--no-renames",
+                 "--no-ext-diff", "--no-textconv")
     if len(patch) > _MAX_PATCH_BYTES:
         raise HostedWriterBlocked("hosted-writer-patch-oversized")
     # F33: a credential the coder wrote must never reach the patch
@@ -1008,11 +1288,12 @@ class OpenAIResponsesCodingProvider:
             paths = _diff_paths(text)
             if paths and all(_publishable_path(p, self.request.allowed_paths)
                              for p in paths):
-                proc = subprocess.run(
-                    ["git", "-C", str(self.workspace), "apply",
-                     "--whitespace=nowarn", "-"],
-                    input=(text + "\n").encode(), capture_output=True, timeout=60)
-                if proc.returncode == 0:
+                try:
+                    _git(self.workspace, "apply", "--whitespace=nowarn", "-",
+                         input_bytes=(text + "\n").encode())
+                except HostedWriterBlocked:
+                    pass
+                else:
                     changed = workspace_changed_paths(self.workspace)
                     if changed:
                         status = CodingWorkerStatus.COMPLETED
@@ -1317,7 +1598,9 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable or not Path(executable).exists():
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
-        version = parse_claude_version(os.getenv("AGENT_OS_CLAUDE_VERSION", ""))
+        version = parse_claude_version(
+            os.getenv("AGENT_OS_CLAUDE_VERSION", ""),
+            expected=os.getenv("AGENT_OS_CLAUDE_CODE_VERSION") or None)
     return {"status": "preflight-ok",
             "provider": "claude-coding-host" if credential else "openai-responses",
             "claude_version": version,
@@ -1454,7 +1737,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
         # Already validated in preflight before the claim (F29); re-check
         # the exact x.y.z the host adapter accepts.
-        version = parse_claude_version(os.getenv("AGENT_OS_CLAUDE_VERSION", ""))
+        version = parse_claude_version(
+            os.getenv("AGENT_OS_CLAUDE_VERSION", ""),
+            expected=os.getenv("AGENT_OS_CLAUDE_CODE_VERSION") or None)
         ident = task_identity(receipt)
         host = ProtectedClaudeCodingWorkerHost(
             request=request,
@@ -2719,16 +3004,57 @@ def _append_mismatch(lesson: dict, mismatch: str | None, *,
         lesson["What Happened"] = str(lesson["What Happened"]) + note[:room]
 
 
+def verify_lesson_binding(receipt: dict, publish: object, result: dict,
+                          result_sha256: str, patch_sha256: str) -> dict:
+    """Bound publish receipt verification for lesson-write (QA C2).
+
+    The lesson step holds no GitHub token and the PR head has moved, so
+    binding chains through the C1-revalidated publish receipt in the
+    same job: every bound field and both artifact digests must match.
+    """
+    unbound = "hosted-writer-lesson-unbound"
+    if type(publish) is not dict or publish.get("published") is not True:
+        raise HostedWriterBlocked(unbound)
+    if (publish.get("pr_number") != receipt["pr_number"]
+            or publish.get("linked_issue_number")
+            != receipt["linked_issue_number"]
+            or publish.get("head_sha") != receipt["head_sha"]
+            or publish.get("task_digest") != receipt["task_digest"]
+            or publish.get("branch") in (None, "", "main", "master")
+            or type(publish.get("branch")) is not str
+            or type(publish.get("new_head")) is not str
+            or not re.fullmatch(r"[0-9a-f]{40}", publish["new_head"])
+            or publish["new_head"] == receipt["head_sha"]
+            or type(publish.get("changed_paths")) is not list
+            or not publish["changed_paths"]
+            or not all(type(p) is str and p
+                       for p in publish["changed_paths"])
+            or publish.get("result_sha256") != result_sha256
+            or publish.get("patch_sha256") != patch_sha256
+            or result.get("status") != "completed"):
+        raise HostedWriterBlocked(unbound)
+    return publish
+
+
 def _cli_lesson_write(args: argparse.Namespace) -> dict:
     """Publish-job leg: agent-authored lesson (from writer result) to Notion.
 
-    The provider/agent never holds NOTION_TOKEN; this job does. Receipt is
-    printed and appended to the PR comment by the workflow.
+    The provider/agent never holds NOTION_TOKEN; this job does. The write
+    is bound to the trusted event, the admitted receipt, and the
+    C1-revalidated publish receipt (QA C2); failure exits nonzero so the
+    job goes red instead of silently not delivering.
     """
-    result = _read_json(args.result)
+    _require_trusted_event()
+    event = _read_json(args.event)
     receipt = _read_json(args.receipt)
+    result_raw = Path(args.result).read_bytes()
+    if not 0 < len(result_raw) <= _MAX_JSON_BYTES:
+        raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
+    result = json.loads(result_raw)
     if type(result) is not dict or type(receipt) is not dict:
         raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
+    if not receipt_is_admitted(receipt, event):
+        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
     lesson = result.get("lesson")
     if not lesson:
         status = result.get("lesson_status") or "no-lesson"
@@ -2739,15 +3065,17 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
         else:
             status = _safe_code(status)
         return {"status": status, "written": False}
-    # QA D: lesson write is last, only after completed worker, non-empty
-    # change, and successful publish (publish receipt passed by workflow).
-    publish = {}
-    if getattr(args, "publish_result", None):
-        publish = _read_json(args.publish_result)
-    if (result.get("status") != "completed"
-            or not result.get("changed_paths")
-            or not (type(publish) is dict and publish.get("published") is True)):
-        return {"status": "skipped-not-published", "written": False}
+    # QA D + C2: lesson write is last, only after completed worker and a
+    # bound successful publish; digests prove the artifact bytes are the
+    # exact ones the revalidated publish step saw.
+    publish = _read_json(args.publish_result)
+    patch_raw = Path(args.patch).read_bytes()
+    if len(patch_raw) > _MAX_PATCH_BYTES:
+        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
+    publish = verify_lesson_binding(
+        receipt, publish, result,
+        hashlib.sha256(result_raw).hexdigest(),
+        hashlib.sha256(patch_raw).hexdigest())
     lesson = dict(lesson)
     mismatch = _mismatch_or_none(lesson.pop("_diff_objective_mismatch", None))
     _append_mismatch(lesson, mismatch)
@@ -2756,12 +3084,13 @@ def _cli_lesson_write(args: argparse.Namespace) -> dict:
     receipt_out = write_lesson_to_notion(
         lesson, token=os.getenv("NOTION_TOKEN", ""),
         source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
-        agent_identity="hosted-writer:" + redact_secrets(
-            str(result.get("provider", "unknown")))[:120],
+        agent_identity="hosted-writer:" + _sanitized_provider(
+            publish.get("provider")),
         task_binding={"pr_number": receipt["pr_number"],
                       "issue_number": receipt["linked_issue_number"],
                       "head_sha": receipt["head_sha"],
-                      "changed_paths": _safe_paths(result.get("changed_paths")),
+                      "changed_paths": _safe_paths(
+                          publish.get("changed_paths")),
                       "task_digest": receipt["task_digest"]})
     receipt_out["diff_objective_mismatch"] = mismatch
     return receipt_out
@@ -2818,24 +3147,49 @@ def _cli_publish(args: argparse.Namespace) -> dict:
 
     Runs in the publish job, which holds the GitHub write token and no
     provider credential. Non-force push: a moved branch rejects.
+    QA C1: admission, claim, branch, allowed paths, and patch scope are
+    re-derived from trusted inputs here; the coding-job artifact is
+    untrusted until its scope/binding is re-derived.
     """
     _require_trusted_event()
-    receipt = _read_json(args.receipt)
-    if type(receipt) is not dict:
-        raise HostedWriterBlocked("hosted-writer-publish-input-invalid")
+    event, receipt, transport, _reader = _revalidated(args)
+    token = os.getenv("GITHUB_TOKEN", "")
+    if not token:
+        raise HostedWriterBlocked("hosted-writer-publish-token-missing")
     try:
-        result = _read_json(args.result)
+        issue, branch = _pr_binding(
+            transport.read_pull(receipt["pr_number"]),
+            receipt["pr_number"], receipt["head_sha"])
+    except Exception:
+        raise HostedWriterBlocked(
+            "hosted-writer-publish-binding-refused") from None
+    if issue != receipt["linked_issue_number"] \
+            or branch in ("main", "master"):
+        raise HostedWriterBlocked("hosted-writer-publish-binding-refused")
+    try:
+        claim_sha = GitHubRefClient(token).read_ref(
+            reservation_ref(event, receipt))
+    except Exception:
+        raise HostedWriterBlocked(
+            "hosted-writer-publish-claim-unverified") from None
+    if claim_sha != os.getenv("GITHUB_SHA", ""):
+        raise HostedWriterBlocked("hosted-writer-publish-claim-unverified")
+    allowed = _pr_files(transport, receipt["pr_number"])
+    try:
+        result_raw = Path(args.result).read_bytes()
+        if not 0 < len(result_raw) <= _MAX_JSON_BYTES:
+            raise ValueError("result size")
+        result = json.loads(result_raw)
     except Exception:
         # F30: a coder that died before writing its result still gets a
-        # PR comment from this reporting branch, not silence.
+        # PR comment from this reporting branch, not silence. The comment
+        # target is the revalidated PR number.
+        result_raw = b""
         result = {"status": "result-missing",
                   "reason": "hosted-writer-result-missing"}
     if type(result) is not dict:
         result = {"status": "result-invalid",
                   "reason": "hosted-writer-result-invalid"}
-    token = os.getenv("GITHUB_TOKEN", "")
-    if not token:
-        raise HostedWriterBlocked("hosted-writer-publish-token-missing")
 
     def api(method: str, path: str, payload: object = None) -> dict:
         status, body = _http_json(
@@ -2872,7 +3226,6 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         comment(body)
         raise HostedWriterBlocked(
             f"hosted-writer-publish-worker-{_safe_code(result.get('status'))}")
-    branch = pull["head"]["ref"]
     patch = Path(args.patch)
     if not patch.exists():
         if result.get("status") == "completed":
@@ -2896,29 +3249,47 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             "The value is not shown here; if it was a real credential, "
             "rotate it. Merge remains the owner's call.")
         raise HostedWriterBlocked("hosted-writer-publish-secret-in-patch")
-    if patch.stat().st_size == 0:
+    patch_bytes = patch.read_bytes()
+    if len(patch_bytes) == 0:
+        if result.get("status") == "completed" \
+                and result.get("changed_paths"):
+            raise HostedWriterBlocked(
+                "hosted-writer-publish-result-mismatch")
         comment(
             "Hosted writer ran under the reserved claim and produced no "
             f"change. Result: `{_safe_code(result.get('status'))}`. "
             "No publication.")
         return {"status": "no-change", "published": False}
+    # QA C1/J10: parse scope from the patch itself, cross-check the
+    # artifact's claims against derived truth, refuse before any git work.
+    derived_paths = parse_patch_scope(patch_bytes, allowed)
+    claimed = result.get("changed_paths")
+    if (result.get("status") != "completed"
+            or type(claimed) is not list
+            or set(claimed) != set(derived_paths)
+            or len(claimed) != len(derived_paths)):
+        raise HostedWriterBlocked("hosted-writer-publish-result-mismatch")
     ws = Path(args.workspace)
     ws.mkdir(parents=True, exist_ok=True)
     _git(ws.parent, "init", "-q", str(ws))
-    subprocess.run(["git", "-C", str(ws), "remote", "add", "origin",
-                    f"https://x-access-token:{token}@github.com/{GITHUB_REPOSITORY}.git"],
-                   check=True, capture_output=True, timeout=60)
-    _git(ws, "fetch", "-q", "--depth", "1", "origin", receipt["head_sha"])
+    _git(ws, "remote", "add", "origin",
+         f"https://github.com/{GITHUB_REPOSITORY}.git")
+    _git(ws, "fetch", "-q", "--depth", "1", "origin", receipt["head_sha"],
+         credential_token=token)
     _git(ws, "checkout", "-q", "FETCH_HEAD")
     _git(ws, "apply", "--index", str(patch.resolve()))
-    subprocess.run(
-        ["git", "-C", str(ws), "-c", "user.email=agent-os@users.noreply.github.com",
+    staged = parse_staged_raw(
+        _git(ws, "diff", "--cached", "--raw", "-z", "--no-renames",
+             "--no-ext-diff", "--no-textconv"), allowed)
+    if staged != derived_paths:
+        raise HostedWriterBlocked("hosted-writer-publish-staged-mismatch")
+    _git(ws, "-c", "user.email=agent-os@users.noreply.github.com",
          "-c", "user.name=Agent OS hosted writer", "commit", "-qm",
-         f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}"],
-        check=True, capture_output=True, timeout=60)
+         f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}")
     new_head = _git(ws, "rev-parse", "HEAD").decode().strip()
     try:
-        _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+        _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}",
+             credential_token=token)
     except HostedWriterBlocked:
         raise HostedWriterBlocked(
             "hosted-writer-publish-branch-advanced") from None
@@ -2951,7 +3322,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         comment(
             "Hosted writer published one commit under the reserved claim.\n\n"
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
-            f"- Changed paths: {', '.join(_safe_paths(result.get('changed_paths')) )}\n"
+            f"- Changed paths: {', '.join(_safe_paths(list(derived_paths)))}\n"
             + mismatch_line
             + (f"- Lesson challenge staged for owner review: "
                f"{result['lesson_challenge_count']} proposal(s); the "
@@ -2975,9 +3346,18 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         status = "published-dispatch-failed"
     else:
         status = "published-comment-failed"
+    # Bound publish receipt (QA C1 step 8), consumed by lesson-write.
     return {"status": status, "published": True, "new_head": new_head,
             "validation_dispatched": validation_dispatched,
-            "comment_posted": comment_posted}
+            "comment_posted": comment_posted,
+            "pr_number": receipt["pr_number"],
+            "linked_issue_number": receipt["linked_issue_number"],
+            "head_sha": receipt["head_sha"], "branch": branch,
+            "changed_paths": list(derived_paths),
+            "task_digest": receipt["task_digest"],
+            "provider": _sanitized_provider(result.get("provider")),
+            "result_sha256": hashlib.sha256(result_raw).hexdigest(),
+            "patch_sha256": hashlib.sha256(patch_bytes).hexdigest()}
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
@@ -2993,7 +3373,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "code":
             required(p, "--workspace", "--state", "--out")
             p.add_argument("--guidance", required=False)
-    required(sub.add_parser("publish"),
+    required(sub.add_parser("publish"), "--event",
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
     gf = sub.add_parser("guidance-fetch")
@@ -3004,8 +3384,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("canary", "provider-probe", "notion-probe", "lesson-canary"):
         sub.add_parser(name)
     lw = sub.add_parser("lesson-write")
-    required(lw, "--result", "--receipt")
-    lw.add_argument("--publish-result", required=False)
+    required(lw, "--event", "--result", "--receipt", "--patch",
+             "--publish-result")
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
