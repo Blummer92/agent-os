@@ -3601,9 +3601,15 @@ def test_h1_capture_rejects_symlink_and_gitlink(tmp_path):
 
 
 def test_h1_no_raw_git_subprocess_outside_runner():
-    # Spec 20.
-    import inspect
-    src = inspect.getsource(hosted)
+    # Spec 20. Read the original source (mutants-strip, as in
+    # test_scanner_source_itself_is_clean): inspect.getsource under
+    # mutmut returns the instrumented copy with every mutant variant,
+    # which aborted both hosted mutmut lanes in stats.
+    from pathlib import Path
+    path = Path(hosted.__file__)
+    if "mutants" in path.parts:
+        path = Path(*[x for x in path.parts if x != "mutants"])
+    src = path.read_text()
     assert src.count('subprocess.run(') == 1
     assert '"git", *_GIT_HARDENING' in src
     assert "x-access-token:" not in src.split("def _git_env")[0].split(
@@ -3659,3 +3665,381 @@ def test_h2_hashed_requirements_complete():
     for dist in ("pyyaml", "pygithub", "requests", "typer", "rich",
                  "mcp", "cryptography", "setuptools", "wheel"):
         assert dist in lowered, dist
+
+
+# --- Mutmut exact-value pins (2026-12-31 lane repair) ---------------------
+# Hosted lanes aborted in stats (see test_h1_no_raw_git... above); the
+# survivors behind that abort were exact-string mutants. These tests pin
+# exact env dicts, config text, and refusal reasons for the six targets
+# added/modified by the C1/C2/H1/H2 remediation.
+
+def test_mutmut_git_env_exact_dict(tmp_path, monkeypatch):
+    import base64
+    nested = tmp_path / "a" / "b"  # parents do not exist yet
+    monkeypatch.setattr(hosted.tempfile, "gettempdir", lambda: str(nested))
+    monkeypatch.setenv("PATH", "/custom/bin:/usr/bin")
+    home = str(nested / "agent-os-git-home")
+    base = {
+        "PATH": "/custom/bin:/usr/bin", "HOME": home, "LC_ALL": "C",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_SYSTEM": "/dev/null",
+        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "/bin/false", "SSH_ASKPASS": "/bin/false",
+        "GIT_SSH_COMMAND": "/bin/false",
+    }
+    assert hosted._git_env() == base
+    assert hosted._git_env("") == base
+    assert (nested / "agent-os-git-home").is_dir()
+    basic = base64.b64encode(b"x-access-token:tok123").decode()
+    assert hosted._git_env("tok123") == dict(
+        base, GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+        GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {basic}")
+    monkeypatch.delenv("PATH")
+    assert hosted._git_env() == dict(base, PATH="/usr/bin:/bin")
+
+
+def test_mutmut_sanitize_workspace_git_exact(tmp_path):
+    ws = tmp_path / "ws"
+    info = ws / ".git" / "info"
+    info.mkdir(parents=True)
+    (ws / ".git" / "config").write_text("[evil]\n\tfsmonitor = x\n")
+    (info / "attributes").write_text("mod.py filter=evil\n")
+    (info / "exclude").symlink_to(tmp_path / "elsewhere")
+    hosted._sanitize_workspace_git(ws)
+    assert (ws / ".git" / "config").read_text() == (
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n")
+    assert not (info / "attributes").exists()
+    assert not (info / "exclude").is_symlink()
+    assert not (info / "exclude").exists()
+    # Idempotent when info files are already gone.
+    hosted._sanitize_workspace_git(ws)
+    for bad in (tmp_path / "missing", tmp_path / "file"):
+        if bad.name == "file":
+            bad.mkdir()
+            (bad / ".git").write_text("gitdir: elsewhere\n")
+        with pytest.raises(hosted.HostedWriterBlocked) as exc:
+            hosted._sanitize_workspace_git(bad)
+        assert str(exc.value) == "hosted-writer-workspace-unavailable"
+
+
+def test_mutmut_parse_claude_version_exact_reasons():
+    assert hosted.parse_claude_version("2.1.233 (Claude Code)") == "2.1.233"
+    assert hosted.parse_claude_version(
+        "claude 2.1.358 build", expected="2.1.358") == "2.1.358"
+    cases = [
+        ("garbage", None, "hosted-writer-provider-unavailable"),
+        (None, None, "hosted-writer-provider-unavailable"),
+        (21358, None, "hosted-writer-provider-unavailable"),
+        ("2.1", None, "hosted-writer-provider-unavailable"),
+        ("2.1.359 (Claude Code)", "2.1.358",
+         "hosted-writer-claude-version-mismatch"),
+        ("2.1.358 (Claude Code)", 21358,
+         "hosted-writer-claude-version-mismatch"),
+        ("2.1.232 (Claude Code)", None,
+         "hosted-writer-claude-version-too-old"),
+        ("0.0.1 (Claude Code)", "0.0.1",
+         "hosted-writer-claude-version-too-old"),
+    ]
+    for text, expected, reason in cases:
+        with pytest.raises(hosted.HostedWriterBlocked) as exc:
+            hosted.parse_claude_version(text, expected=expected)
+        assert str(exc.value) == reason
+
+
+def _binding_parts():
+    receipt = {"pr_number": 4564, "linked_issue_number": 4563,
+               "head_sha": "a" * 40, "task_digest": "d" * 64}
+    publish = {"published": True, "pr_number": 4564,
+               "linked_issue_number": 4563, "head_sha": "a" * 40,
+               "task_digest": "d" * 64, "branch": "agent/topic",
+               "new_head": "b" * 40, "changed_paths": ["mod.py"],
+               "result_sha256": "r" * 64, "patch_sha256": "p" * 64}
+    return receipt, publish, {"status": "completed"}
+
+
+def test_mutmut_verify_lesson_binding_exact():
+    receipt, publish, result = _binding_parts()
+    assert hosted.verify_lesson_binding(
+        receipt, publish, result, "r" * 64, "p" * 64) is publish
+    mutations = [
+        {"published": False}, {"published": 1}, {"published": "true"},
+        {"pr_number": 1}, {"linked_issue_number": 1},
+        {"head_sha": "c" * 40}, {"task_digest": "e" * 64},
+        {"branch": None}, {"branch": ""}, {"branch": "main"},
+        {"branch": "master"}, {"branch": 7},
+        {"new_head": 7}, {"new_head": "b" * 39},
+        {"new_head": "b" * 41}, {"new_head": "B" * 40},
+        {"new_head": "g" * 40}, {"new_head": "a" * 40},
+        {"changed_paths": ("mod.py",)}, {"changed_paths": []},
+        {"changed_paths": [""]}, {"changed_paths": [7]},
+        {"changed_paths": ["mod.py", ""]},
+        {"changed_paths": "mod.py"},
+        {"result_sha256": "x" * 64}, {"patch_sha256": "x" * 64},
+    ]
+    for mutate in mutations:
+        bad = dict(publish, **mutate)
+        with pytest.raises(hosted.HostedWriterBlocked) as exc:
+            hosted.verify_lesson_binding(
+                receipt, bad, result, "r" * 64, "p" * 64)
+        assert str(exc.value) == "hosted-writer-lesson-unbound", mutate
+    for bad_publish, bad_result in (
+            (None, result), ([], result), ("x", result),
+            (publish, {"status": "failed"}), (publish, {})):
+        with pytest.raises(hosted.HostedWriterBlocked) as exc:
+            hosted.verify_lesson_binding(
+                receipt, bad_publish, bad_result, "r" * 64, "p" * 64)
+        assert str(exc.value) == "hosted-writer-lesson-unbound"
+
+
+def _patch(body, path="mod.py"):
+    return (f"diff --git a/{path} b/{path}\n" + body).encode()
+
+
+@pytest.mark.parametrize("patch,allowed,expected", [
+    (_patch("index 1111111..2222222 100644\n--- a/mod.py\n"
+            "+++ b/mod.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"),
+     ("mod.py",), ("mod.py",)),
+    (_patch("index 1111111..2222222\n--- a/mod.py\n+++ b/mod.py\n"
+            "@@ -1,2 +1,2 @@ ctx\n x = 1\n-y = 1\n+y = 2\n"),
+     ("mod.py",), ("mod.py",)),
+    (_patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x = 1\n"
+            "\\ No newline at end of file\n+x = 2\n"
+            "\\ No newline at end of file\n"),
+     ("mod.py",), ("mod.py",)),
+    (_patch("--- a/mod.py\n+++ b/mod.py\n@@ -2 +2 @@\n-x\n+x\n"
+            "@@ -5 +5 @@\n-y\n+y\n"),
+     ("mod.py",), ("mod.py",)),
+    (_patch("--- a/mod.py\n+++ b/mod.py\n@@ -1,2 +1,2 @@\n\n-x\n+x\n"),
+     ("mod.py",), ("mod.py",)),
+    # Sorted return regardless of entry order.
+    (_patch("--- a/z.py\n+++ b/z.py\n@@ -1 +1 @@\n-z\n+z2\n", "z.py")
+     + _patch("--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-a\n+a2\n", "a.py"),
+     ("a.py", "z.py"), ("a.py", "z.py")),
+])
+def test_mutmut_parse_patch_scope_valid_exact(patch, allowed, expected):
+    assert hosted.parse_patch_scope(patch, allowed) == expected
+
+
+@pytest.mark.parametrize("patch", [
+    b"", b"garbage\n", b"diff --git a/mod.py\n",
+    _patch("rename from mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("copy from mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("similarity index 90%\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("dissimilarity index 10%\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("GIT binary patch\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("Binary files a/mod.py and b/mod.py differ\n"),
+    _patch("new file mode 100755\n--- /dev/null\n+++ b/mod.py\n"
+           "@@ -0,0 +1 @@\n+x\n"),
+    _patch("deleted file mode 100755\n--- a/mod.py\n+++ /dev/null\n"
+           "@@ -1 +0,0 @@\n-x\n"),
+    _patch("old mode 100644\nnew mode 100644\n--- a/mod.py\n"
+           "+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("index 1111111..2222222 100755\n--- a/mod.py\n"
+           "+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("+++ b/mod.py\n--- a/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/other.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/other.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("new file mode 100644\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -0,0 +1 @@\n+x\n"),
+    _patch("deleted file mode 100644\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +0,0 @@\n-x\n"),
+    b"diff --git a/mod.py b/other.py\n--- a/mod.py\n+++ b/other.py\n"
+    b"@@ -1 +1 @@\n-x\n+x\n",
+    _patch("--- a/mod.py\n+++ b/mod.py\n"),  # mode/header only, no hunk
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1,2 +1 @@\n-x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n?x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n")
+    + _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    "diff --git a/möd.py b/möd.py\n--- a/möd.py\n+++ b/möd.py\n".encode()
+    + b"@@ -1 +1 @@\n-x\n+x\n",
+])
+def test_mutmut_parse_patch_scope_invalid_exact_reason(patch):
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_patch_scope(patch, ("mod.py", "other.py"))
+    assert str(exc.value) == "hosted-writer-publish-patch-invalid"
+
+
+@pytest.mark.parametrize("path,allowed", [
+    ("evil.py", ("mod.py",)),
+    (".github/workflows/x.yml", (".github/workflows/x.yml",)),
+    (".git/config", (".git/config",)),
+    ("mod.py/evil.py", ("mod.py",)),
+])
+def test_mutmut_parse_patch_scope_out_of_scope_exact_reason(path, allowed):
+    patch = _patch(f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-x\n+x\n",
+                   path)
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_patch_scope(patch, allowed)
+    assert str(exc.value) == "hosted-writer-publish-patch-out-of-scope"
+
+
+def test_mutmut_parse_staged_raw_valid_exact():
+    raw = (b":100644 100644 abc def M\0z.py\0"
+           b":000000 100644 000 abc A\0a.py\0"
+           b":100644 000000 abc 000 D\0old.py\0")
+    assert hosted.parse_staged_raw(
+        raw, ("a.py", "old.py", "z.py")) == ("a.py", "old.py", "z.py")
+    assert hosted.parse_staged_raw(b"", ("a.py",)) == ()
+
+
+@pytest.mark.parametrize("raw", [
+    b":100644 100644 abc def M\0mod.py\0extra\0",  # odd token count
+    b"100644 100644 abc def M\0mod.py\0",  # missing colon
+    b":100644 100644 abc M\0mod.py\0",  # four fields
+    b":100644 100644 abc def M extra\0mod.py\0",  # six fields
+    b":100644 100644 abc def R\0mod.py\0",
+    b":100644 100644 abc def C\0mod.py\0",
+    b":100644 100644 abc def T\0mod.py\0",
+    b":100755 100644 abc def M\0mod.py\0",
+    b":100644 120000 abc def M\0mod.py\0",
+    b":160000 160000 abc def M\0mod.py\0",
+    b":100644 100644 abc def A\0mod.py\0",  # A but old mode present
+    b":100644 100644 abc def D\0mod.py\0",  # D but new mode present
+    b":000000 100644 abc def M\0mod.py\0",  # M but old mode absent
+    b":100644 000000 abc def M\0mod.py\0",  # M but new mode absent
+    b":100644 100644 abc def M\0evil.py\0",  # out of scope
+    b":100644 100644 abc def M\0.github/x.yml\0",
+    b":100644 100644 abc def M\0mod.py\0"
+    b":100644 100644 abc def M\0mod.py\0",  # duplicate
+    ":100644 100644 abc def M\0möd.py\0".encode(),
+])
+def test_mutmut_parse_staged_raw_invalid_exact_reason(raw):
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_staged_raw(raw, ("mod.py", ".github/x.yml"))
+    assert str(exc.value) == "hosted-writer-publish-staged-mismatch"
+
+
+def test_mutmut_parse_patch_scope_second_entry_positions():
+    # Mode/index/minus/plus/body/no-newline lines at i > 1 in a second
+    # entry: kills i = 1 / i -= 1 / i += 2 increment mutants that a
+    # first-entry-only patch cannot distinguish (they timed out hosted
+    # replay as infinite loops).
+    first = _patch("--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-a\n+a2\n", "a.py")
+    second = (
+        "diff --git a/b.py b/b.py\nnew file mode 100644\n"
+        "index 0000000..1111111\n--- /dev/null\n+++ b/b.py\n"
+        "@@ -0,0 +1,2 @@\n+b1\n+b2\n"
+        "\\ No newline at end of file\n").encode()
+    assert hosted.parse_patch_scope(
+        first + second, ("a.py", "b.py")) == ("a.py", "b.py")
+    third = _patch(
+        "index 1111111..2222222 100644\n--- a/c.py\n+++ b/c.py\n"
+        "@@ -1,3 +1,3 @@\n ctx1\n ctx2\n ctx3\n", "c.py")
+    assert hosted.parse_patch_scope(
+        first + third, ("a.py", "c.py")) == ("a.py", "c.py")
+
+
+@pytest.mark.parametrize("patch", [
+    # One-sided hunk overshoot: old_left < 0 only / new_left < 0 only.
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1,2 +1 @@\n"
+           "-x\n-y\n-z\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1,2 @@\n"
+           "-x\n+x\n+y\n+z\n"),
+    # Mode-change lines alone (either one refuses).
+    _patch("old mode 100644\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("new mode 100644\n--- a/mod.py\n+++ b/mod.py\n"
+           "@@ -1 +1 @@\n-x\n+x\n"),
+    # Rename by header where minus/plus match the new path.
+    b"diff --git a/mod.py b/other.py\n--- a/other.py\n"
+    b"+++ b/other.py\n@@ -1 +1 @@\n-x\n+x\n",
+    # Non-ASCII entry line: decode must replace, then refuse as
+    # unrecognized (strict/invalid-handler mutants raise instead).
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n")
+    .replace(b"@@", "möd @@".encode()),
+])
+def test_mutmut_parse_patch_scope_more_invalid_exact(patch):
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_patch_scope(patch, ("mod.py", "other.py"))
+    assert str(exc.value) == "hosted-writer-publish-patch-invalid"
+
+
+@pytest.mark.parametrize("raw", [
+    b":100644  100644 abc def M\0mod.py\0",  # double space in meta
+    ":100644 100644 abc def ä\0mod.py\0".encode(),  # non-ASCII status
+])
+def test_mutmut_parse_staged_raw_more_invalid_exact(raw):
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_staged_raw(raw, ("mod.py",))
+    assert str(exc.value) == "hosted-writer-publish-staged-mismatch"
+
+
+def test_mutmut_parse_patch_scope_increment_mutants_terminate():
+    # i = 1 / i -= 1 increment mutants loop forever on multi-entry
+    # patches (hosted replay: timeout, an unverified state). An alarm
+    # turns the hang into a test failure, which kills them; the entry
+    # after a no-newline marker kills i += 2 skipping its header.
+    import signal
+
+    def _alarm(signum, frame):
+        raise TimeoutError("parse_patch_scope did not terminate")
+
+    patch = (
+        _patch("--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-a\n+a2\n"
+               "\\ No newline at end of file\n", "a.py")
+        + _patch("index 1111111..2222222 100644\n--- a/b.py\n"
+                 "+++ b/b.py\n@@ -1,2 +1,2 @@\n-b1\n+b2\n ctx\n", "b.py")
+        + _patch("new file mode 100644\n--- /dev/null\n+++ b/c.py\n"
+                 "@@ -0,0 +1 @@\n+c\n", "c.py"))
+    old = signal.signal(signal.SIGALRM, _alarm)
+    signal.setitimer(signal.ITIMER_REAL, 0.2)
+    try:
+        assert hosted.parse_patch_scope(
+            patch, ("a.py", "b.py", "c.py")) == ("a.py", "b.py", "c.py")
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
+
+@pytest.mark.parametrize("patch", [
+    # Marker placement: only immediately after a hunk, exactly once.
+    _patch("\\ stray\n--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"
+           "\\ No newline at end of file\n\\ again\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"
+           "index 1111111..2222222 100644\n\\ late\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"
+           "\\ No newline at end of file\ngarbage\n"),
+    # Hunk/entry missing plus, truncated by exactly one on either side,
+    # and one-sided overshoot while the other side still has lines.
+    _patch("--- a/mod.py\n@@ -1 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -2,2 +1 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +2,2 @@\n-x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -2,2 +1 @@\n-x\n+x\n+x\n"),
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +2,2 @@\n-x\n+x\n-x\n"),
+])
+def test_refactor_parse_patch_scope_invalid_exact_reason(patch):
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_patch_scope(patch, ("mod.py", "other.py"))
+    assert str(exc.value) == "hosted-writer-publish-patch-invalid"
+
+
+@pytest.mark.parametrize("patch", [
+    # Zero-count hunk still owns its trailing marker.
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -0,0 +0,0 @@\n"
+           "\\ No newline at end of file\n"),
+    # Marker, then a second hunk in the same entry.
+    _patch("--- a/mod.py\n+++ b/mod.py\n@@ -1 +1 @@\n-x\n+x\n"
+           "\\ No newline at end of file\n@@ -5 +5 @@\n-y\n+y\n"),
+])
+def test_refactor_parse_patch_scope_marker_valid_exact(patch):
+    assert hosted.parse_patch_scope(patch, ("mod.py",)) == ("mod.py",)
+
+
+def test_refactor_parse_staged_raw_non_utf8_path_exact_reason():
+    with pytest.raises(hosted.HostedWriterBlocked) as exc:
+        hosted.parse_staged_raw(
+            b":100644 100644 abc def M\0\xff\xfe.py\0", ("mod.py",))
+    assert str(exc.value) == "hosted-writer-publish-staged-mismatch"

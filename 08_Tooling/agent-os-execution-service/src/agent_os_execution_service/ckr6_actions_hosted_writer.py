@@ -501,120 +501,126 @@ def parse_patch_scope(patch: bytes,
     Pure unified-diff structure parsing, no execution. Only regular-file
     ``100644`` add/modify/delete entries pass; exec, symlink, gitlink,
     binary, rename, copy, mode-only, quoted-path, and malformed entries
-    refuse. Anything unrecognized refuses.
+    refuse. Anything unrecognized refuses. Lines are iterated, never
+    index-advanced, so no input can make the parser loop.
     """
     invalid = "hosted-writer-publish-patch-invalid"
     lines = patch.split(b"\n")
-    if lines and lines[-1] == b"":
+    if lines[-1] == b"":
         lines.pop()
-    paths: list[str] = []
-    i = 0
-    while i < len(lines):
-        header = lines[i].decode("ascii", "strict") if _ascii(lines[i]) else ""
-        match = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", header)
-        if match is None:
+    entries: list[list[bytes]] = []
+    for line in lines:
+        if line.startswith(b"diff --git "):
+            entries.append([line])
+        elif entries:
+            entries[-1].append(line)
+        else:
             raise HostedWriterBlocked(invalid)
-        old_path, new_path = match.group(1), match.group(2)
-        i += 1
-        modes: dict[str, str] = {}
+    if not entries:
+        raise HostedWriterBlocked(invalid)
+    paths: list[str] = []
+    for entry in entries:
+        header = re.fullmatch(
+            rb"diff --git a/([!-~\x01-\x08\x0e-\x1f\x7f]+)"
+            rb" b/([!-~\x01-\x08\x0e-\x1f\x7f]+)", entry[0])
+        if header is None:
+            raise HostedWriterBlocked(invalid)
+        old_path, new_path = header.groups()
+        modes: dict[bytes, bytes] = {}
         minus = plus = None
-        hunks = 0
-        while i < len(lines):
-            line = lines[i]
-            text = line.decode("ascii", "replace")
-            if text.startswith("diff --git "):
-                break
-            if text.startswith(("rename ", "copy ", "similarity ",
-                                 "dissimilarity ", "GIT binary patch",
-                                 "Binary files ")):
-                raise HostedWriterBlocked(invalid)
+        seen_hunk: set[int] = set()
+        marker_allowed: set[int] = set()
+        old_left = new_left = 0
+        for line in entry[1:]:
+            if old_left > 0 or new_left > 0:
+                if line[:1] == b" " or line == b"":
+                    old_left -= 1
+                    new_left -= 1
+                elif line[:1] == b"-":
+                    old_left -= 1
+                elif line[:1] == b"+":
+                    new_left -= 1
+                elif line[:1] != b"\\":
+                    raise HostedWriterBlocked(invalid)
+                if old_left < 0:
+                    raise HostedWriterBlocked(invalid)
+                if new_left < 0:
+                    raise HostedWriterBlocked(invalid)
+                continue
+            if marker_allowed == {1} and line[:1] == b"\\":
+                marker_allowed.discard(1)
+                continue
+            marker_allowed.discard(1)
             mode_match = re.fullmatch(
-                r"(new file mode|deleted file mode|old mode|new mode) (\d+)",
-                text)
+                rb"(new file mode|deleted file mode|old mode|new mode)"
+                rb" (\d+)", line)
             if mode_match:
                 modes[mode_match.group(1)] = mode_match.group(2)
-                i += 1
                 continue
-            if re.fullmatch(r"index [0-9a-f]+\.\.[0-9a-f]+( \d+)?", text):
-                if text.rsplit(" ", 1)[-1] not in ("100644",) \
-                        and " " in text[6:]:
+            index_match = re.fullmatch(
+                rb"index [0-9a-f]+\.\.[0-9a-f]+(?: (\d+))?", line)
+            if index_match:
+                if index_match.group(1) not in (None, b"100644"):
                     raise HostedWriterBlocked(invalid)
-                i += 1
                 continue
-            if text.startswith("--- "):
+            if line.startswith(b"--- "):
                 if minus is not None:
                     raise HostedWriterBlocked(invalid)
-                minus = text[4:]
-                i += 1
+                minus = line[4:]
                 continue
-            if text.startswith("+++ "):
-                if plus is not None or minus is None:
+            if line.startswith(b"+++ "):
+                if plus is not None:
                     raise HostedWriterBlocked(invalid)
-                plus = text[4:]
-                i += 1
+                if minus is None:
+                    raise HostedWriterBlocked(invalid)
+                plus = line[4:]
                 continue
             hunk = re.fullmatch(
-                r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*", text)
+                rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*", line)
             if hunk:
-                if minus is None or plus is None:
+                if minus is None:
                     raise HostedWriterBlocked(invalid)
-                old_left = int(hunk.group(2) or "1")
-                new_left = int(hunk.group(4) or "1")
-                i += 1
-                while old_left > 0 or new_left > 0:
-                    if i >= len(lines):
-                        raise HostedWriterBlocked(invalid)
-                    body = lines[i][:1]
-                    if body == b" " or lines[i] == b"":
-                        old_left -= 1
-                        new_left -= 1
-                    elif body == b"-":
-                        old_left -= 1
-                    elif body == b"+":
-                        new_left -= 1
-                    elif body == b"\\":
-                        pass
-                    else:
-                        raise HostedWriterBlocked(invalid)
-                    i += 1
-                if old_left < 0 or new_left < 0:
+                if plus is None:
                     raise HostedWriterBlocked(invalid)
-                # A trailing "\ No newline" marker belongs to this hunk.
-                if i < len(lines) and lines[i][:1] == b"\\":
-                    i += 1
-                hunks += 1
+                old_left = int(hunk.group(2) or b"1")
+                new_left = int(hunk.group(4) or b"1")
+                seen_hunk.add(1)
+                marker_allowed.add(1)
                 continue
             raise HostedWriterBlocked(invalid)
-        if minus is None or plus is None or hunks == 0:
-            raise HostedWriterBlocked(invalid)  # mode-only / header-only
-        if any(mode != "100644" for mode in modes.values()):
+        if minus is None:
             raise HostedWriterBlocked(invalid)
-        if "old mode" in modes or "new mode" in modes:
+        if plus is None:
+            raise HostedWriterBlocked(invalid)
+        if seen_hunk != {1}:
+            raise HostedWriterBlocked(invalid)  # mode-only / header-only
+        if old_left > 0:
+            raise HostedWriterBlocked(invalid)  # truncated hunk
+        if new_left > 0:
+            raise HostedWriterBlocked(invalid)
+        if any(mode != b"100644" for mode in modes.values()):
+            raise HostedWriterBlocked(invalid)
+        if b"old mode" in modes:
             raise HostedWriterBlocked(invalid)  # mode change, even to 100644
-        expected_minus = "/dev/null" if "new file mode" in modes \
-            else f"a/{old_path}"
-        expected_plus = "/dev/null" if "deleted file mode" in modes \
-            else f"b/{new_path}"
-        if minus != expected_minus or plus != expected_plus:
+        if b"new mode" in modes:
+            raise HostedWriterBlocked(invalid)
+        expected_minus = b"/dev/null" if b"new file mode" in modes \
+            else b"a/" + old_path
+        expected_plus = b"/dev/null" if b"deleted file mode" in modes \
+            else b"b/" + new_path
+        if minus != expected_minus:
+            raise HostedWriterBlocked(invalid)
+        if plus != expected_plus:
             raise HostedWriterBlocked(invalid)
         if old_path != new_path:
             raise HostedWriterBlocked(invalid)  # rename/copy by header
-        if not _valid_patch_path(new_path, allowed_paths):
+        path = new_path.decode()
+        if not _valid_patch_path(path, allowed_paths):
             raise HostedWriterBlocked("hosted-writer-publish-patch-out-of-scope")
-        if new_path in paths:
+        if path in paths:
             raise HostedWriterBlocked(invalid)
-        paths.append(new_path)
-    if not paths:
-        raise HostedWriterBlocked(invalid)
+        paths.append(path)
     return tuple(sorted(paths))
-
-
-def _ascii(raw: bytes) -> bool:
-    try:
-        raw.decode("ascii")
-    except UnicodeDecodeError:
-        return False
-    return True
 
 
 def parse_staged_raw(raw: bytes,
@@ -626,28 +632,34 @@ def parse_staged_raw(raw: bytes,
     """
     invalid = "hosted-writer-publish-staged-mismatch"
     paths: list[str] = []
-    tokens = [token for token in raw.split(b"\0") if token]
-    if len(tokens) % 2:
-        raise HostedWriterBlocked(invalid)
-    for index in range(0, len(tokens), 2):
-        meta, path_raw = tokens[index], tokens[index + 1]
-        fields = meta.decode("ascii", "replace").split(" ")
-        if len(fields) != 5 or not fields[0].startswith(":"):
+    tokens = iter(token for token in raw.split(b"\0") if token)
+    for meta in tokens:
+        path_raw = next(tokens, None)
+        if path_raw is None:
+            raise HostedWriterBlocked(invalid)
+        fields = meta.split(b" ")
+        if len(fields) != 5:
+            raise HostedWriterBlocked(invalid)
+        if not fields[0].startswith(b":"):
             raise HostedWriterBlocked(invalid)
         old_mode, new_mode, status = fields[0][1:], fields[1], fields[4]
-        if status not in ("A", "M", "D"):
+        if status not in (b"A", b"M", b"D"):
             raise HostedWriterBlocked(invalid)
-        if old_mode not in ("100644", "000000") \
-                or new_mode not in ("100644", "000000"):
+        if old_mode not in (b"100644", b"000000"):
             raise HostedWriterBlocked(invalid)
-        if (status == "A") != (old_mode == "000000") \
-                or (status == "D") != (new_mode == "000000"):
+        if new_mode not in (b"100644", b"000000"):
+            raise HostedWriterBlocked(invalid)
+        if (status == b"A") != (old_mode == b"000000"):
+            raise HostedWriterBlocked(invalid)
+        if (status == b"D") != (new_mode == b"000000"):
             raise HostedWriterBlocked(invalid)
         try:
-            path = path_raw.decode("ascii")
+            path = path_raw.decode()
         except UnicodeDecodeError:
             raise HostedWriterBlocked(invalid) from None
-        if not _valid_patch_path(path, allowed_paths) or path in paths:
+        if not _valid_patch_path(path, allowed_paths):
+            raise HostedWriterBlocked(invalid)
+        if path in paths:
             raise HostedWriterBlocked(invalid)
         paths.append(path)
     return tuple(sorted(paths))
