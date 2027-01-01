@@ -855,7 +855,7 @@ def test_qa_workflow_order_version_and_notice():
     root = _repo_root()
     wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
     assert wf.index("Apply patch to the PR branch") < wf.index(
-        "Write agent-authored lesson into Notion after publish")
+        "Automatically propose the agent-authored lesson for owner approval")
     assert "awk '{print $1}'" in wf
     assert "admitted, not executed" in wf
     canary = (root / ".github/workflows/agent-os-ckr6-hosted-writer-canary.yml").read_text()
@@ -1242,10 +1242,13 @@ def test_f53_no_change_label_after_normalisation(tmp_path, _admitted, monkeypatc
     monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
     monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
     monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
-        type("T", (), {"read_issue": staticmethod(
-            lambda _n: {"title": "t", "body": "b"})})(), object()))
+        type("T", (), {
+            "read_issue": staticmethod(lambda _n: {"title": "t", "body": "b"}),
+            "read_json": staticmethod(lambda path, _params: (
+                {"check_runs": []} if path.endswith("/check-runs")
+                else {"state": "success", "statuses": []})),
+        })(), object()))
     monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
-    monkeypatch.setattr(hosted, "ci_failure_evidence", lambda *_a: None)
     # OpenAI provider construction would need the network backend; stub
     # the coding stage outcome instead: completed, empty patch.
     monkeypatch.setattr(hosted, "run_coding_stage", lambda *a, **k: {
@@ -3134,10 +3137,13 @@ def test_lesson_challenge_wired_into_hosted_writer(tmp_path, _admitted, monkeypa
     monkeypatch.setenv("AGENT_OS_CLAUDE_EXECUTABLE", "/bin/true")
     monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "2.1.358 (Claude Code)")
     monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
-        type("T", (), {"read_issue": staticmethod(
-            lambda _n: {"title": "t", "body": "b"})})(), object()))
+        type("T", (), {
+            "read_issue": staticmethod(lambda _n: {"title": "t", "body": "b"}),
+            "read_json": staticmethod(lambda path, _params: (
+                {"check_runs": []} if path.endswith("/check-runs")
+                else {"state": "success", "statuses": []})),
+        })(), object()))
     monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
-    monkeypatch.setattr(hosted, "ci_failure_evidence", lambda *_a: None)
 
     def stage(*_a, **_k):
         captured["lesson_challenge_review_sink"](
@@ -3465,14 +3471,23 @@ def test_c2_lesson_binding_from_receipts_not_artifact(
 
 
 def test_c2_lesson_failure_propagates_and_workflow_is_loud():
-    # Spec 14 (workflow half; CLI propagation is the raises above).
+    # Hosted publish stages a proposal, leaving any Notion write to the
+    # canonical owner-approved workflow. Staging failure must not be hidden.
+    from yaml import safe_load
+
     root = _repo_root()
-    wf = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
-    lesson_step = wf.split("Write agent-authored lesson")[1].split(
-        "- name:")[0]
-    assert "continue-on-error" not in lesson_step
-    assert "--event" in lesson_step and "--patch" in lesson_step
-    assert "always()" in wf.split("Fail job if publish was incomplete")[1]
+    wf = safe_load((root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text())
+    steps = wf["jobs"]["hosted-publish"]["steps"]
+    proposal = next(step for step in steps if step.get("id") == "lesson-propose")
+    report = next(step for step in steps if step.get("name") == "Report failed automatic lesson proposal")
+    verdict = next(step for step in steps if step.get("name", "").startswith("Fail job if publish was incomplete"))
+    assert not proposal.get("continue-on-error", False)
+    assert " lesson-propose " in proposal["run"]
+    assert all(flag in proposal["run"] for flag in ("--event", "--patch", "--publish-result"))
+    assert "NOTION_TOKEN" not in proposal.get("env", {})
+    assert "failure()" in report["if"] and "steps.lesson-propose.outcome == 'failure'" in report["if"]
+    assert "always()" in verdict["if"]
+    assert steps.index(proposal) < steps.index(report) < steps.index(verdict)
 
 
 def test_h1_git_child_env_allowlist(tmp_path, monkeypatch):
