@@ -184,7 +184,8 @@ def recover_main_push_checks(repo: str, main_sha: str) -> list[Mapping[str, Any]
     workflow run and job endpoints must independently agree on the workflow,
     main commit, run attempt and actual test/JUnit steps before success counts.
     """
-    if not re.fullmatch(r"[0-9a-f]{40}", main_sha):
+    if (not re.fullmatch(r"[0-9a-f]{40}", main_sha)
+            or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) is None):
         return []
     path = (f"/repos/{repo}/actions/workflows/{VALIDATION_WORKFLOW_ID}/runs"
             f"?event=push&branch=main&head_sha={main_sha}&per_page=100")
