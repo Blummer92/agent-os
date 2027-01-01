@@ -128,7 +128,10 @@ authorize a provider. Only the separately installed host owns that selection.
    may run: the protected `claim-bound-coding` job (separately provisioned
    runner/host bindings) or the hosted lane (`hosted-preflight` →
    `hosted-claim` → `hosted-coding` → `hosted-publish`) when the owner has
-   enabled it. A skipped job means **not executed**.
+   enabled it. A skipped job means **not executed**. If prewrite fails,
+   a sanitized comment links to the failed Actions run without disclosing
+   its private receipt. Successful publication still posts a result and an
+   automatic lesson proposal on the source PR.
 6. The publish job posts the new head and changed paths on the PR and
    dispatches exact-head validation. That CI result is the QA evidence; an
    Actions success or a chat-agent summary cannot merge code. If validation

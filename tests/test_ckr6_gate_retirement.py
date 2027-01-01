@@ -39,3 +39,52 @@ def test_required_aggregate_is_not_replaced_by_ckr6_landing_gate():
     validation = (ROOT / ".github/workflows/agent-os-validation.yml").read_text()
     assert 'SOURCE_PATH = contract.VALIDATION_WORKFLOW_PATH' in publisher
     assert 'agent-os/authoritative-aggregate' in validation
+
+
+def test_existing_owner_pr_comment_reaches_trusted_writer_or_reports_refusal():
+    """Pin the existing owner-comment -> prewrite -> writer -> publication route."""
+    import yaml
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text())["jobs"]
+    admission = jobs["prewrite-admission"]
+    assert "github.actor == 'Blummer92'" in admission["if"]
+    assert "github.event.issue.pull_request != null" in admission["if"]
+    assert "startsWith(github.event.comment.body, '/agent-os begin-coding ')" in admission["if"]
+    commands = "\n".join(step.get("run", "") for step in admission["steps"])
+    assert "ckr6_actions_prewrite" in commands
+    assert "ckr6_actions_receipt_guard" in commands
+    assert "agent-os-ckr6-prewrite-" in str(admission["steps"])
+    claim = jobs["hosted-claim"]
+    assert {"hosted-guidance", "hosted-preflight"} <= set(claim["needs"])
+    assert "needs.hosted-guidance.result == 'success'" in claim["if"]
+    coding = jobs["hosted-coding"]
+    assert "hosted-claim" in coding["needs"]
+    assert "needs.hosted-claim.result == 'success'" in coding["if"]
+    assert "github.run_attempt == 1" in coding["if"]
+    publish = jobs["hosted-publish"]
+    assert "hosted-coding" in publish["needs"]
+    assert "ckr6_actions_hosted_writer publish" in str(publish["steps"])
+    assert "ckr6_actions_hosted_writer lesson-propose" in str(publish["steps"])
+
+
+def test_refused_comment_reply_is_bounded_and_not_a_second_writer():
+    import yaml
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text())["jobs"]
+    notice = jobs["prewrite-refusal-notice"]
+    assert notice["needs"] == ["prewrite-admission"]
+    assert "needs.prewrite-admission.result == 'failure'" in notice["if"]
+    assert "github.actor == 'Blummer92'" in notice["if"]
+    assert "github.event.issue.pull_request != null" in notice["if"]
+    assert "startsWith(github.event.comment.body, '/agent-os begin-coding ')" in notice["if"]
+    assert notice["permissions"] == {"issues": "write", "pull-requests": "write"}
+    script = notice["steps"][0]["run"]
+    assert "agent-os-prewrite-refused:${GITHUB_RUN_ID}" in script
+    assert "grep -Fq" in script
+    assert "Writer **not executed**" in script
+    assert "actions/runs/${GITHUB_RUN_ID}" in script
+    assert "ckr6_actions_hosted_writer" not in script
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in str(notice)
+    assert "NOTION_TOKEN" not in str(notice)
+    assert jobs["hosted-preflight"]["needs"] == ["prewrite-admission"]
+    assert "needs.prewrite-admission.result == 'success'" in jobs["hosted-preflight"]["if"]

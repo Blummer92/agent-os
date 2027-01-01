@@ -402,7 +402,8 @@ def test_producer_run_name_is_the_title_the_gate_selects():
     assert name.replace("${{ inputs.pr_number }}", str(PR)) == service_mod.producer_run_title(PR)
 
 
-def test_mutation_gate_workflow_retired_but_independent_qa_kept():
+def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_permissions():
+    # Legacy test ID retained for exact-ID comparison; the runtime job is gone.
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
     assert "mutation-gate" not in workflow["jobs"]

@@ -121,6 +121,40 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+  # Failed prewrite admission is reported on the same PR without exposing
+  # the private receipt, provider credentials, or lesson guidance.
+  prewrite-refusal-notice:
+    name: Report refused writer comment on PR
+    needs: [prewrite-admission]
+    if: >-
+      ${{ always() &&
+          needs.prewrite-admission.result == 'failure' &&
+          github.repository == 'Blummer92/agent-os' &&
+          github.actor == 'Blummer92' &&
+          github.event.issue.pull_request != null &&
+          startsWith(github.event.comment.body, '/agent-os begin-coding ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Comment that coding did not execute
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          marker="<!-- agent-os-prewrite-refused:${GITHUB_RUN_ID} -->"
+          # Workflow reruns do not create duplicate comments.
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" --jq '.[].body')"
+          if printf '%s\n' "$existing" | grep -Fq "$marker"; then
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            -f body="${marker}
+          Writer **not executed**: CKR6 prewrite admission or its receipt verification failed. The claim and coding jobs were not eligible. Inspect the [exact Actions run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) for the bounded refusal code. This notice does not authorize a retry, coding, or merge."
+
   claim-bound-coding:
     name: Dispatch admitted task through protected Scheduler host
     needs: [prewrite-admission]

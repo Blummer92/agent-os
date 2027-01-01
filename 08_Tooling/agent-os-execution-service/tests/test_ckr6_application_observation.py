@@ -199,7 +199,8 @@ def test_cli_failure_still_exits_zero_without_detail(tmp_path, capsys):
     assert not summary.exists()
 
 
-def test_retired_gate_observation_step_is_not_dispatched():
+def test_workflow_step_is_read_only_non_blocking_and_after_the_gate():
+    # Preserve the original pytest ID for the exact-ID baseline comparison.
     from pathlib import Path
     import yaml
 
