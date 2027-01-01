@@ -88,15 +88,15 @@ def test_page_budget_migration_only_waives_a_real_passing_replacement(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("replacement", ["missing", "failure", "error", "different"])
+@pytest.mark.parametrize("replacement", ["missing", "failure", "error", "skipped", "different"])
 def test_page_budget_migration_never_hides_missing_or_failed_coverage(tmp_path, replacement):
     old, new = tmp_path / "old.xml", tmp_path / "new.xml"
     before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
     _junit_exact_ids(old, [(before, None)])
-    actual = after if replacement in ("failure", "error") else (
+    actual = after if replacement in ("failure", "error", "skipped") else (
         after + "-unreviewed" if replacement == "different" else "tests.other::unrelated"
     )
-    _junit_exact_ids(new, [(actual, replacement if replacement in ("failure", "error") else None)])
+    _junit_exact_ids(new, [(actual, replacement if replacement in ("failure", "error", "skipped") else None)])
     report = mod.compare(str(old), str(new))
     assert report["comparison_passed"] is False
     assert report["missing_baseline_tests"] == [before]
@@ -170,10 +170,11 @@ def test_autonomy_migration_handles_parameters_and_rejects_failure(tmp_path):
         _junit_exact_ids(new, [(after + suffix, None)])
         report = mod.compare(str(old), str(new))
         assert report["comparison_passed"]
-        _junit_exact_ids(new, [(after + suffix, "failure")])
-        report = mod.compare(str(old), str(new))
-        assert not report["comparison_passed"]
-        assert report["missing_baseline_tests"] == [before + suffix]
+        for outcome in ("failure", "skipped"):
+            _junit_exact_ids(new, [(after + suffix, outcome)])
+            report = mod.compare(str(old), str(new))
+            assert not report["comparison_passed"]
+            assert report["missing_baseline_tests"] == [before + suffix]
 
 
 def test_production_connection_moves_preserve_all_74_exact_tests():
@@ -185,12 +186,14 @@ def test_production_connection_moves_preserve_all_74_exact_tests():
 
 @pytest.mark.parametrize("suffix", ["", "[lesson-exists]", "[False]"])
 def test_production_connection_moves_preserve_parameters_and_reject_missing_or_failed(tmp_path, suffix):
-    before, after = next(iter(mod._PRODUCTION_CONNECTION_MOVES.items()))
+    before, after = next((old, new) for old, new in mod._PRODUCTION_CONNECTION_MOVES.items()
+                         if ".test_ckr6_production_connection_runtime::" in new)
     old, new = tmp_path / "old.xml", tmp_path / "new.xml"
     _junit_exact_ids(old, [(before + suffix, None)])
     _junit_exact_ids(new, [(after + suffix, None)])
     assert mod.compare(str(old), str(new))["comparison_passed"]
-    for candidate in [(after + suffix, "failure"), (after + suffix + "-wrong", None)]:
+    for candidate in [(after + suffix, "failure"), (after + suffix, "skipped"),
+                      (after + suffix + "-wrong", None)]:
         _junit_exact_ids(new, [candidate])
         result = mod.compare(str(old), str(new))
         assert not result["comparison_passed"]

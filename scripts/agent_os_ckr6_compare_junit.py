@@ -163,7 +163,8 @@ def _production_connection_moves() -> dict[str, str]:
             old = _T + "test_ckr6_production_connection::" + name
             if old in moved:
                 raise ValueError("production-connection-migration-duplicate")
-            moved[old] = _T + "test_ckr6_production_" + family + "::" + name
+            module = "connection_runtime" if family == "connection" else family
+            moved[old] = _T + "test_ckr6_production_" + module + "::" + name
     if len(moved) != 74:
         raise ValueError("production-connection-migration-test-count-changed")
     return moved
@@ -197,6 +198,8 @@ def identities(path: str) -> tuple[set[str], set[str], dict[str, str]]:
         if problems:
             failed.add(identity)
             detail[identity] = ",".join(element.tag for element in problems)
+        elif case.find("skipped") is not None:
+            detail[identity] = "skipped"
     if not collected:
         raise ValueError("no-collected-tests")
     return collected, failed, detail
@@ -205,13 +208,14 @@ def identities(path: str) -> tuple[set[str], set[str], dict[str, str]]:
 def compare(baseline: str, candidate: str) -> dict[str, object]:
     b_collected, b_failed, _ = identities(baseline)
     c_collected, c_failed, c_detail = identities(candidate)
+    c_passed = c_collected - c_detail.keys()
     # A test that disappeared may represent lost coverage, not a fix.
     # Apply only the exact, reviewed 5 -> 32 page-contract migration if its
     # replacement exists AND passes. All other identities remain strict.
     missing = b_collected - c_collected
     migrations = []
     for previous, replacement in REVIEWED_TEST_MIGRATIONS.items():
-        if previous in missing and replacement in c_collected and replacement not in c_failed:
+        if previous in missing and replacement in c_passed:
             missing.remove(previous)
             migrations.append({"baseline_test_id": previous, "candidate_test_id": replacement})
     # Exact source-name moves preserve parametrized IDs (e.g. [restart]).
@@ -222,7 +226,7 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
             if old_id != previous and not old_id.startswith(previous + "["):
                 continue
             new_id = replacement + old_id[len(previous):]
-            if new_id in c_collected and new_id not in c_failed:
+            if new_id in c_passed:
                 missing.remove(old_id)
                 migrations.append({"baseline_test_id": old_id,
                                    "candidate_test_id": new_id})

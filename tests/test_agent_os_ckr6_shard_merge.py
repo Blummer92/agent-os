@@ -128,7 +128,7 @@ def test_measured_heavy_files_are_isolated_by_shard(tmp_path):
     # These values come from real per-file JUnit timing, not test count guesses.
     assert sum(shard_mod.FILE_WEIGHTS["test_ckr6_production_" + family] for family in (
         "worker", "publication", "qa", "lesson_selection",
-        "lesson_worker", "connection", "repair")) >= 150
+        "lesson_worker", "connection_runtime", "repair")) >= 150
     assert shard_mod.FILE_WEIGHTS["test_ckr6_installed_assignment"] >= 100
     shards = [shard_mod.shard_files(tmp_path, i, 8) for i in range(8)]
     assigned = [[p.name for p in paths] for paths in shards]
@@ -142,7 +142,7 @@ def test_production_connection_seven_modules_partition_once_and_separate_slow_la
     suite = ROOT / "08_Tooling/agent-os-execution-service/tests"
     family_names = ["test_ckr6_production_" + family + ".py" for family in (
         "worker", "publication", "qa", "lesson_selection",
-        "lesson_worker", "connection", "repair")]
+        "lesson_worker", "connection_runtime", "repair")]
     shards = [shard_mod.shard_files(suite, i, 8) for i in range(8)]
     names = [p.name for shard in shards for p in shard]
     assert all(names.count(name) == 1 for name in family_names)
@@ -169,3 +169,19 @@ def test_production_connection_shard_migrations_are_complete():
                      for n in tree.body)
     assert count == 74
 
+
+
+def test_sharder_distinguishes_full_legacy_modules_from_candidate_shims(tmp_path):
+    connection = tmp_path / "test_ckr6_production_connection.py"
+    autonomy = tmp_path / "test_ckr6_autonomous_e2e.py"
+    for file in (connection, autonomy):
+        file.touch()
+    assert shard_mod._weight(connection) >= 100
+    assert shard_mod._weight(autonomy) >= 20
+    for name in ("test_ckr6_production_connection_runtime.py", "test_ckr6_autonomy_lifecycle.py",
+                 "test_ckr6_autonomy_recovery.py"):
+        wrapper = tmp_path / name
+        wrapper.touch()
+        assert shard_mod._weight(wrapper) > shard_mod.DEFAULT_WEIGHT
+    assert shard_mod._weight(connection) == 3.0
+    assert shard_mod._weight(autonomy) == shard_mod.DEFAULT_WEIGHT

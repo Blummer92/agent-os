@@ -28,13 +28,15 @@ FILE_WEIGHTS = {
     "test_ckr6_production_qa": 28.0,
     "test_ckr6_production_lesson_selection": 45.0,
     "test_ckr6_production_lesson_worker": 41.0,
-    "test_ckr6_production_connection": 3.0,
+    "test_ckr6_production_connection_runtime": 7.1,
     "test_ckr6_production_repair": 2.0,
     "test_ckr6_installed_assignment": 125.3,
     "test_ckr6_focused_mutation_replay": 40.8,
     "test_ckr6_provider_delivery_receipt": 34.0,
     "test_ckr6_repair_chain": 25.1,
-    "test_ckr6_autonomous_e2e": 23.3,
+    # Run 53213756735 candidate JUnit measurements for the split families.
+    "test_ckr6_autonomy_lifecycle": 1.1,
+    "test_ckr6_autonomy_recovery": 1.6,
     "test_ckr6_repair_publication": 22.6,
     "test_ckr6_provider_production": 22.3,
     "test_ckr6_lesson_delivery_dispatch": 21.3,
@@ -54,11 +56,11 @@ FILE_WEIGHTS = {
     "test_ckr2_challenge_kill_pub": 7.8,
     "test_ckr6_production_e2e": 7.5,
     "test_ckr6_trusted_host": 6.8,
-    "test_ckr6_autonomy_scheduler": 6.1,
+    "test_ckr6_autonomy_scheduler": 7.7,
     "test_ckr6_debugging_reentry": 5.7,
     "test_ckr6_protected_state": 4.8,
     "test_ckr6_production_journal": 4.6,
-    "test_ckr6_autonomy_authorization": 4.6,
+    "test_ckr6_autonomy_authorization": 5.4,
     "test_ckr6_model_gateway": 4.6,
     "test_ckr6_autonomy_producer": 4.5,
     "test_host_ingress": 4.3,
@@ -68,14 +70,20 @@ FILE_WEIGHTS = {
     "test_ckr6_production_http": 4.1,
     "test_execution_composition": 3.5,
     "test_mcp_server": 3.1,
-    "test_ckr6_autonomy_completion": 2.9,
+    "test_ckr6_autonomy_completion": 3.7,
     "test_ckr6_host_preflight": 2.7,
     "test_3333_gate2_production_controller": 2.5,
 }
 DEFAULT_WEIGHT = 0.2
 
 
+# The candidate sharder also sees the unsplit baseline tree. The legacy
+# weights use JUnit from run 53213756735 (connection) and 53212079112 (autonomy).
 def _weight(path: Path) -> float:
+    if path.stem == "test_ckr6_production_connection":
+        return 3.0 if path.with_name("test_ckr6_production_connection_runtime.py").is_file() else 123.6
+    if path.stem == "test_ckr6_autonomous_e2e":
+        return DEFAULT_WEIGHT if path.with_name("test_ckr6_autonomy_lifecycle.py").is_file() else 23.3
     return FILE_WEIGHTS.get(path.stem, DEFAULT_WEIGHT)
 
 

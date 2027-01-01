@@ -1,6 +1,6 @@
 """Connection installation, bound ports and publication configuration.
 
-Collected through test_ckr6_production_connection.py.
+Collected through test_ckr6_production_connection_runtime.py.
 """
 from __future__ import annotations
 
