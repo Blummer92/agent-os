@@ -305,6 +305,7 @@ def _run_main(
         mock.patch.object(selector.sys, "stdin", stdin),
         mock.patch.dict(selector.os.environ, env, clear=False),
         mock.patch.object(selector.subprocess, "run", side_effect=fake_run),
+        mock.patch.object(selector, "_gh_json", return_value=None),
         mock.patch.object(selector.sys, "stdout", new_callable=io.StringIO) as out,
         mock.patch.object(selector.sys, "stderr", new_callable=io.StringIO) as err,
     ):
