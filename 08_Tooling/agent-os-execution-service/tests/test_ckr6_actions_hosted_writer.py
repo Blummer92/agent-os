@@ -4177,7 +4177,6 @@ def test_automatic_proposal_digest_and_owner_approval_contract():
 
 def test_owner_approval_on_source_pr_enters_existing_writer(monkeypatch):
     from scripts.agent_os_notion_lessons_write import admission
-    from scripts.agent_os_notion_lessons_write.lesson_approval import _build
     pr = 4564
     digest = "d" * 64
     head = "b" * 40
