@@ -788,7 +788,7 @@ def test_qa_12_24_prior_truncation_marked_and_repair_packet(_admitted):
     assert req.operation.value == "repair"
 
 
-def test_qa_d_lesson_write_gated_on_publish(tmp_path, _admitted, monkeypatch):
+def test_qa_d_lesson_proposal_gated_on_publish(tmp_path, _admitted, monkeypatch):
     import argparse, json as _json
     result = {"status": "completed", "changed_paths": ["mod.py"],
               "lesson": _lesson(_admitted), "provider": "test"}
@@ -806,9 +806,9 @@ def test_qa_d_lesson_write_gated_on_publish(tmp_path, _admitted, monkeypatch):
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     args = argparse.Namespace(event=str(ep), result=str(rp), receipt=str(cp),
                               patch=str(patch), publish_result=str(pp))
-    # C2: a lesson with no bound publish refuses loudly, never writes.
+    # C2: a lesson with no bound publish refuses loudly, never stages.
     with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
-        hosted._cli_lesson_write(args)
+        hosted._cli_lesson_propose(args)
 
 
 def test_qa_c_failed_worker_never_published(tmp_path, _admitted, monkeypatch):
@@ -2132,23 +2132,19 @@ def test_f48_mismatch_in_lesson_and_receipt(_admitted, tmp_path, monkeypatch):
     ep = tmp_path / "event.json"; ep.write_text(_json.dumps(event()))
     notion = _FakeNotion([])
     monkeypatch.setattr(hosted, "_notion_request", notion)
-    monkeypatch.setenv("NOTION_TOKEN", "t")
-    monkeypatch.setenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", "s")
+    posted = _capture_lesson_proposals(monkeypatch)
     monkeypatch.setenv("GITHUB_REPOSITORY", hosted.GITHUB_REPOSITORY)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
-    out = hosted._cli_lesson_write(argparse.Namespace(
+    out = hosted._cli_lesson_propose(argparse.Namespace(
         event=str(ep), result=str(rp), receipt=str(cp), patch=str(patch),
         publish_result=str(pp)))
-    assert out["diff_objective_mismatch"].startswith("Objective asked")
-    stored = notion.rows[0]["properties"]["What Happened"]["rich_text"][0][
-        "plain_text"]
-    assert "Diff/objective mismatch: Objective asked for docs" in stored
-    # Safe agent lesson stays Applied + surfaced for retrieval.
-    assert notion.rows[0]["properties"]["Status"] == {
-        "select": {"name": "Applied"}}
-    assert notion.rows[0]["properties"]["Surface Before Work?"] == {
-        "checkbox": True}
+    assert out["status"] == "pending-owner-approval"
+    from scripts.agent_os_notion_lessons_write.lesson_approval import read_proposal
+    proposal = read_proposal(posted[0])
+    assert proposal is not None and proposal.automatic
+    assert "Diff/objective mismatch: Objective asked for docs" in proposal.properties["What Happened"]
+    assert notion.log == []
 
 
 def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
@@ -3376,6 +3372,21 @@ def test_c1_parse_patch_scope_positive_add_modify_delete():
         "mod.py", "new.py", "old.py")
 
 
+def _capture_lesson_proposals(monkeypatch):
+    posted = []
+
+    def post(_token, method, route, data):
+        assert method == "POST"
+        assert route.startswith("issues/") and route.endswith("/comments")
+        posted.append(data["body"])
+        return object()
+
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-token")
+    monkeypatch.setattr(hosted, "_github_api_request", post)
+    monkeypatch.setattr(hosted, "_http_json", lambda _request: (201, {}))
+    return posted
+
+
 def _c2_lesson_args(tmp_path, _admitted, monkeypatch, *, publish_mutate=None,
                     result_mutate=None, event_data=None):
     import argparse, json as _json
@@ -3405,7 +3416,7 @@ def _c2_lesson_args(tmp_path, _admitted, monkeypatch, *, publish_mutate=None,
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     args = argparse.Namespace(event=str(ep), result=str(rp), receipt=str(cp),
                               patch=str(patch), publish_result=str(pp))
-    return args, notion
+    return args, notion, _capture_lesson_proposals(monkeypatch)
 
 
 def test_c2_lesson_untrusted_event_refuses_no_notion(
@@ -3413,17 +3424,17 @@ def test_c2_lesson_untrusted_event_refuses_no_notion(
     # Spec 10.
     bad_event = event()
     bad_event["comment"] = dict(bad_event["comment"], id=999)
-    args, notion = _c2_lesson_args(
+    args, notion, posted = _c2_lesson_args(
         tmp_path, _admitted, monkeypatch, event_data=bad_event)
     with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
-        hosted._cli_lesson_write(args)
-    assert notion.log == []
+        hosted._cli_lesson_propose(args)
+    assert notion.log == [] and posted == []
     monkeypatch.setenv("GITHUB_REPOSITORY", "evil/repo")
-    args, notion = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
+    args, notion, posted = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
     monkeypatch.setenv("GITHUB_REPOSITORY", "evil/repo")
     with pytest.raises(hosted.HostedWriterBlocked, match="event-untrusted"):
-        hosted._cli_lesson_write(args)
-    assert notion.log == []
+        hosted._cli_lesson_propose(args)
+    assert notion.log == [] and posted == []
 
 
 @pytest.mark.parametrize("mutate", [
@@ -3439,35 +3450,48 @@ def test_c2_lesson_untrusted_event_refuses_no_notion(
 def test_c2_lesson_bound_field_mismatch_refuses(
         tmp_path, _admitted, monkeypatch, mutate):
     # Spec 11.
-    args, notion = _c2_lesson_args(
+    args, notion, posted = _c2_lesson_args(
         tmp_path, _admitted, monkeypatch, publish_mutate=mutate)
     with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
-        hosted._cli_lesson_write(args)
-    assert notion.log == []
+        hosted._cli_lesson_propose(args)
+    assert notion.log == [] and posted == []
 
 
 def test_c2_lesson_artifact_tamper_after_publish_refuses(
         tmp_path, _admitted, monkeypatch):
     # Spec 12: result/patch bytes altered after publish (digest mismatch).
-    args, notion = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
+    args, notion, posted = _c2_lesson_args(tmp_path, _admitted, monkeypatch)
     (tmp_path / "p.patch").write_text(_PUBLISH_DIFF + "# tampered\n")
     with pytest.raises(hosted.HostedWriterBlocked, match="lesson-unbound"):
-        hosted._cli_lesson_write(args)
-    assert notion.log == []
+        hosted._cli_lesson_propose(args)
+    assert notion.log == [] and posted == []
 
 
 def test_c2_lesson_binding_from_receipts_not_artifact(
         tmp_path, _admitted, monkeypatch):
-    # Spec 13+15: spoofed provider/changed_paths in artifact are ignored;
-    # bound lesson writes exactly as before.
-    args, notion = _c2_lesson_args(
+    # Spec 13+15: spoofed provider/changed_paths in the artifact are ignored.
+    # The proposal is bound to the actual publish receipt, not authored metadata.
+    args, notion, posted = _c2_lesson_args(
         tmp_path, _admitted, monkeypatch,
         result_mutate=lambda r: r.update(
             changed_paths=["spoofed.py"], provider="evil"))
-    out = hosted._cli_lesson_write(args)
-    assert out["status"] in ("written", "updated")
-    assert "spoofed" not in str(notion.rows)
-    assert "evil" not in str(out.get("agent", ""))
+    out = hosted._cli_lesson_propose(args)
+    from scripts.agent_os_notion_lessons_write.lesson_approval import read_proposal
+    assert out["status"] == "pending-owner-approval" and notion.log == []
+    assert len(posted) == 1
+    proposal = read_proposal(posted[0])
+    assert proposal is not None and proposal.automatic
+    assert proposal.head == out["head_sha"] and proposal.evidence["fix_commit"] == proposal.head
+    assert "spoofed.py" not in posted[0] and "evil" not in posted[0]
+
+
+def test_hosted_cli_has_no_direct_lesson_write(capsys):
+    with pytest.raises(SystemExit) as exc:
+        hosted.main(["--help"])
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "lesson-write" not in help_text
+    assert "lesson-propose" in help_text
 
 
 def test_c2_lesson_failure_propagates_and_workflow_is_loud():

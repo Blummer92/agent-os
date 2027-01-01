@@ -3070,11 +3070,10 @@ def _append_mismatch(lesson: dict, mismatch: str | None, *,
 
 def verify_lesson_binding(receipt: dict, publish: object, result: dict,
                           result_sha256: str, patch_sha256: str) -> dict:
-    """Bound publish receipt verification for lesson-write (QA C2).
+    """Bind lesson staging to the exact published patch and worker result.
 
-    The lesson step holds no GitHub token and the PR head has moved, so
-    binding chains through the C1-revalidated publish receipt in the
-    same job: every bound field and both artifact digests must match.
+    The PR head has moved, so bind through the revalidated publish receipt
+    in the same job: every bound field and both artifact digests must match.
     """
     unbound = "hosted-writer-lesson-unbound"
     if type(publish) is not dict or publish.get("published") is not True:
@@ -3154,66 +3153,6 @@ def _cli_lesson_propose(args: argparse.Namespace) -> dict:
         raise HostedWriterBlocked("hosted-writer-lesson-proposal-comment-failed")
     return {"status": "pending-owner-approval", "proposed": True,
             "pr_number": pr, "head_sha": new_head, "digest": proposal.digest}
-
-
-def _cli_lesson_write(args: argparse.Namespace) -> dict:
-    """Publish-job leg: agent-authored lesson (from writer result) to Notion.
-
-    The provider/agent never holds NOTION_TOKEN; this job does. The write
-    is bound to the trusted event, the admitted receipt, and the
-    C1-revalidated publish receipt (QA C2); failure exits nonzero so the
-    job goes red instead of silently not delivering.
-    """
-    _require_trusted_event()
-    event = _read_json(args.event)
-    receipt = _read_json(args.receipt)
-    result_raw = Path(args.result).read_bytes()
-    if not 0 < len(result_raw) <= _MAX_JSON_BYTES:
-        raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
-    result = json.loads(result_raw)
-    if type(result) is not dict or type(receipt) is not dict:
-        raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
-    if not receipt_is_admitted(receipt, event):
-        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
-    lesson = result.get("lesson")
-    if not lesson:
-        status = result.get("lesson_status") or "no-lesson"
-        # rejected:<code> is a known shape; anything else is bounded so a
-        # crafted result artifact cannot echo a secret into logs/comments.
-        if type(status) is str and status.startswith("rejected:"):
-            status = "rejected:" + _safe_code(status.removeprefix("rejected:"))
-        else:
-            status = _safe_code(status)
-        return {"status": status, "written": False}
-    # QA D + C2: lesson write is last, only after completed worker and a
-    # bound successful publish; digests prove the artifact bytes are the
-    # exact ones the revalidated publish step saw.
-    publish = _read_json(args.publish_result)
-    patch_raw = Path(args.patch).read_bytes()
-    if len(patch_raw) > _MAX_PATCH_BYTES:
-        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
-    publish = verify_lesson_binding(
-        receipt, publish, result,
-        hashlib.sha256(result_raw).hexdigest(),
-        hashlib.sha256(patch_raw).hexdigest())
-    lesson = dict(lesson)
-    mismatch = _mismatch_or_none(lesson.pop("_diff_objective_mismatch", None))
-    _append_mismatch(lesson, mismatch)
-    if isinstance(lesson.get("Applies To"), list):
-        lesson["Applies To"] = tuple(lesson["Applies To"])
-    receipt_out = write_lesson_to_notion(
-        lesson, token=os.getenv("NOTION_TOKEN", ""),
-        source_id=os.getenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", ""),
-        agent_identity="hosted-writer:" + _sanitized_provider(
-            publish.get("provider")),
-        task_binding={"pr_number": receipt["pr_number"],
-                      "issue_number": receipt["linked_issue_number"],
-                      "head_sha": receipt["head_sha"],
-                      "changed_paths": _safe_paths(
-                          publish.get("changed_paths")),
-                      "task_digest": receipt["task_digest"]})
-    receipt_out["diff_objective_mismatch"] = mismatch
-    return receipt_out
 
 
 def _cli_lesson_canary(args: argparse.Namespace) -> dict:
@@ -3475,7 +3414,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         status = "published-dispatch-failed"
     else:
         status = "published-comment-failed"
-    # Bound publish receipt (QA C1 step 8), consumed by lesson-write.
+    # Bound publish receipt (QA C1 step 8), consumed by lesson-propose.
     return {"status": status, "published": True, "new_head": new_head,
             "validation_dispatched": validation_dispatched,
             "comment_posted": comment_posted,
@@ -3514,9 +3453,6 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name)
     lp = sub.add_parser("lesson-propose")
     required(lp, "--event", "--result", "--receipt", "--patch", "--publish-result")
-    lw = sub.add_parser("lesson-write")
-    required(lw, "--event", "--result", "--receipt", "--patch",
-             "--publish-result")
     args = parser.parse_args(argv)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
@@ -3526,7 +3462,6 @@ def main(argv: list[str] | None = None) -> int:
                   "provider-probe": _cli_provider_probe,
                   "notion-probe": _cli_notion_probe,
                   "lesson-canary": _cli_lesson_canary,
-                  "lesson-write": _cli_lesson_write,
                   "lesson-propose": _cli_lesson_propose}[args.mode](args)
     except Exception as exc:
         # F55: surface the bounded refusal code (ckr6-guidance-required,
