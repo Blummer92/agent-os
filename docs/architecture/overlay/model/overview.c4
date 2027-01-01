@@ -68,6 +68,16 @@ model {
     description "runtime/cross-runner/provider verified=False in source. No managed DB or GitHub claim backend."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py "scheduler internals"
   }
+  ov_v13 = scenario "13 CKR6 post-commit retirement caller zoom" {
+    #illustrative
+    description "PR #4571 links retained request admission and missing old job."
+    link https://github.com/Blummer92/agent-os/pull/4571 "PR 4571"
+  }
+  ov_v14 = scenario "14 CKR6 technical and signed QA consumers" {
+    #illustrative
+    description "PR #4571 maps protected completion and hosted wiring uncertainty."
+    link https://github.com/Blummer92/agent-os/pull/4571 "PR 4571"
+  }
   ov_runtime = state "MISSING: runtime-verified receipts (all views)" {
     #missing
     description "Zero RUNTIME-VERIFIED edges. Green CI is not worker execution; a comment is not an authenticated receipt."
@@ -85,12 +95,14 @@ model {
   ov_main -> ov_v10 "NAVIGATION: zoom view v10" { #illustrative }
   ov_main -> ov_v11 "NAVIGATION: zoom view v11" { #illustrative }
   ov_main -> ov_v12 "NAVIGATION: zoom view v12" { #illustrative }
+  ov_main -> ov_v13 "NAVIGATION: zoom view v13" { #illustrative }
+  ov_main -> ov_v14 "NAVIGATION: zoom view v14" { #illustrative }
 }
 views {
   view index {
     title "00 — Gap overview (navigation only, zero runtime-verified edges)"
     description "Each node zooms to a focused view v01-v12. Arrows are navigation, not calls. Pins in pins.json; evidence in EVIDENCE-LEDGER.md."
-    include ov_main, ov_v01, ov_v02, ov_v03, ov_v04, ov_v05, ov_v06, ov_v07, ov_v08, ov_v09, ov_v10, ov_v11, ov_v12, ov_runtime
+    include ov_main, ov_v01, ov_v02, ov_v03, ov_v04, ov_v05, ov_v06, ov_v07, ov_v08, ov_v09, ov_v10, ov_v11, ov_v12, ov_v13, ov_v14, ov_runtime
     autoLayout LeftRight
   }
 }

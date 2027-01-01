@@ -1,0 +1,285 @@
+// PR #4571 source-linked zoom at pinned code SHA e8aaecd06224b0ff846d642445ba1e8e18837023
+// SOURCE-DEFINED only; red/unknown nodes intentionally disconnected.
+model {
+  v13_comment = object "13 - Owner begin-coding PR comment" {
+    #source_defined
+    description "Owner comment is a selector, not authorization."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-prewrite.yml#L10 "source e8aaecd0"
+  }
+  v13_prewrite = method "13 - prewrite_decision" {
+    #source_defined
+    description "Verifies producer and current owner comment before admitted receipt."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L197 "source e8aaecd0"
+  }
+  v13_run = method "13 - run_gate" {
+    #source_defined
+    description "Retained request-scoped CKR6 admission; not deleted workflow job."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L721 "source e8aaecd0"
+  }
+  v13_evaluate = method "13 - evaluate_mutation_boundary" {
+    #source_defined
+    description "Pure evaluator of bounded comment populations."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L339 "source e8aaecd0"
+  }
+  v13_decision = object "13 - GateDecision fields" {
+    #source_defined
+    description "admitted, reason_code, operation, status, request_comment_id."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L204 "source e8aaecd0"
+  }
+  v13_recheck = method "13 - recheck_mutation_boundary" {
+    #source_defined
+    description "Final newest owner-request population recheck."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L794 "source e8aaecd0"
+  }
+  v13_host = method "13 - TrustedCoderHost._verify_current" {
+    #source_defined
+    description "Revalidates CKR6 and exact task before protected work."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L530 "source e8aaecd0"
+  }
+  v13_fulfill = method "13 - Fulfillment _Lookup.__call__" {
+    #source_defined
+    description "Reuses request admission to verify lesson evidence."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_fulfillment_ci.py#L353 "source e8aaecd0"
+  }
+  v13_observe = method "13 - observe_pull_request" {
+    #source_defined
+    description "Read-only observation reusing retained admission."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L82 "source e8aaecd0"
+  }
+  v13_refresh = method "13 - plan_refresh" {
+    #source_defined
+    description "PR refresh checks previous request and current head without posting a new one."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L68 "source e8aaecd0"
+  }
+  v13_reader = method "13 - read_head_observed_at" {
+    #source_defined
+    description "Reads authenticated server-created PR head observation."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L625 "source e8aaecd0"
+  }
+  v13_var = configuration "13 - _HEAD_OBSERVER_WORKFLOW_PATH" {
+    #source_defined
+    description "Names hosted-refresh.yml, not the old gate job."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L146 "source e8aaecd0"
+  }
+  v13_refreshworkflow = workflow "13 - Hosted Refresh Observer" {
+    #source_defined
+    description "Server-created PR observation; grants no coding authority."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L1 "source e8aaecd0"
+  }
+  v13_dead = code "13 - Legacy revalidation CLI" {
+    #unknown
+    description "Orphan-risk CLI: its removed postback job has no active workflow edge."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L528 "source e8aaecd0"
+  }
+  v13_retired = state "MISSING: post-commit mutation gate job" {
+    #missing
+    description "Retired workflow job; QA remains. No active edge should lead here."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L22 "source e8aaecd0"
+  }
+  v14_ci = workflow "14 - CKR6 technical QA workflow" {
+    #source_defined
+    description "Legacy filename, retained independent regression checks."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L1 "source e8aaecd0"
+  }
+  v14_full = job "14 - Exact-ID full-suite comparison" {
+    #source_defined
+    description "Compares current head and baseline test identities."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L125 "source e8aaecd0"
+  }
+  v14_focused = job "14 - Focused CKR6 QA" {
+    #source_defined
+    description "Focused test job for exact PR head."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L200 "source e8aaecd0"
+  }
+  v14_finish = method "14 - Ckr6AutonomyService._completed_coding" {
+    #source_defined
+    description "Protected completion state uses validation and technical QA."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L411 "source e8aaecd0"
+  }
+  v14_assignment = method "14 - AssignmentCompletion.after_coding" {
+    #source_defined
+    description "Separately consumes protected signed QA outcome."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L184 "source e8aaecd0"
+  }
+  v14_qa_verify = method "14 - verify_task_qa_outcome" {
+    #source_defined
+    description "Checks exact task, head and signed QA reader."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L37 "source e8aaecd0"
+  }
+  v14_qa_reader = method "14 - independent_qa_reader" {
+    #source_defined
+    description "Installs authenticated QA read port, not raw Actions status."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L419 "source e8aaecd0"
+  }
+  v14_validation = method "14 - _unvalidated_head" {
+    #source_defined
+    description "Independent general validation outcome reader."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L429 "source e8aaecd0"
+  }
+  v14_validation_var = configuration "14 - VALIDATION_WORKFLOW_FILE" {
+    #source_defined
+    description "agent-os-validation.yml, separate from retained CKR6 QA."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L55 "source e8aaecd0"
+  }
+  v14_tech = method "14 - _technical_qa_result" {
+    #source_defined
+    description "Consumes exact-head QA only in protected completion branch."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L464 "source e8aaecd0"
+  }
+  v14_qa_var = configuration "14 - TECHNICAL_QA_WORKFLOW_FILE" {
+    #source_defined
+    description "Still points to old filename holding technical QA."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L57 "source e8aaecd0"
+  }
+  v14_qa_jobs = configuration "14 - _TECHNICAL_QA_JOBS" {
+    #source_defined
+    description "Expected required QA job names."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L58 "source e8aaecd0"
+  }
+  v14_latest = method "14 - _latest_run" {
+    #source_defined
+    description "Authenticates run id, PR, branch, head, workflow."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L617 "source e8aaecd0"
+  }
+  v14_jobsreader = method "14 - GitHubRestTransport.list_run_jobs" {
+    #source_defined
+    description "Reads actual jobs for specified run attempt."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py#L373 "source e8aaecd0"
+  }
+  v14_hosted = code "14 - Hosted writer publication" {
+    #source_defined
+    description "Separate GitHub-hosted publication path; signed-QA completion not proven."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3200 "source e8aaecd0"
+  }
+  v14_unproven = state "UNKNOWN: hosted publisher consumes protected completion" {
+    #unknown
+    description "No source or receipt establishes the full connection."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3200 "source e8aaecd0"
+  }
+  v13_comment -> v13_prewrite "SOURCE-DEFINED: comment invokes prewrite admission" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-prewrite.yml#L10 "call e8aaecd0"
+  }
+  v13_prewrite -> v13_run "SOURCE-DEFINED: verifies newest request" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L231 "call e8aaecd0"
+  }
+  v13_run -> v13_evaluate "SOURCE-DEFINED: evaluates comment snapshot" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L781 "call e8aaecd0"
+  }
+  v13_evaluate -> v13_decision "SOURCE-DEFINED: returns admission decision" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L339 "call e8aaecd0"
+  }
+  v13_prewrite -> v13_recheck "SOURCE-DEFINED: final request recheck" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L258 "call e8aaecd0"
+  }
+  v13_recheck -> v13_evaluate "SOURCE-DEFINED: compares fresh decision" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L818 "call e8aaecd0"
+  }
+  v13_host -> v13_run "SOURCE-DEFINED: host verifies request" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L574 "call e8aaecd0"
+  }
+  v13_host -> v13_recheck "SOURCE-DEFINED: host rechecks request" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L584 "call e8aaecd0"
+  }
+  v13_fulfill -> v13_run "SOURCE-DEFINED: fulfillment reads admission" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_fulfillment_ci.py#L358 "call e8aaecd0"
+  }
+  v13_observe -> v13_run "SOURCE-DEFINED: observer reads admission" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L92 "call e8aaecd0"
+  }
+  v13_refresh -> v13_evaluate "SOURCE-DEFINED: evaluates changed head" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L97 "call e8aaecd0"
+  }
+  v13_run -> v13_reader "SOURCE-DEFINED: reads exact-head observation" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L743 "call e8aaecd0"
+  }
+  v13_reader -> v13_var "SOURCE-DEFINED: filters workflow path" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L677 "call e8aaecd0"
+  }
+  v13_var -> v13_refreshworkflow "SOURCE-DEFINED: names observer workflow" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L146 "call e8aaecd0"
+  }
+  v14_ci -> v14_full "SOURCE-DEFINED: defines comparison job" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L125 "call e8aaecd0"
+  }
+  v14_ci -> v14_focused "SOURCE-DEFINED: defines focused QA job" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-mutation-gate.yml#L200 "call e8aaecd0"
+  }
+  v14_finish -> v14_assignment "SOURCE-DEFINED: invokes completion consumer" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L415 "call e8aaecd0"
+  }
+  v14_assignment -> v14_qa_verify "SOURCE-DEFINED: verifies signed QA" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L197 "call e8aaecd0"
+  }
+  v14_qa_verify -> v14_qa_reader "SOURCE-DEFINED: uses injected QA reader port" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L49 "call e8aaecd0"
+  }
+  v14_finish -> v14_validation "SOURCE-DEFINED: checks validation" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L420 "call e8aaecd0"
+  }
+  v14_finish -> v14_tech "SOURCE-DEFINED: checks technical QA" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L426 "call e8aaecd0"
+  }
+  v14_validation -> v14_latest "SOURCE-DEFINED: binds validation run" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L443 "call e8aaecd0"
+  }
+  v14_validation -> v14_validation_var "SOURCE-DEFINED: selects validation workflow" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L443 "call e8aaecd0"
+  }
+  v14_tech -> v14_latest "SOURCE-DEFINED: binds technical QA run" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L474 "call e8aaecd0"
+  }
+  v14_tech -> v14_jobsreader "SOURCE-DEFINED: reads exact-attempt jobs" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L485 "call e8aaecd0"
+  }
+  v14_tech -> v14_qa_var "SOURCE-DEFINED: selects technical QA workflow" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L474 "call e8aaecd0"
+  }
+  v14_tech -> v14_qa_jobs "SOURCE-DEFINED: requires expected jobs" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L486 "call e8aaecd0"
+  }
+  v14_qa_var -> v14_ci "SOURCE-DEFINED: points to retained QA" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L57 "call e8aaecd0"
+  }
+}
+views {
+  view v13_mutation_gate_callers {
+    title "13 - Retired gate and retained request admission callers"
+    description "Source-defined call graph. Retired job and legacy CLI are disconnected."
+    include v13_comment, v13_prewrite, v13_run, v13_evaluate, v13_decision, v13_recheck, v13_host, v13_fulfill, v13_observe, v13_refresh, v13_reader, v13_var, v13_refreshworkflow, v13_dead, v13_retired
+    autoLayout LeftRight
+  }
+  view v14_qa_consumers {
+    title "14 - Technical QA and signed QA consumption"
+    description "Source-defined protected path; hosted publication remains unproven."
+    include v14_ci, v14_full, v14_focused, v14_finish, v14_assignment, v14_qa_verify, v14_qa_reader, v14_validation, v14_validation_var, v14_tech, v14_qa_var, v14_qa_jobs, v14_latest, v14_jobsreader, v14_hosted, v14_unproven
+    autoLayout LeftRight
+  }
+}

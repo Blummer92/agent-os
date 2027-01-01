@@ -60,3 +60,7 @@ validates `likec4@1.61.1` and publishes snapshot/preview):
 1. Existing architecture tests + generator integration (executes repo code; separate approval).
 2. Merge = owner per-PR call; CKR6 admission for the exact head required by the mutation gate.
 3. Any runtime-verified evidence: requires authorized live runs/receipts per view.
+
+## PR #4571: linked caller and QA zooms
+
+[LikeC4 views 13-14](model/views-13-14-ckr6-retirement.c4) and [caller/consumer map](CKR6_MUTATION_GATE_CALLER_MAP.md) provide source-linked method, object and configuration detail at `e8aaecd0`. Older views remain historical with their own pins. The deleted workflow job, obsolete CLI, and unproven hosted QA connection are intentionally disconnected.
