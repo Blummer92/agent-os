@@ -1,5 +1,5 @@
 {
- "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+ "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -16760,6 +16760,13 @@
    [
     "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
+  "hosted_repair_metadata": [
+   [
+    "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__ci_failure_source.py.json",
     "function"
    ]
   ],

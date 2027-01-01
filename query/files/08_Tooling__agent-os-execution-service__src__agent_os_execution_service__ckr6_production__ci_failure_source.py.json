@@ -1,9 +1,9 @@
 {
- "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+ "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,70 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
+   "id": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+   "incoming": [
+    {
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 93,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_prewrite.confirmed_hosted_failure",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L93"
+    },
+    {
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L123"
+    },
+    {
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.ci_failure_source",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "hosted_repair_metadata",
+   "line": 46,
+   "outgoing": [
+    {
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 50,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+     "target": "agent_os_execution_service.ckr6_production.host.TrustedTaskMetadata",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L50"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "head",
+    "issue",
+    "pr"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L46"
   },
   {
    "fields": [],
@@ -25,57 +88,57 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 59,
+     "line": 70,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L59"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L70"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 198,
+     "line": 209,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L209"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "RegisteredCIFailure",
-   "line": 47,
+   "line": 58,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L47"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L58"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L47"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L58"
   },
   {
    "fields": [
@@ -87,29 +150,29 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 98,
+     "line": 94,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_actions_prewrite.confirmed_hosted_failure",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L94"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 128,
+     "line": 124,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L124"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 795,
@@ -117,30 +180,30 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._publish_result",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L795"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L795"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.factory.ProductionCkr6Service",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L49"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L49"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 229,
@@ -148,10 +211,10 @@
      "source": "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L229"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L229"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 516,
@@ -159,17 +222,17 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment.prepare_repair",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L516"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L516"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "TrustedCIFailureSource",
-   "line": 54,
+   "line": 65,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
   },
   {
    "fields": [],
@@ -177,29 +240,29 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 98,
+     "line": 94,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_actions_prewrite.confirmed_hosted_failure",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L94"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 128,
+     "line": 124,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L124"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 795,
@@ -207,70 +270,70 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._publish_result",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L795"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L795"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L176"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L73"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L255"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L215"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L192"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L203"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 229,
@@ -278,10 +341,10 @@
      "source": "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L229"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L229"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 516,
@@ -289,31 +352,31 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment.prepare_repair",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L516"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L516"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "__init__",
-   "line": 57,
+   "line": 68,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 59,
+     "line": 70,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L59"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L70"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L57"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L68"
   },
   {
    "fields": [],
@@ -321,118 +384,118 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 280,
+     "line": 291,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L280"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L291"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 190,
+     "line": 201,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L190"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L201"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 210,
+     "line": 221,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L210"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L221"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 193,
+     "line": 204,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "_observe",
-   "line": 62,
+   "line": 73,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L73"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 97,
+     "line": 108,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L108"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 63,
+     "line": 74,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L63"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L74"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 67,
+     "line": 78,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure.validate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L78"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 76,
+     "line": 87,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.github_transport.bind_live_pull_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L76"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L87"
     }
    ],
    "outgoing_not_shown": 0,
@@ -442,7 +505,7 @@
     "pr_number",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L62"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L73"
   },
   {
    "fields": [],
@@ -450,41 +513,41 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 97,
+     "line": 108,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L108"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "_hosted_status_is_current",
-   "line": 165,
+   "line": 176,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._hosted_status_is_current",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L176"
     }
    ],
    "outgoing_not_shown": 0,
@@ -493,7 +556,7 @@
     "head",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L165"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L176"
   },
   {
    "fields": [],
@@ -501,42 +564,42 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "read_hosted_failure",
-   "line": 183,
+   "line": 194,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 190,
+     "line": 201,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L190"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L201"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 184,
+     "line": 195,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L195"
     }
    ],
    "outgoing_not_shown": 0,
@@ -545,7 +608,7 @@
     "metadata",
     "pr_number"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L183"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L194"
   },
   {
    "fields": [],
@@ -553,62 +616,62 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "register",
-   "line": 192,
+   "line": 203,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 198,
+     "line": 209,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.RegisteredCIFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L209"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L192"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L203"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 193,
+     "line": 204,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.register",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L192"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L203"
     }
    ],
    "outgoing_not_shown": 0,
@@ -617,7 +680,7 @@
     "pr_number",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L192"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L203"
   },
   {
    "fields": [],
@@ -625,17 +688,17 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 207,
@@ -643,51 +706,51 @@
      "source": "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L207"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L207"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "read_verified_failed_attempt",
-   "line": 204,
+   "line": 215,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L215"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 210,
+     "line": 221,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L210"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L221"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_verified_failed_attempt",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L215"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "attempt_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L204"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L215"
   },
   {
    "fields": [],
@@ -695,7 +758,7 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 796,
@@ -703,66 +766,66 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._publish_result",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L796"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L796"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli._publish_result.verify_both",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L807"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L807"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L54"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L65"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "bind_publisher_reader",
-   "line": 216,
+   "line": 227,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 233,
+     "line": 244,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "target": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L244"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 287,
+     "line": 298,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L287"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L298"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 235,
+     "line": 246,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "target": "agent_os_execution_service.ckr6_production.host.TrustedTaskMetadata",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L246"
     }
    ],
    "outgoing_not_shown": 0,
@@ -771,7 +834,7 @@
     "service",
     "task_metadata"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L216"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L227"
   },
   {
    "fields": [],
@@ -779,59 +842,59 @@
    "id": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
    "incoming": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 287,
+     "line": 298,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L287"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L298"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "read",
-   "line": 244,
+   "line": 255,
    "outgoing": [
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L255"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 280,
+     "line": 291,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource._observe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L280"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L291"
     },
     {
-     "commit": "c189f91b36ff63a48dab28f3859f613fa66110b0",
+     "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.bind_publisher_reader.read",
      "target": "agent_os_execution_service.ckr6_production.debugging.VerifiedDebuggingFailure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L255"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "attempt_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/c189f91b36ff63a48dab28f3859f613fa66110b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L244"
+   "url": "https://github.com/Blummer92/agent-os/blob/0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L255"
   }
  ]
 }
