@@ -3081,6 +3081,61 @@ def verify_lesson_binding(receipt: dict, publish: object, result: dict,
     return publish
 
 
+def _cli_lesson_propose(args: argparse.Namespace) -> dict:
+    """Automatically stage the finished lesson for owner review, never write Notion."""
+    _require_trusted_event()
+    event = _read_json(args.event)
+    receipt = _read_json(args.receipt)
+    raw = Path(args.result).read_bytes()
+    if not 0 < len(raw) <= _MAX_JSON_BYTES:
+        raise HostedWriterBlocked("hosted-writer-lesson-input-invalid")
+    result = json.loads(raw)
+    if type(result) is not dict or type(receipt) is not dict or not receipt_is_admitted(receipt, event):
+        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
+    lesson = result.get("lesson")
+    if not lesson:
+        return {"status": _safe_code(result.get("lesson_status") or "no-lesson"),
+                "proposed": False}
+    patch = Path(args.patch).read_bytes()
+    if len(patch) > _MAX_PATCH_BYTES:
+        raise HostedWriterBlocked("hosted-writer-lesson-unbound")
+    published = verify_lesson_binding(
+        receipt, _read_json(args.publish_result), result,
+        hashlib.sha256(raw).hexdigest(), hashlib.sha256(patch).hexdigest())
+    from scripts.agent_os_notion_lessons_write.lesson_approval import _build, _checked
+    proposal_lesson = dict(lesson)
+    proposal_lesson.pop("_diff_objective_mismatch", None)
+    if isinstance(proposal_lesson.get("Applies To"), list):
+        proposal_lesson["Applies To"] = tuple(proposal_lesson["Applies To"])
+    mismatch = _mismatch_or_none(lesson.get("_diff_objective_mismatch"))
+    _append_mismatch(proposal_lesson, mismatch)
+    if validate_lesson(proposal_lesson, changed_paths=published["changed_paths"]):
+        raise HostedWriterBlocked("hosted-writer-lesson-proposal-invalid")
+    new_head = published["new_head"]
+    pr = receipt["pr_number"]
+    url = f"https://github.com/{GITHUB_REPOSITORY}/pull/{pr}"
+    # Evidence is limited to the verified publish receipt; QA remains pending.
+    evidence = {
+        "finding": "Coding task yielded a reusable agent-authored lesson",
+        "finding_url": url,
+        "fix": "Hosted writer completed and published a bounded patch",
+        "fix_commit": new_head,
+        "verification": "Patch published; exact-head independent QA remains pending",
+        "verification_url": url,
+    }
+    proposal = _build(pr, new_head, evidence, proposal_lesson, automatic=True)
+    body = _checked(proposal)
+    token = os.getenv("GITHUB_TOKEN", "")
+    if not token:
+        raise HostedWriterBlocked("hosted-writer-lesson-proposal-token-missing")
+    status, _ = _http_json(_github_api_request(
+        token, "POST", f"issues/{pr}/comments", {"body": body}))
+    if status not in (200, 201):
+        raise HostedWriterBlocked("hosted-writer-lesson-proposal-comment-failed")
+    return {"status": "pending-owner-approval", "proposed": True,
+            "pr_number": pr, "head_sha": new_head, "digest": proposal.digest}
+
+
 def _cli_lesson_write(args: argparse.Namespace) -> dict:
     """Publish-job leg: agent-authored lesson (from writer result) to Notion.
 
@@ -3437,6 +3492,8 @@ def main(argv: list[str] | None = None) -> int:
     output.add_argument("--check-only", action="store_true")
     for name in ("canary", "provider-probe", "notion-probe", "lesson-canary"):
         sub.add_parser(name)
+    lp = sub.add_parser("lesson-propose")
+    required(lp, "--event", "--result", "--receipt", "--patch", "--publish-result")
     lw = sub.add_parser("lesson-write")
     required(lw, "--event", "--result", "--receipt", "--patch",
              "--publish-result")
@@ -3449,7 +3506,8 @@ def main(argv: list[str] | None = None) -> int:
                   "provider-probe": _cli_provider_probe,
                   "notion-probe": _cli_notion_probe,
                   "lesson-canary": _cli_lesson_canary,
-                  "lesson-write": _cli_lesson_write}[args.mode](args)
+                  "lesson-write": _cli_lesson_write,
+                  "lesson-propose": _cli_lesson_propose}[args.mode](args)
     except Exception as exc:
         # F55: surface the bounded refusal code (ckr6-guidance-required,
         # ckr6-failed-repair-reentry-unconnected, ...), not one generic
