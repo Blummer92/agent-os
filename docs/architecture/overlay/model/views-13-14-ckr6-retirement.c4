@@ -69,7 +69,7 @@ model {
   v13_dead = code "13 - Retired revalidator test fixture" {
     #unknown
     description "Deleted production CLI retained only for historical regression identities."
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/tests/retired_ckr6_gate_revalidate.py#L528 "source af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/tests/retired_ckr6_gate_revalidate.py#L528 "source e8aaecd0"
   }
   v13_retired = state "MISSING: post-commit mutation gate job" {
     #missing
@@ -164,17 +164,17 @@ model {
   v14_signed_status = object "14 - Protected signed QA status" {
     #source_defined
     description "Authenticated QA App projection on exact head, not generic green CI."
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_status_publisher.py#L188 "source af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_status_publisher.py#L188 "source e8aaecd0"
   }
   v14_status_event = workflow "14 - Hosted QA status observer" {
     #source_defined
     description "On status event, trusted main reader rechecks QA publisher and live PR."
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L36 "source af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-prewrite.yml#L36 "source e8aaecd0"
   }
   v14_hosted_qa = method "14 - observe_signed_qa" {
     #source_defined
     description "Verify configured QA App identity, exact head and status; return pass/fail only."
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L45 "source af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L45 "source e8aaecd0"
   }
   v14_unproven = state "UNKNOWN: hosted publisher consumes protected completion" {
     #unknown
@@ -239,11 +239,11 @@ model {
   }
   v14_signed_status -> v14_status_event "SOURCE-DEFINED: status event wakes hosted observer" {
     #source_defined
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L13 "call af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-prewrite.yml#L13 "call e8aaecd0"
   }
   v14_status_event -> v14_hosted_qa "SOURCE-DEFINED: re-reads trusted status and live PR" {
     #source_defined
-    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L63 "call af68d647"
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-prewrite.yml#L63 "call e8aaecd0"
   }
   v14_ci -> v14_full "SOURCE-DEFINED: defines comparison job" {
     #source_defined
