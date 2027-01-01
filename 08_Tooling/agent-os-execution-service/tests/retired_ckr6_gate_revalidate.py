@@ -1,4 +1,4 @@
-"""Request an exact-head PR gate rerun after a relevant trusted CKR6 comment.
+"""Historical post-commit revalidator preserved only for retired-contract tests.
 
 This lane never manufactures an initial workflow run, a check, or admission.
 Learning-only comments and unbound issue-level preflights are not PR mutations.
@@ -16,20 +16,20 @@ import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 
-from .ckr6_github_bridge import (
+from agent_os_execution_service.ckr6_github_bridge import (
     CKR6_PRODUCER_ACCOUNT_ID as BOT_ID,
     CKR6_RESULT_MARKER as RESULT_MARKER,
     envelope_from_event,
     parse_ckr6_result_comment,
 )
-from .ckr6_github_reader import (
+from agent_os_execution_service.ckr6_github_reader import (
     _MAX_RESPONSE_BYTES, _COMMENT_PAGE_SIZE as COMMENT_PAGE_SIZE,
     _MAX_COMMENT_PAGES as MAX_COMMENT_PAGES, read_bounded_comment_pages,
 )
 
 # Target interpretation is owned by the gate this lane reruns; never keep a
 # second, divergent PR/head grammar here.
-from .ckr6_mutation_gate import (
+from agent_os_execution_service.ckr6_mutation_gate import (
     BOUNDARY_OPERATIONS as MUTATION_OPERATIONS,
     DEFAULT_ALLOWED_ACTOR_ID as OWNER_ID,
     _HEAD_REFERENCE_RE as SHA_REFERENCE,

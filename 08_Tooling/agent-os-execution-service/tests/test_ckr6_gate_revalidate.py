@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_os_execution_service import ckr6_gate_revalidate as r
+import retired_ckr6_gate_revalidate as r
 from agent_os_execution_service import ckr6_github_bridge as _bridge
 from agent_os_execution_service import ckr6_mutation_gate as _gate
 

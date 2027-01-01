@@ -37,7 +37,6 @@ AUTHORITY_PATHS = frozenset({
     "scripts/agent_os_ci_test_completeness.py",
     "scripts/agent_os_ci_junit_diff.py",
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
-    "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
     "scripts/agent_os_frontend_checks.py",
     # The required duplicate-code gate and the scanner evidence it trusts.
     "scripts/advisory_evidence_guard.py",
@@ -62,15 +61,10 @@ AUTHORITY_PREFIXES = (
     "scripts/agent_os_required_check/",
     ".github/actions/",
     ".github/workflows/",
-    # The CKR6 mutation gate and comment revalidation entry modules are listed
-    # in AUTHORITY_PATHS, but protecting only the entry points leaves their
-    # transitive import closure open: the pull_request gate job installs and
-    # executes these packages from the PR head, so a PR that modified any
-    # module the gate imports (the trusted-read layer, the envelope parser,
-    # or anything they reach) would change the gate's decision inputs while
-    # the publisher certified the change. Every repo package that executes on
-    # import of the two entry modules is therefore authority-covered. The
-    # regression test recomputes the live import closure and fails on drift.
+    # CKR6 request admission still runs inside prewrite and host readers.
+    # Treat all transitive service dependencies as authority-sensitive;
+    # the deleted post-commit rerun module is test-only and not a CI source.
+    # The regression test recomputes the live admission import closure.
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/",
     "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/",
     "08_Tooling/workflow-scheduler/src/workflow_scheduler/",

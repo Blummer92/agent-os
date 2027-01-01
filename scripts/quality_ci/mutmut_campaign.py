@@ -36,11 +36,11 @@ LANES = {
         "intent": "valid verified source references render correctly",
     },
     "negative": {
-        "module": PACKAGE + ".ckr6_gate_revalidate",
-        "source": "src/" + PACKAGE + "/ckr6_gate_revalidate.py",
-        "tests": [SERVICE + "/tests/test_ckr6_gate_revalidate.py"],
-        "functions": ["triggered", "select_run"],
-        "intent": "untrusted and mismatched trigger or run evidence is refused",
+        "module": PACKAGE + ".ckr6_mutation_gate",
+        "source": "src/" + PACKAGE + "/ckr6_mutation_gate.py",
+        "tests": [SERVICE + "/tests/test_ckr6_mutation_gate.py"],
+        "functions": ["_trusted_boundary_requests", "evaluate_mutation_boundary"],
+        "intent": "current request admission rejects untrusted, stale and wrong-head evidence",
     },
 }
 
