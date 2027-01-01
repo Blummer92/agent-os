@@ -385,3 +385,23 @@ def test_trusted_reconcile_never_auto_retries_without_opt_in(host):
     assert code == 0 and outcome["state"] == "validation-failed"
     assert run.installed_assignment().worker_request == run.first_request
     assert len(run.launches()) == 1
+
+
+def test_automatic_repair_refuses_dirty_or_unsynchronized_checkout_without_a_new_claim(host):
+    run = host(Repairing)
+    run.publish_b()
+    run.reconcile()
+    run.red_validation(B)
+    run.world.tick()
+    code, (outcome,) = run.command("reconcile", AGENT_OS_CKR6_AUTO_REPAIR="enabled")
+    assert code == 1 and outcome["state"] == "auto-repair-pending", outcome
+    assert outcome["reason"] == "ckr6-repair-checkout-not-at-failed-head"
+    assert run.installed_assignment().worker_request == run.first_request
+    assert len(run.launches()) == 1
+
+
+def test_invalid_automatic_repair_configuration_is_rejected_before_reconcile(host):
+    run = host(Repairing)
+    code, (outcome,) = run.command("reconcile", AGENT_OS_CKR6_AUTO_REPAIR="maybe")
+    assert code != 0 and outcome["reason"] == "ckr6-auto-repair-mode-invalid"
+    assert len(run.launches()) == 0
