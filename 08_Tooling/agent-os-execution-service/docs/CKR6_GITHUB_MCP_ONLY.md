@@ -111,7 +111,7 @@ are separate from ChatGPT's GitHub-only *knowledge preflight*.
 
 The task digest is SHA-256 of the exact UTF-8 CKR6 request comment, including
 its prefix. No receipt grants repository write, merge, execution or Notion
-authority. The post-commit mutation gate independently checks the new head.
+authority. Exact-head validation and independent QA check the new head.
 
 This Actions route is the deployed-path candidate: `prewrite_decision` →
 receipt guard → protected host re-running `prewrite_decision` to exact
