@@ -416,13 +416,14 @@ class Ckr6AutonomyService:
         if step is None:
             return None
         outcome = ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
-        if step.state in _PUBLISHED_HEAD_STATES:
-            validation = self._unvalidated_head(pr_number, outcome)
-            if validation is not None:
-                return validation
-            if step.state == "awaiting-governed-merge":
-                # CI is additional technical evidence, not the signed QA verdict.
-                return self._technical_qa_result(pr_number, outcome) or outcome
+        if step.state not in _PUBLISHED_HEAD_STATES:
+            return outcome
+        validation = self._unvalidated_head(pr_number, outcome)
+        if validation is not None:
+            return validation
+        if step.state == "awaiting-governed-merge":
+            # Technical CI never substitutes for protected signed QA.
+            return self._technical_qa_result(pr_number, outcome) or outcome
         return outcome
 
     def _unvalidated_head(self, pr_number: int, outcome: ReconcileOutcome) -> ReconcileOutcome | None:
@@ -473,23 +474,21 @@ class Ckr6AutonomyService:
         run = self._latest_run(pull, TECHNICAL_QA_WORKFLOW_FILE)
         if run is None:
             return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-run-missing")
-        run_id = run.get("id")
+        run_id, attempt = run.get("id"), run.get("run_attempt")
         if (type(run_id) is not int or run_id < 1
-                or run.get("head_sha") != head
-                or run.get("path") != f".github/workflows/{TECHNICAL_QA_WORKFLOW_FILE}"
-                or run.get("event") != "pull_request"):
+                or type(attempt) is not int or attempt < 1):
             return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-run-unverified")
         if run.get("status") != "completed":
             return ReconcileOutcome(pr_number, "technical-qa-pending", head, f"ckr6-qa-run-pending: {run_id}")
         if run.get("conclusion") != "success":
             return ReconcileOutcome(pr_number, "technical-qa-failed", head, f"ckr6-qa-run-failed: {run_id}")
-        jobs = self._transport.list_run_jobs(str(run_id))
+        jobs = self._transport.list_run_jobs(str(run_id), attempt=attempt)
         matched = {name: [job for job in jobs if job.get("name") == name]
                    for name in _TECHNICAL_QA_JOBS}
         if (any(len(rows) != 1 for rows in matched.values())
                 or any(row.get("status") != "completed"
                        or row.get("conclusion") != "success"
-                       or row.get("run_attempt", run.get("run_attempt")) != run.get("run_attempt")
+                       or row.get("run_attempt") != attempt
                        for rows in matched.values() for row in rows)):
             return ReconcileOutcome(pr_number, "technical-qa-pending", head, f"ckr6-qa-jobs-unverified: {run_id}")
         # A head move or run rerun during observation invalidates this read.
@@ -633,7 +632,12 @@ class Ckr6AutonomyService:
 
         run_id = max((r["id"] for r in listing["workflow_runs"] if this_pr(r)),
                      default=None)
-        return None if run_id is None else self._transport.read_workflow_run(str(run_id))
+        if run_id is None:
+            return None
+        # A list result does not authenticate a later live read. Both must
+        # identify this PR, head, branch and workflow.
+        run = self._transport.read_workflow_run(str(run_id))
+        return run if run.get("id") == run_id and this_pr(run) else None
 
     def _withdraw_if_revoked(self, repository: str, pr_number: int) -> ReconcileOutcome | None:
         """Invalidate published results once the owner revokes the grant.

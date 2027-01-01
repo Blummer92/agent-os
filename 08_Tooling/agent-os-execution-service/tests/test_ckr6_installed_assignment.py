@@ -1264,27 +1264,36 @@ def test_unfinished_validation_is_not_reported_as_ready(host):
 
 
 
-@pytest.mark.parametrize("evidence,expected_state,reason", [
-    ("missing", "technical-qa-pending", "ckr6-qa-run-missing"),
-    ("running", "technical-qa-pending", "ckr6-qa-run-pending"),
-    ("failure", "technical-qa-failed", "ckr6-qa-run-failed"),
-    ("skipped-job", "technical-qa-pending", "ckr6-qa-jobs-unverified"),
-    ("wrong-run", "technical-qa-pending", "ckr6-qa-run-unverified"),
-])
-def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
-        host, monkeypatch, evidence, expected_state, reason):
+
+def _retained_qa_run(run):
+    """One technical-CI fixture, never a signed QA verdict."""
     from agent_os_execution_service.ckr6_production import autonomous_service as lifecycle
 
-    run = host()
-    run.publish_b()
-    assert run.deliver_signed_qa() == (0, "qa-attested")
-    qa_file = lifecycle.TECHNICAL_QA_WORKFLOW_FILE
-    qa = run.world.gh.check(qa_file, B, "success")
+    qa = run.world.gh.check(lifecycle.TECHNICAL_QA_WORKFLOW_FILE, B, "success")
     run.world.gh.jobs[qa["id"]] = [
         {"name": name, "status": "completed", "conclusion": "success",
          "run_attempt": qa["run_attempt"]}
         for name in lifecycle._TECHNICAL_QA_JOBS
     ]
+    return qa
+
+
+@pytest.mark.parametrize("evidence,expected_state,reason", [
+    ("missing", "technical-qa-pending", "ckr6-qa-run-missing"),
+    ("running", "technical-qa-pending", "ckr6-qa-run-pending"),
+    ("failure", "technical-qa-failed", "ckr6-qa-run-failed"),
+    ("skipped-job", "technical-qa-pending", "ckr6-qa-jobs-unverified"),
+    ("stale-attempt", "technical-qa-pending", "ckr6-qa-jobs-unverified"),
+    ("missing-attempt", "technical-qa-pending", "ckr6-qa-run-unverified"),
+    ("wrong-run", "technical-qa-pending", "ckr6-qa-run-missing"),
+])
+def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
+        host, monkeypatch, evidence, expected_state, reason):
+    run = host()
+    run.publish_b()
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    qa = _retained_qa_run(run)
+    qa_file = "agent-os-ckr6-mutation-gate.yml"
     if evidence == "missing":
         run.world.gh.checks.pop((qa_file, B))
         original = run.world.gh.workflow_runs
@@ -1297,6 +1306,10 @@ def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
         qa["conclusion"] = "failure"
     elif evidence == "skipped-job":
         run.world.gh.jobs[qa["id"]][0]["conclusion"] = "skipped"
+    elif evidence == "stale-attempt":
+        qa["run_attempt"] += 1
+    elif evidence == "missing-attempt":
+        qa.pop("run_attempt")
     elif evidence == "wrong-run":
         qa["path"] = ".github/workflows/unrelated.yml"
     run.world.tick()
@@ -1307,18 +1320,11 @@ def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
 
 
 def test_retained_exact_head_ci_pass_releases_only_after_signed_qa(host):
-    from agent_os_execution_service.ckr6_production import autonomous_service as lifecycle
-
     run = host()
     run.publish_b()
     assert run.reconcile()[0] == "qa-pending"
-    # A passing simulated technical CI does not create the signed verdict.
-    qa = run.world.gh.check(lifecycle.TECHNICAL_QA_WORKFLOW_FILE, B, "success")
-    run.world.gh.jobs[qa["id"]] = [
-        {"name": name, "status": "completed", "conclusion": "success",
-         "run_attempt": qa["run_attempt"]}
-        for name in lifecycle._TECHNICAL_QA_JOBS
-    ]
+    # Technical CI cannot mint a signed verdict.
+    _retained_qa_run(run)
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     run.world.tick()
