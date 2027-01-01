@@ -266,3 +266,33 @@ pretending a challenge ran.
 Disable `AGENT_OS_CKR6_HOSTED_WRITER_ENABLED`, or revert the hosted jobs and
 `ckr6_actions_hosted_writer.py`. Existing CKR6, Scheduler, protected-host, and
 publisher behavior is unchanged. Claim refs already created stay as fences.
+
+## Automatic hosted QA repair (one-time owner delegation)
+
+After PR #4571 is merged into main, configure an Actions secret named
+AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN, containing a GitHub token owned by
+the existing authorized repository owner, permitted to read this repo's
+Actions/checks/statuses and post PR issue comments. Set repository variables
+AGENT_OS_CKR6_HOSTED_WRITER_ENABLED=true and AGENT_OS_CKR6_AUTO_REPAIR_ENABLED=true.
+This is one-time delegation, not a new comment or model prompt for every QA run.
+Do not give this token to a coding provider. Revoke the token or set
+AGENT_OS_CKR6_AUTO_REPAIR_ENABLED=false to stop new automatic retries.
+
+The main-owned agent-os-ckr6-auto-repair.yml workflow wakes only for a failed
+hosted Validation workflow_dispatch. It re-reads the exact run and allowlisted
+failed code jobs, current PR, original immutable owner selector and bot-authored
+writer publication (including its unchanged file-set digest). It reserves one
+create-only claim ref and, using the owner token only in separate comment
+steps, submits a canonical CKR6 failed-repair request. It waits for canonical
+producer proof and current-head admission, then posts the verified existing
+begin-coding repair selector. The existing prewrite, Scheduler worker, patch
+publisher and Validation workflow perform the repair and repeat. At most
+three repair iterations are admitted per original writer publication lineage.
+Replayed events, moved heads, ambiguous writes, missing owner token, changed
+scope, stale requests, or unverified failures stop without launching a coder.
+
+Passing code CI does not create signed QA, approve Notion lessons, or merge.
+The protected independent QA App and owner-approved lesson and merge
+policies remain separate. This workflow cannot execute live until it is on
+main and the owner explicitly configures the one-time delegation. CI tests
+source contracts but does not prove live GitHub token, provider, or model use.
