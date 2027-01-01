@@ -1,8 +1,6 @@
 """Workflow QA evidence must have a live, explicit PR association."""
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
