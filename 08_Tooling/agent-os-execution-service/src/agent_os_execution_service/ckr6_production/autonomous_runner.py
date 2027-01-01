@@ -31,16 +31,11 @@ _RETRYABLE = frozenset({
     "ckr6-aggregate-success-unconfirmed",
     "ckr6-dispatch-store-unavailable",
     "ckr6-aggregate-producer-run-failed",
-    "ckr6-aggregate-gate-rerun-pending",
-    "ckr6-aggregate-gate-run-not-runnable",
+    "ckr6-aggregate-post-publish-check-unavailable",
 })
 _SAFE_LOCAL = frozenset({"ckr6-direct-evaluation-unavailable", "ckr6-direct-evaluation-incomplete"})
 # The producer run completed unsuccessfully: request a NEW run, never reuse it.
 _REPRODUCE = frozenset({"ckr6-aggregate-producer-run-failed"})
-
-
-class GateRunNotRunnable(RuntimeError):
-    """The exact-head gate did not execute a runnable workflow attempt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +130,8 @@ def run_once(
     ``stage`` pins the step to ``produce`` (producer workflow) or ``publish``
     (host aggregate). ``on_produced`` receives the durably stored receipt so the
     producer run can attach exactly those bytes as its artifact.
-    ``after_publish`` asks the existing required checks to re-read the accepted
-    head; until it succeeds the head stays queued for another attempt.
+    ``after_publish`` rechecks the trusted current-head authorization;
+    until it succeeds the head stays queued for another attempt.
     """
     claim = dispatcher.claim(repository=repository, pr_number=pr_number, now=now,
                              lease_seconds=lease_seconds, max_attempts=max_attempts,
@@ -196,10 +191,8 @@ def run_once(
             require_current_completion()
             try:
                 after_publish(claim.head_sha)
-            except GateRunNotRunnable:
-                raise AggregateBlocked("ckr6-aggregate-gate-run-not-runnable") from None
             except Exception:
-                raise AggregateBlocked("ckr6-aggregate-gate-rerun-pending") from None
+                raise AggregateBlocked("ckr6-aggregate-post-publish-check-unavailable") from None
         require_current_completion()
         dispatcher.completed(claim, verify_published=confirm)
         return CycleOutcome("verified-current-head", claim.head_sha, claim.attempt)

@@ -34,18 +34,13 @@ def evaluate(service, sim, *, event=None, graph=None):
 def test_changed_head_candidates_preserve_prior_context_without_posting(tmp_path):
     service, sim, request_id = previous(tmp_path)
     plan = evaluate(service, sim)
-    assert plan.reason == "owner-review-required"
+    assert plan.reason == "head-change-no-new-request-required"
     assert plan.previous_request_id == request_id
-    request = _command_payload(plan.command[len(COMMAND_PREFIX):])
-    assert request["operation"] == "issue-start"
-    assert request["issue_number"] == 4026
-    assert f"PR #{PR}" in request["task_reference"]
-    assert HEAD_B in request["task_reference"] and HEAD_A not in request["task_reference"]
-    assert request["known_knowledge_refs"] == ["LL-1"]
     assert plan.summary() == {
-        "reason": "owner-review-required", "pr_number": PR, "issue_number": 4026,
-        "head_sha": HEAD_B, "previous_request_id": request_id, "candidate_prepared": True,
-        "request_posted": False,
+        "reason": "head-change-no-new-request-required",
+        "pr_number": PR, "issue_number": 4026,
+        "head_sha": HEAD_B, "previous_request_id": request_id,
+        "candidate_prepared": False, "request_posted": False,
     }
     assert evaluate(service, sim) == plan and sim.posts == 1
 
@@ -55,7 +50,7 @@ def test_first_head_without_owner_request_is_reported_not_guessed(tmp_path):
     publish_pr_head(sim, clock, HEAD_B)
     sim.pulls[PR]["base"] = {**sim.pulls[PR]["base"], "ref": "main"}
     plan = evaluate(service, sim)
-    assert plan.reason == "ckr6-request-missing" and plan.command is None and sim.posts == 0
+    assert plan.reason == "ckr6-request-missing" and sim.posts == 0
 
 
 def test_current_request_is_not_superseded(tmp_path):
@@ -76,14 +71,14 @@ def test_live_linkage_is_required(tmp_path, body, expected):
     service, sim, _ = previous(tmp_path)
     sim.pulls[PR]["body"] = body
     plan = evaluate(service, sim)
-    assert plan.reason == expected and plan.command is None and sim.posts == 1
+    assert plan.reason == expected and sim.posts == 1
 
 
 @pytest.mark.parametrize("action", ["closed", None, {}])
 def test_unrelated_event_does_not_read(tmp_path, action):
     service, sim, _ = previous(tmp_path)
     plan = evaluate(service, sim, event={"action": action}, graph=object())
-    assert plan.reason == "event-not-applicable" and plan.command is None and sim.posts == 1
+    assert plan.reason == "event-not-applicable" and sim.posts == 1
 
 
 def test_old_event_is_stale(tmp_path):
@@ -91,21 +86,21 @@ def test_old_event_is_stale(tmp_path):
     event = {"action": "synchronize", "pull_request": deepcopy(sim.pulls[PR])}
     event["pull_request"]["head"]["sha"] = HEAD_A
     plan = evaluate(service, sim, event=event)
-    assert plan.reason == "pr-head-not-current" and plan.command is None and sim.posts == 1
+    assert plan.reason == "pr-head-not-current" and sim.posts == 1
 
 
 def test_missing_observation_is_not_replaced_with_event_timestamp(tmp_path):
     service, sim, _ = previous(tmp_path)
     sim.workflow_runs.pop()
     plan = evaluate(service, sim)
-    assert plan.reason == "ckr6-head-proposal-unproven" and plan.command is None
+    assert plan.reason == "ckr6-head-proposal-unproven"
 
 
 def test_unanswered_previous_result_is_not_a_template(tmp_path):
     service, sim, _ = previous(tmp_path)
     sim.comments = [x for x in sim.comments if x["user"]["login"] != "github-actions[bot]"]
     plan = evaluate(service, sim)
-    assert plan.reason == "previous-admission-unverified" and plan.command is None
+    assert plan.reason == "head-change-no-new-request-required" and sim.posts == 1
 
 
 def test_fork_event_cannot_reach_api(tmp_path):
@@ -113,7 +108,7 @@ def test_fork_event_cannot_reach_api(tmp_path):
     event = {"action": "opened", "pull_request": deepcopy(sim.pulls[PR])}
     event["pull_request"]["head"]["repo"]["full_name"] = "other/agent-os"
     plan = evaluate(service, sim, event=event, graph=object())
-    assert plan.reason == "pr-identity-invalid" and plan.command is None
+    assert plan.reason == "pr-identity-invalid"
 
 
 def test_old_negative_materiality_is_not_copied(tmp_path):
@@ -123,9 +118,8 @@ def test_old_negative_materiality_is_not_copied(tmp_path):
     # Model an authenticated old request with an explicit nonmaterial signal.
     row["body"] = COMMAND_PREFIX + json.dumps(payload | {"specialized_knowledge_required": False})
     plan = evaluate(service, sim)
-    assert plan.reason == "owner-review-required"
-    candidate = _command_payload(plan.command[len(COMMAND_PREFIX):])
-    assert "specialized_knowledge_required" not in candidate and sim.posts == 1
+    assert plan.reason == "head-change-no-new-request-required"
+    assert plan.summary()["candidate_prepared"] is False and sim.posts == 1
 
 
 def test_moved_head_on_reread_discards_candidate(tmp_path, monkeypatch):
@@ -135,13 +129,13 @@ def test_moved_head_on_reread_discards_candidate(tmp_path, monkeypatch):
     def read(number):
         value = original(number)
         pulls.append(number)
-        if len(pulls) == 2:
+        if len(pulls) == 1:
             value["head"]["sha"] = HEAD_A
         return value
     monkeypatch.setattr(service.transport, "read_pull", read)
     plan = evaluate(service, sim)
-    assert len(pulls) == 2
-    assert plan.reason == "pr-head-not-current" and plan.command is None and sim.posts == 1
+    assert len(pulls) == 1
+    assert plan.reason == "pr-head-not-current" and sim.posts == 1
 
 
 def test_repeated_comment_id_cannot_prepare_candidate(tmp_path, monkeypatch):
@@ -149,7 +143,7 @@ def test_repeated_comment_id_cannot_prepare_candidate(tmp_path, monkeypatch):
     rows = service.transport.read_comment_page(4026, 1)
     monkeypatch.setattr(service.transport, "read_comment_page", lambda *_: rows + rows)
     plan = evaluate(service, sim)
-    assert plan.reason == "ckr6-read-unavailable" and plan.command is None and sim.posts == 1
+    assert plan.reason == "ckr6-read-unavailable" and sim.posts == 1
 
 
 def test_workflow_pr_events_never_gain_bridge_write_permissions():

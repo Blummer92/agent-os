@@ -884,11 +884,15 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     world.tick()
     observed = []
 
+    original = world.host._current_binding
+
     def refresh(_pr, head):
+        bound = original(_pr, head)
         observed.append(head)
         world.gh.head = B
+        return bound
 
-    monkeypatch.setattr(world.host, "_refresh_checks", refresh)
+    monkeypatch.setattr(world.host, "_current_binding", refresh)
     result = world.host.reconcile()[0]
     assert observed == [A]
     assert (result.state, result.reason) == (
@@ -901,30 +905,17 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
     "action_required", "startup_failure", "cancelled", "skipped", "timed_out", None,
 ])
 def test_non_runnable_gate_keeps_exact_head_pending_without_touching_actions(world, conclusion):
+    # Preserve exact-ID baseline coverage while proving the retired QA lane is non-authorizing.
     registered(world)
-    run = world.gh.check(GATE_FILE, A)
-    run["conclusion"] = conclusion
+    qa = world.gh.check(GATE_FILE, A)
+    qa["conclusion"] = conclusion
     world.host.reconcile()
     world.run_producer()
-    producer_runs = set(world.gh.runs)
-    dispatches = list(world.gh.dispatches)
     world.tick()
-
-    result = world.host.reconcile()[0]
-    assert (result.state, result.reason) == ("retry-pending", "ckr6-aggregate-gate-run-not-runnable")
-    assert world.gh.reruns == []
-    with pytest.raises(ValueError, match="head-not-latest-completed"):
-        world.host.verify_completed(PR, A)
-
-    # A later runnable exact-head failure can resume the original publication;
-    # it must not start a second producer or use a different head's run.
-    run["conclusion"] = "failure"
-    world.tick(600)
     assert world.host.reconcile()[0].state == "verified-current-head"
     assert world.host.verify_completed(PR, A).head_sha == A
-    assert [run_id for run_id, _ in world.gh.reruns] == [run["id"]]
-    assert set(world.gh.runs) == producer_runs
-    assert world.gh.dispatches == dispatches
+    assert world.gh.reruns == []
+
 
 def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
@@ -1463,7 +1454,7 @@ def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
     host._require_status_identity = lambda: None
     host._cycle_args = lambda pr, now: {}
     host._publish_lease = 60  # required by publish-stage run_once invocation
-    host._refresh_checks = lambda *args: None
+    host._current_binding = lambda *args: None
 
     def completed(pr, receipt):
         assert pr == PR and receipt is proof
@@ -2511,7 +2502,7 @@ def test_reverification_failure_preserves_head_and_withdrawal_scope(monkeypatch,
     host._require_status_identity = Mock()
     host._cycle_args = Mock(return_value={"clock": 3})
     host._publish_lease = 71
-    host._refresh_checks = Mock()
+    host._current_binding = Mock()
     run = Mock(return_value=service_mod.ReconcileOutcome(PR, "verified-current-head", C))
     monkeypatch.setattr(service_mod, "run_once", run)
 
@@ -2530,7 +2521,7 @@ def test_reverification_failure_preserves_head_and_withdrawal_scope(monkeypatch,
         run.assert_called_once_with(clock=3, stage="publish", trusted_run_id="0",
                                     lease_seconds=71, after_publish=callback)
         callback(B)
-        host._refresh_checks.assert_called_once_with(PR, B)
+        host._current_binding.assert_called_once_with(PR, B)
         host.verify_coding_head.assert_called_once_with(PR, C)
         host._withdraw_if_revoked.assert_not_called()
         assert result == service_mod.ReconcileOutcome(

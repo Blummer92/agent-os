@@ -86,7 +86,7 @@ PATHS: dict[str, dict] = {
             ("prewrite evaluator", ["agent_os_execution_service.ckr6_actions_prewrite.main"]),
             ("prewrite decision", ["agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision"]),
             ("request scope", ["agent_os_execution_service.ckr6_actions_prewrite._request_scope"]),
-            ("final CKR6 gate", ["agent_os_execution_service.ckr6_mutation_gate.run_gate"]),
+            ("prewrite CKR6 request validation", ["agent_os_execution_service.ckr6_mutation_gate.run_gate"]),
             ("receipt guard", ["agent_os_execution_service.ckr6_actions_receipt_guard.main"]),
             ("receipt admitted", ["agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted"]),
             ("claim-bound worker", ["agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker"]),
@@ -130,8 +130,7 @@ PATHS: dict[str, dict] = {
         "stages": [
             ("pull request event", ["trigger::.github/workflows/agent-os-ckr6-mutation-gate.yml::pull_request",
                                     "trigger::.github/workflows/agent-os-ckr6-hosted-refresh.yml::pull_request"]),
-            ("mutation gate", ["agent_os_execution_service.ckr6_mutation_gate.main",
-                               "agent_os_execution_service.ckr6_mutation_gate.run_gate"]),
+            ("independent CKR6 QA", ["job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa"]),
             ("hosted refresh plan", ["agent_os_execution_service.ckr6_hosted_refresh.main",
                                      "agent_os_execution_service.ckr6_hosted_refresh.plan_refresh"]),
             ("PR refresh job", ["job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr"]),

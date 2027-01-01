@@ -31,16 +31,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ..ckr6_gate_revalidate import (
-    WORKFLOW as GATE_WORKFLOW_FILE,
-    is_runnable_gate_outcome,
-    select_run,
-)
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
-from .autonomous_runner import CycleOutcome, GateRunNotRunnable, run_once, verify_completed_head
+from .autonomous_runner import CycleOutcome, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .ci_failure_source import REQUIRED_VALIDATION_JOBS as _REQUIRED_VALIDATION_JOBS
 from .owner_authorization import OwnerAuthorizedIntake
@@ -58,7 +53,6 @@ _STATUS_PREFIX = "ckr6 receipt sha256:"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
-_AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
 # _REQUIRED_VALIDATION_JOBS is shared with repair registration
 # (ci_failure_source): a failure named here must be one prepare-repair can
 # register.
@@ -543,7 +537,7 @@ class Ckr6AutonomyService:
             outcome = run_once(
                 **self._cycle_args(pr_number, now), stage="publish",
                 trusted_run_id="0", lease_seconds=self._publish_lease,
-                after_publish=lambda accepted: self._refresh_checks(pr_number, accepted))
+                after_publish=lambda accepted: self._current_binding(pr_number, accepted))
             if (outcome.state == "verified-current-head"
                     and self._on_verified_head is not None):
                 try:
@@ -575,67 +569,22 @@ class Ckr6AutonomyService:
     def _latest_run(self, pull: Mapping[str, object], workflow: str) -> Mapping[str, object] | None:
         listing = self._transport.list_workflow_runs(workflow, {
             "event": "pull_request", "head_sha": pull["head"]["sha"], "per_page": "100"})
-        if workflow == GATE_WORKFLOW_FILE:
-            run_id = select_run(pull, listing)
-        else:
-            # The listing query is a filter, not proof: a same-head run of
-            # another branch or pull request must not mask this PR's result.
-            # Verify the fields the query cannot bind before trusting a row.
-            def this_pr(run: Mapping[str, object]) -> bool:
-                prs = run.get("pull_requests")
-                return (run.get("head_sha") == pull["head"]["sha"]
-                        and run.get("path") == f".github/workflows/{workflow}"
-                        and run.get("event") == "pull_request"
-                        and run.get("head_branch") == pull["head"]["ref"]
-                        and (not prs or any(isinstance(pr, Mapping)
-                                            and pr.get("number") == pull.get("number")
-                                            for pr in prs)))
+        # The listing query is a filter, not proof: a same-head run of
+        # another branch or pull request must not mask this PR's result.
+        # Verify the fields the query cannot bind before trusting a row.
+        def this_pr(run: Mapping[str, object]) -> bool:
+            prs = run.get("pull_requests")
+            return (run.get("head_sha") == pull["head"]["sha"]
+                    and run.get("path") == f".github/workflows/{workflow}"
+                    and run.get("event") == "pull_request"
+                    and run.get("head_branch") == pull["head"]["ref"]
+                    and (not prs or any(isinstance(pr, Mapping)
+                                        and pr.get("number") == pull.get("number")
+                                        for pr in prs)))
 
-            run_id = max((r["id"] for r in listing["workflow_runs"] if this_pr(r)),
-                         default=None)
+        run_id = max((r["id"] for r in listing["workflow_runs"] if this_pr(r)),
+                     default=None)
         return None if run_id is None else self._transport.read_workflow_run(str(run_id))
-
-    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool,
-                      recheck: Callable[[], None] | None = None) -> None:
-        """Re-run the existing mutation gate when its verdict is out of date."""
-        run = self._latest_run(pull, GATE_WORKFLOW_FILE)
-        if run is None or run.get("status") != "completed":
-            raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
-        if (run.get("conclusion") == "success") != admitted:
-            if not is_runnable_gate_outcome(run):
-                raise GateRunNotRunnable
-            if recheck is not None:
-                recheck()
-            self._transport.rerun_workflow_run(str(run["id"]))
-
-    def _refresh_checks(self, pr_number: int, head: str) -> None:
-        pull = self._transport.read_pull(pr_number)
-        if pull["head"]["sha"] != head:
-            return  # superseded; the newer head has its own work item
-        binding = self._current_binding(pr_number, head)
-
-        def recheck():
-            if self._current_binding(pr_number, head) != binding:
-                raise DispatchBlocked("ckr6-autonomy-refresh-binding-changed")
-
-        self._refresh_gate(pull, admitted=True, recheck=recheck)
-        recheck()
-        # The Validation Gate is re-run only when CKR6 was the sole reason it
-        # stayed closed: its aggregate job passed and only the final gate failed.
-        run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
-        if run is None:
-            return
-        if run.get("status") != "completed":
-            raise RuntimeError("ckr6-autonomy-validation-run-not-ready")
-        if run.get("conclusion") != "failure":
-            return
-        jobs = self._transport.list_run_jobs(str(run["id"]))
-        failed = {j.get("name") for j in jobs if j.get("conclusion") not in ("success", "skipped")}
-        aggregated = any(j.get("name") == "Run aggregate validation"
-                         and j.get("conclusion") == "success" for j in jobs)
-        if aggregated and failed == {_AGGREGATE_GATE_JOB}:
-            recheck()
-            self._transport.rerun_workflow_run(str(run["id"]), failed_jobs_only=True)
 
     def _withdraw_if_revoked(self, repository: str, pr_number: int) -> ReconcileOutcome | None:
         """Invalidate published results once the owner revokes the grant.
@@ -661,9 +610,6 @@ class Ckr6AutonomyService:
                 self._status.create_commit_status(
                     sha, state="failure", context=_CONTEXT,
                     description="ckr6 owner authorization withdrawn")
-            if pull.get("state") == "open":
-                # A closed PR has no merge to stop, and its gate cannot be re-run.
-                self._refresh_gate(pull, admitted=False)
             self._store.revoke(repository, pr_number)
             return ReconcileOutcome(pr_number, "withdrawn", head, reason)
         except Exception:
