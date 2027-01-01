@@ -10,7 +10,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_github_bridge import CKR6_PRODUCER_ACCOUNT_ID, GITHUB_REPOSITORY
 from .debugging import VerifiedDebuggingFailure
 from .github_transport import bind_live_pull_request
 
@@ -59,7 +59,8 @@ class TrustedCIFailureSource:
         self._registered: dict[str, RegisteredCIFailure] = {}
         self._lock = threading.RLock()
 
-    def _observe(self, metadata: object, pr_number: int, run_id: str) -> VerifiedDebuggingFailure | None:
+    def _observe(self, metadata: object, pr_number: int, run_id: str, *,
+                 hosted_attempt: int | None = None) -> VerifiedDebuggingFailure | None:
         if (type(pr_number) is not int or pr_number < 1
                 or type(run_id) is not str or not _ID.fullmatch(run_id)):
             raise ValueError("ci-run-identity-invalid")
@@ -78,15 +79,29 @@ class TrustedCIFailureSource:
         )
         run = self._transport.read_workflow_run(run_id)
         prs = run.get("pull_requests")
-        if (type(run.get("id")) is not int or str(run["id"]) != run_id
+        event = run.get("event")
+        if event == "pull_request":
+            bound = (run.get("head_sha") == sha and type(prs) is list
+                     and any(isinstance(pr, Mapping) and pr.get("number") == pr_number for pr in prs))
+        else:
+            # The existing hosted publisher dispatches Validation using trusted
+            # main code. Its Actions SHA is main, not the candidate. Only the
+            # workflow's authoritative status binds the dispatched attempt to
+            # the actual tested head; dispatch metadata alone cannot do so.
+            bound = (event == "workflow_dispatch" and hosted_attempt is not None
+                     and run.get("head_branch") == "main"
+                     and run.get("display_title") ==
+                     f"agent-os-hosted-validation:{pr_number}:{sha}")
+        if hosted_attempt is not None and (
+            run.get("run_attempt") != hosted_attempt
+            or not self._hosted_status_is_current(sha, run_id, hosted_attempt)
+        ):
+            return None
+        if (not bound or type(run.get("id")) is not int or str(run["id"]) != run_id
                 or type(run.get("run_attempt")) is not int or run["run_attempt"] < 1
                 or run.get("path") != _VALIDATION
-                or run.get("event") != "pull_request"
-                or run.get("head_sha") != sha
                 or run.get("status") != "completed"
-                or run.get("conclusion") != "failure"
-                or type(prs) is not list
-                or not any(isinstance(pr, Mapping) and pr.get("number") == pr_number for pr in prs)):
+                or run.get("conclusion") != "failure"):
             return None
         attempt = run["run_attempt"]
         jobs = self._transport.list_run_jobs(run_id, attempt=attempt)
@@ -125,11 +140,15 @@ class TrustedCIFailureSource:
         current = self._transport.read_workflow_run(run_id)
         if (current.get("id") != run["id"]
                 or current.get("run_attempt") != attempt
-                or current.get("head_sha") != sha
+                or current.get("head_sha") != run.get("head_sha")
+                or current.get("head_branch") != run.get("head_branch")
+                or current.get("display_title") != run.get("display_title")
                 or current.get("path") != _VALIDATION
-                or current.get("event") != "pull_request"
+                or current.get("event") != event
                 or current.get("status") != "completed"
-                or current.get("conclusion") != "failure"):
+                or current.get("conclusion") != "failure"
+                or (hosted_attempt is not None and not
+                    self._hosted_status_is_current(sha, run_id, hosted_attempt))):
             return None
         attempt_id = f"ci-{run_id}-attempt-{attempt}"
         failure = VerifiedDebuggingFailure(
@@ -142,6 +161,33 @@ class TrustedCIFailureSource:
         )
         failure.validate()
         return failure
+
+    def _hosted_status_is_current(self, head: str, run_id: str, attempt: int) -> bool:
+        rows = self._transport.read_json(
+            f"/repos/{GITHUB_REPOSITORY}/commits/{head}/statuses", {"per_page": "100"})
+        if type(rows) is not list or any(not isinstance(row, Mapping) for row in rows):
+            return False
+        # GitHub's commit-status endpoint orders newest first. Do not look
+        # past a newer matching pending/success status to accept old failure.
+        status = next((row for row in rows
+                       if row.get("context") == "agent-os/authoritative-aggregate"), None)
+        if status is None:
+            return False
+        actor = status.get("creator")
+        return (isinstance(actor, Mapping) and actor.get("id") == CKR6_PRODUCER_ACCOUNT_ID
+                and actor.get("login") == "github-actions[bot]"
+                and status.get("state") == "failure"
+                and status.get("target_url") ==
+                f"https://github.com/{GITHUB_REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}")
+
+    def read_hosted_failure(self, metadata: object, pr_number: int,
+                            attempt_id: str) -> VerifiedDebuggingFailure | None:
+        """Re-read the current hosted Validation failure, never cached job data."""
+        parts = re.fullmatch(r"ci-([1-9][0-9]{0,18})-attempt-([1-9][0-9]{0,8})", attempt_id)
+        if parts is None:
+            return None
+        run, attempt = parts.groups()
+        return self._observe(metadata, pr_number, run, hosted_attempt=int(attempt))
 
     def register(self, metadata: object, pr_number: int, run_id: str) -> VerifiedDebuggingFailure | None:
         observed = self._observe(metadata, pr_number, run_id)

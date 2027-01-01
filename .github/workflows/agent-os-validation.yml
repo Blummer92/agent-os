@@ -1,5 +1,5 @@
 name: Agent OS Validation Gate
-run-name: ${{ inputs.ready_recovery && format('agent-os-ready-recovery:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || github.event.pull_request.title || github.workflow }}
+run-name: ${{ inputs.ready_recovery && format('agent-os-ready-recovery:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || inputs.hosted_writer && format('agent-os-hosted-validation:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || github.event.pull_request.title || github.workflow }}
 
 on:
   pull_request:
@@ -21,6 +21,11 @@ on:
         description: "Exact current pull request head SHA to validate; leave blank for diagnostic dispatch"
         required: false
         type: string
+      hosted_writer:
+        description: "Bind hosted writer final-candidate run metadata to its PR and exact head"
+        required: false
+        default: false
+        type: boolean
       expected_workflow_sha:
         description: "Exact workflow revision for Ready recovery"
         required: false

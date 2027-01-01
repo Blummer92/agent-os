@@ -23,7 +23,7 @@ from .ckr6_producer_verification import MAX_AGE, ProducerUnproven, utc_time, ver
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
 
-_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})\Z", re.ASCII)
+_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})(?: repair=(?P<repair>ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]{0,8}))?\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
 
@@ -73,6 +73,34 @@ def _event_identity(event: object) -> tuple[int, str, int, int, str]:
             int(match.group("request")), match.group("task"))
 
 
+def _repair_attempt(event: object) -> str | None:
+    """Read the optional exact attempt on an authenticated owner selector."""
+    body = _record(_record(event).get("comment")).get("body")
+    match = _COMMAND.fullmatch(body) if type(body) is str else None
+    if match is None:
+        raise PrewriteBlocked("prewrite-command-invalid")
+    return match.group("repair")
+
+
+def confirmed_hosted_failure(event: object, transport: Any):
+    """Re-read actionable CI evidence for the attempt named by the owner."""
+    from .ckr6_production.ci_failure_source import TrustedCIFailureSource
+    from .ckr6_production.host import TrustedTaskMetadata
+
+    attempt = _repair_attempt(event)
+    if attempt is None:
+        return None
+    pr, head, issue, _, _ = _event_identity(event)
+    metadata = TrustedTaskMetadata(
+        task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
+        linked_issue_numbers=(issue,), task_reference=f"Hosted CI repair for PR #{pr}",
+        pr_number=pr, head_sha=head)
+    failure = TrustedCIFailureSource(transport).read_hosted_failure(metadata, pr, attempt)
+    if failure is None or failure.attempt_id != attempt or failure.head_sha != head:
+        raise PrewriteBlocked("prewrite-repair-attempt-unverified")
+    return failure
+
+
 def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
     """Recheck the live PR; the caller cannot assert the task scope."""
     row = _record(pull)
@@ -111,7 +139,8 @@ def _same_owner_comment(event_comment: Mapping[str, Any], fresh: object) -> bool
 
 
 def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
-                   request_id: int, task_hash: str, selector_at: str
+                   request_id: int, task_hash: str, selector_at: str,
+                   expected_attempt_id: str | None = None
                    ) -> tuple[int, str, str, str]:
     """Bind the immutable CKR6 command, its exact task and current PR head.
 
@@ -156,7 +185,8 @@ def _request_scope(transport: Any, *, pr: int, head: str, issue: int,
     if not request_at <= selected_at <= request_at + MAX_AGE:
         raise PrewriteBlocked("prewrite-selector-stale")
     if (envelope.repository != GITHUB_REPOSITORY
-            or envelope.operation != "issue-start"
+            or envelope.operation != ("failed-repair" if expected_attempt_id else "issue-start")
+            or envelope.attempt_id != expected_attempt_id
             or envelope.issue_number != thread
             or gate._target_pr_numbers(envelope.task_reference) != {pr}
             or heads != {head}
@@ -174,6 +204,9 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                "worker_executed": False, "merge_authorized": False}
     try:
         pr, head, expected_issue, request_id, task_hash = _event_identity(event)
+        attempt = _repair_attempt(event)
+        operation = "failed-repair" if attempt else "issue-start"
+        scope_kwargs = {"expected_attempt_id": attempt} if attempt else {}
         # The event is a selector, not evidence: independently reread the
         # immutable comment through GitHub before trusting its author or text.
         event_comment = _record(event)["comment"]
@@ -186,11 +219,12 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         thread, kind, request_at, request_body = _request_scope(
             transport, pr=pr, head=head, issue=issue,
             request_id=request_id, task_hash=task_hash,
-            selector_at=event_comment["created_at"])
+            selector_at=event_comment["created_at"], **scope_kwargs)
         verified_result_comment_id = verify_producer(
             transport, reader, thread=thread, kind=kind,
             request_id=request_id, request_created=request_at,
             request_body=request_body, selector_created=event_comment["created_at"],
+            **({"expected_operation": operation, **scope_kwargs} if attempt else {}),
         )
         # One fresh gate after producer proof. Its paginated reads can outlive
         # the selector, request or head, so recheck those before issuing a receipt.
@@ -200,7 +234,7 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             head_repository=GITHUB_REPOSITORY, head_branch=branch,
             head_sha=head,
         )
-        if (fresh.admitted is not True or fresh.operation != "issue-start"
+        if (fresh.admitted is not True or fresh.operation != operation
                 or fresh.status not in ("sufficient", "not-needed")
                 or fresh.request_comment_id != request_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
@@ -211,11 +245,13 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
         if _request_scope(
             transport, pr=pr, head=head, issue=issue,
             request_id=request_id, task_hash=task_hash,
-            selector_at=event_comment["created_at"],
+            selector_at=event_comment["created_at"], **scope_kwargs,
         ) != (thread, kind, request_at, request_body):
             raise PrewriteBlocked("prewrite-request-changed")
         if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
             raise PrewriteBlocked("prewrite-pr-changed")
+        if attempt:
+            confirmed_hosted_failure(event, transport)
         # Last read before the receipt: a different, newer applicable owner
         # request posted after the gate snapshot supersedes this admission
         # even though selector, old request and PR are unchanged.

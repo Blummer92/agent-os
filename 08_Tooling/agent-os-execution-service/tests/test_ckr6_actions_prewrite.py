@@ -7,6 +7,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from copy import deepcopy
 import hashlib
+import json
 import re
 from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 
@@ -990,3 +991,94 @@ def test_request_on_a_third_thread_is_untrusted(monkeypatch):
     result = _request_scope_decision(monkeypatch, thread=9999)
     assert result["admitted"] is False
     assert result["reason"] == "prewrite-request-untrusted"
+
+
+
+_REPAIR_ATTEMPT = "ci-1234-attempt-2"
+
+
+@pytest.mark.parametrize("request_attempt,expected", [
+    (_REPAIR_ATTEMPT, True), ("ci-1234-attempt-1", False),
+])
+def test_owner_repair_selects_only_the_matching_failed_repair_result(
+        monkeypatch, request_attempt, expected):
+    original = FakeTransport().read_comment(700)
+    original["body"] = COMMAND_PREFIX + json.dumps({
+        "issue_number": PR, "repository": REPO, "operation": "failed-repair",
+        "task_reference": f"PR #{PR} {HEAD}", "attempt_id": request_attempt,
+        "failed_hypothesis": "Validation passes",
+        "result_summary": "Unit tests failed",
+        "repair_context": "failed-pr-repair",
+    })
+    digest = hashlib.sha256(original["body"].encode()).hexdigest()
+    selected = event(body=f"/agent-os begin-coding {HEAD} issue={ISSUE} "
+                          f"request=700 task={digest} repair={_REPAIR_ATTEMPT}")
+
+    class Transport(FakeTransport):
+        def read_comment(self, number):
+            return deepcopy(original if number == 700 else selected["comment"])
+
+    observed = []
+    def prove(*_args, **kwargs):
+        observed.append(kwargs)
+        return 900
+    monkeypatch.setattr(gate, "verify_producer", prove)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: decision(operation="failed-repair"))
+    monkeypatch.setattr(gate, "confirmed_hosted_failure",
+                        lambda *_: SimpleNamespace(attempt_id=_REPAIR_ATTEMPT, head_sha=HEAD))
+    outcome = gate.prewrite_decision(selected, transport=Transport(), reader=FakeReader([]))
+    assert outcome["admitted"] is expected
+    if expected:
+        assert outcome["producer_result_comment_id"] == 900
+        assert observed[0]["expected_operation"] == "failed-repair"
+        assert observed[0]["expected_attempt_id"] == _REPAIR_ATTEMPT
+    else:
+        assert observed == []
+
+
+@pytest.mark.parametrize("first_state", ["failure", "pending", "success"])
+def test_hosted_dispatch_is_bound_to_current_exact_head_terminal_status(first_state):
+    from agent_os_execution_service.ckr6_production.ci_failure_source import TrustedCIFailureSource
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    status = {
+        "context": "agent-os/authoritative-aggregate", "state": "failure",
+        "target_url": f"https://github.com/{REPO}/actions/runs/1234/attempts/2",
+        "creator": {"login": "github-actions[bot]", "id": 41898282},
+    }
+
+    class Transport(FakeTransport):
+        def read_pull(self, number):
+            current = super().read_pull(number)
+            current["base"]["sha"] = OTHER
+            return current
+
+        def read_json(self, path, params):
+            assert path.endswith(f"/{HEAD}/statuses")
+            return [dict(status, state=first_state), status]
+
+        def read_workflow_run(self, number):
+            assert number == "1234"
+            return {
+                "id": 1234, "run_attempt": 2, "event": "workflow_dispatch",
+                "head_sha": OTHER, "head_branch": "main",
+                "display_title": f"agent-os-hosted-validation:{PR}:{HEAD}",
+                "path": ".github/workflows/agent-os-validation.yml",
+                "status": "completed", "conclusion": "failure", "pull_requests": [],
+            }
+
+        def list_run_jobs(self, number, *, attempt):
+            assert (number, attempt) == ("1234", 2)
+            return [{"name": "Run frontend checks", "conclusion": "failure", "run_attempt": 2}]
+
+    source = TrustedCIFailureSource(Transport())
+    metadata = TrustedTaskMetadata(
+        task_id="hosted-pr-4281", repository=REPO, linked_issue_numbers=(ISSUE,),
+        task_reference=f"Hosted repair PR #{PR}", pr_number=PR, head_sha=HEAD)
+    failure = source.read_hosted_failure(metadata, PR, _REPAIR_ATTEMPT)
+    if first_state == "failure":
+        assert failure is not None
+        assert (failure.attempt_id, failure.head_sha) == (_REPAIR_ATTEMPT, HEAD)
+    else:
+        assert failure is None

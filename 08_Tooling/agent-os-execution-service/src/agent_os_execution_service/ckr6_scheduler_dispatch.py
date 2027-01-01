@@ -289,19 +289,22 @@ def _result_of(proof: Any) -> dict[str, Any]:
 
 def _authenticated_result(receipt: Mapping[str, Any], event: object, transport: Any, reader: Any) -> dict:
     """Re-read the CKR6 result comment the admitted receipt names; never trust a caller-supplied result."""
-    from .ckr6_actions_prewrite import GITHUB_REPOSITORY, _event_identity, _request_scope
+    from .ckr6_actions_prewrite import GITHUB_REPOSITORY, _event_identity, _repair_attempt, _request_scope
     from .ckr6_github_bridge import CKR6_RESULT_MARKER, parse_ckr6_result_comment, select_ckr6_result_comment
 
     try:
         pr, head, issue, request_id, task_hash = _event_identity(event)
+        attempt = _repair_attempt(event)
         thread, kind, request_at, _body = _request_scope(
             transport, pr=pr, head=head, issue=issue, request_id=request_id,
-            task_hash=task_hash, selector_at=event["comment"]["created_at"])  # type: ignore[index]
+            task_hash=task_hash, selector_at=event["comment"]["created_at"],  # type: ignore[index]
+            **({"expected_attempt_id": attempt} if attempt else {}))
         comments = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
         payload = select_ckr6_result_comment(
             comments, expected_request_comment_id=request_id, expected_request_created_at=request_at,
             expected_issue_number=thread, expected_repository=GITHUB_REPOSITORY,
-            expected_operation="issue-start", expected_target_kind=kind)
+            expected_operation="failed-repair" if attempt else "issue-start",
+            expected_attempt_id=attempt, expected_target_kind=kind)
         records = [c for c in comments if isinstance(c, Mapping) and type(c.get("body")) is str
                    and c["body"].startswith(CKR6_RESULT_MARKER + "\n") and _parses_to(c["body"], payload,
                                                                                       parse_ckr6_result_comment)]

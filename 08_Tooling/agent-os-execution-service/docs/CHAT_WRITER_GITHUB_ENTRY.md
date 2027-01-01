@@ -14,9 +14,17 @@ relaunches) → existing Scheduler claim + coding provider in-job at the exact
 admitted PR head (provider holds no GitHub write token; scope is the PR's
 existing files, `.github` refused) → separate publish job applying the bounded
 patch only if the PR head is unchanged, then dispatching exact-head validation.
-A red head does not authorize hosted repair. Use the existing confirmed
-failed-attempt route; a fresh begin-coding selector cannot substitute for it.
-When both lanes are enabled, only the protected host is eligible.
+A red head does not authorize hosted repair. The owner confirms one verified
+Validation run/attempt using the same selector with an exact
+`repair=ci-<run-id>-attempt-<attempt-number>` suffix. The request ID and
+digest name the already-admitted CKR6 failed-repair request for that attempt,
+not an issue-start request. The prewrite gate independently rechecks the
+authoritative status on the exact candidate head, Validation jobs, request,
+owner confirmation, and current PR. The existing claim ref uses the failed
+attempt rather than the comment ID, so reposting confirmation cannot launch it
+again. When both lanes are enabled, the protected host remains the only
+eligible lane for ordinary selectors; the hosted-specific repair suffix
+requires the hosted lane alone.
 
 **Provider selection is explicit, never silent:** if the
 `AGENT_OS_CKR6_PROVIDER_CREDENTIAL` secret (Anthropic API key) exists, the
@@ -123,8 +131,12 @@ authorize a provider. Only the separately installed host owns that selection.
 6. The publish job posts the new head and changed paths on the PR and
    dispatches exact-head validation. That CI result is the QA evidence; an
    Actions success or a chat-agent summary cannot merge code. If validation
-   fails, the hosted lane refuses rather than launching an unconfirmed repair.
-   Continue through the existing confirmed failed-attempt route.
+   fails, prepare the existing CKR6 failed-repair request for the current
+   authoritative Validation run/attempt and wait for its trusted result. Use
+   `prepare_chat_writer_entry(..., repair_attempt_id=...)` to render the
+   selector; only posting the immutable owner selector confirms that attempt.
+   A stale run, a newer status, an unrelated failing job, a plain selector,
+   or a failed/incomplete lesson read cannot launch repair.
 
 ## Verified and unverified boundaries
 

@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
       issues: read
       pull-requests: read
     steps:
@@ -128,7 +129,8 @@ jobs:
     # the existing protected SQLite claim and credential-isolation contract.
     if: >-
       ${{ needs.prewrite-admission.result == 'success' &&
-          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' }}
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' &&
+          !contains(github.event.comment.body, ' repair=') }}
     runs-on: [self-hosted, agent-os-ckr6-protected]
     environment: agent-os-ckr6-protected
     timeout-minutes: 30
@@ -326,6 +328,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
       issues: write
       pull-requests: write
     steps:
@@ -371,6 +374,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: read
       issues: read
       pull-requests: read
     steps:
@@ -399,12 +403,13 @@ jobs:
     name: Run existing writer under the reserved claim
     needs: [prewrite-admission, hosted-preflight, hosted-claim]
     if: >-
-      ${{ needs.hosted-claim.result == 'success' }}
+      ${{ needs.hosted-claim.result == 'success' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
+      statuses: read
       issues: read
       pull-requests: read
     steps:
@@ -532,6 +537,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      statuses: read
       issues: write
       pull-requests: write
     steps:

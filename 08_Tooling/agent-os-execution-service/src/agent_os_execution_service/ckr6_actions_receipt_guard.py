@@ -10,7 +10,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .ckr6_actions_prewrite import PrewriteBlocked, _event_identity
+from .ckr6_actions_prewrite import PrewriteBlocked, _event_identity, _repair_attempt
 
 _MAX_BYTES = 1024 * 1024
 _ADMITTED_KEYS = frozenset({
@@ -71,35 +71,18 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-_REPAIR_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "error"})
-_REPAIR_SOURCES = frozenset({"check-run", "commit-status"})
+def repair_evidence_is_bound(evidence: object, receipt: object, event: object,
+                              worker_request: object) -> bool:
+    """Bind the independently read failure to the owner's exact confirmed attempt."""
+    from .ckr6_production.debugging import VerifiedDebuggingFailure
 
-
-def repair_evidence_is_bound(evidence: object, receipt: object) -> bool:
-    """Exact-head CI failure evidence for a REPAIR launch (F25/F26).
-
-    The evidence is host-read GitHub state at the admitted head: at least
-    one check run or commit status in a failing conclusion, each named and
-    bounded. It never grants authority by itself; the admitted receipt,
-    claim binding and Scheduler claim below still decide the launch.
-    """
-    if type(evidence) is not dict or set(evidence) != {"head_sha", "failures"}:
-        return False
-    if type(receipt) is not dict or evidence.get("head_sha") != receipt.get("head_sha"):
-        return False
-    failures = evidence.get("failures")
-    if type(failures) is not list or not 1 <= len(failures) <= 20:
-        return False
-    for failure in failures:
-        if type(failure) is not dict or set(failure) != {"name", "conclusion", "source"}:
-            return False
-        name = failure.get("name")
-        if (type(name) is not str or not name.strip() or len(name) > 200
-                or any(ord(char) < 32 for char in name)
-                or failure.get("conclusion") not in _REPAIR_CONCLUSIONS
-                or failure.get("source") not in _REPAIR_SOURCES):
-            return False
-    return True
+    attempt = _repair_attempt(event)
+    return (attempt is not None and type(evidence) is VerifiedDebuggingFailure
+            and evidence.attempt_id == attempt == worker_request.normalized_failure_evidence_id_or_none
+            and evidence.repository == worker_request.repository
+            and evidence.pr_number == receipt["pr_number"]
+            and evidence.issue_number == receipt["linked_issue_number"]
+            and evidence.head_sha == receipt["head_sha"])
 
 
 def require_claim_bound_worker(
@@ -130,15 +113,12 @@ def require_claim_bound_worker(
 
     if type(worker_request) is not CodingWorkerRequest:
         raise ValueError("ckr6-worker-request-invalid")
-    # A repair launch needs its own exact-attempt evidence: a fresh admitted
-    # receipt for this head (checked above) plus host-read CI failure
-    # evidence bound to that same head (F25). An issue-start receipt alone,
-    # recycled without failing-check/status evidence at the admitted head,
-    # still refuses; so does repair evidence attached to a non-repair launch.
+    # Generic red checks cannot authorize REPAIR. Require the same
+    # owner-confirmed attempt, verified failure, and worker request.
     if worker_request.operation is CodingWorkerOperation.REPAIR:
-        if not repair_evidence_is_bound(repair_evidence, receipt):
+        if not repair_evidence_is_bound(repair_evidence, receipt, event, worker_request):
             raise ValueError("ckr6-failed-repair-reentry-unconnected")
-    elif repair_evidence is not None:
+    elif repair_evidence is not None or _repair_attempt(event) is not None:
         raise ValueError("ckr6-worker-claim-mismatch")
     if (
         scheduler_claim["repository"] != "Blummer92/agent-os"

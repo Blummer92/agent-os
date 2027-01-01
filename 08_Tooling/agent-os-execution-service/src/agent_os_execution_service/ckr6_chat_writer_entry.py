@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from .ckr6_actions_prewrite import (
-    GITHUB_REPOSITORY,
+    _COMMAND, GITHUB_REPOSITORY,
     PrewriteBlocked,
     _pr_binding,
     _request_scope,
@@ -55,6 +55,7 @@ class ChatWriterEntry:
 def prepare_chat_writer_entry(
     *, calling_agent: str, pr_number: int, linked_issue_number: int,
     head_sha: str, request_comment_id: int, transport: Any,
+    repair_attempt_id: str | None = None,
 ) -> ChatWriterEntry:
     """Build a selector from *live* GitHub reads, without gaining authority.
 
@@ -98,6 +99,7 @@ def prepare_chat_writer_entry(
             transport, pr=pr_number, head=head_sha, issue=linked_issue_number,
             request_id=request_comment_id, task_hash=digest,
             selector_at=request.get("created_at", ""),
+            **({"expected_attempt_id": repair_attempt_id} if repair_attempt_id else {}),
         )
         # A moved head or changed owner request cannot produce an apparently
         # current selector. The trusted prewrite job still repeats both reads.
@@ -122,10 +124,17 @@ def prepare_chat_writer_entry(
         f"/agent-os begin-coding {head_sha} issue={linked_issue_number} "
         f"request={request_comment_id} task={digest}"
     )
+    if repair_attempt_id is not None:
+        if type(repair_attempt_id) is not str:
+            raise ChatWriterEntryBlocked("chat-writer-identity-invalid")
+        selector += f" repair={repair_attempt_id}"
+        if _COMMAND.fullmatch(selector) is None:
+            raise ChatWriterEntryBlocked("chat-writer-identity-invalid")
     return ChatWriterEntry(
         schema=_SCHEMA, calling_agent=calling_agent, repository=GITHUB_REPOSITORY,
         pr_number=pr_number, linked_issue_number=linked_issue_number,
         head_sha=head_sha, request_comment_id=request_comment_id,
         task_digest=digest, selector_comment=selector,
     )
+
 

@@ -46,7 +46,8 @@ from typing import Any, Callable
 import re  # noqa: E402  (kept apart: import-block clone gate)
 
 from .ckr6_actions_prewrite import (
-    GITHUB_REPOSITORY, _pr_binding, default_transport, prewrite_decision,
+    GITHUB_REPOSITORY, _pr_binding, _repair_attempt, confirmed_hosted_failure,
+    default_transport, prewrite_decision,
 )
 from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .coding_worker_contract import (
@@ -762,11 +763,13 @@ def reservation_ref(event: object, receipt: object) -> str:
     """Bind a persistent one-use ref to the immutable owner task and PR head."""
     if not receipt_is_admitted(receipt, event):
         raise HostedWriterBlocked("native-claim-ckr6-unverified")
+    attempt = _repair_attempt(event)
     return "refs/heads/agent-os-claims/" + _digest(
-        "agent-os-native-claim:v1", GITHUB_REPOSITORY,
+        "agent-os-native-repair-claim:v1" if attempt else "agent-os-native-claim:v1",
+        GITHUB_REPOSITORY,
         str(receipt["linked_issue_number"]),  # type: ignore[index]
         str(receipt["pr_number"]), receipt["head_sha"],  # type: ignore[index]
-        receipt["task_digest"])  # type: ignore[index]
+        attempt or receipt["task_digest"])  # type: ignore[index]
 
 
 def reserve_once(event: object, receipt: object, *, source_sha: object,
@@ -878,7 +881,8 @@ def task_identity(receipt: dict) -> dict[str, str]:
 
 
 def build_worker_request(receipt: dict, allowed_paths: tuple[str, ...],
-                         operation: CodingWorkerOperation = CodingWorkerOperation.IMPLEMENT) -> CodingWorkerRequest:
+                         operation: CodingWorkerOperation = CodingWorkerOperation.IMPLEMENT,
+                         *, attempt_id: str | None = None) -> CodingWorkerRequest:
     if not allowed_paths:
         raise HostedWriterBlocked("hosted-writer-scope-empty")
     if not all(_publishable_path(p, allowed_paths) for p in allowed_paths):
@@ -892,6 +896,7 @@ def build_worker_request(receipt: dict, allowed_paths: tuple[str, ...],
         base_sha=receipt["head_sha"],
         workspace_identity=f"workspace:{ident['task_id']}",
         operation=operation,
+        normalized_failure_evidence_id_or_none=attempt_id,
         implementation_packet_source_identity=f"packet:{receipt['task_digest'][:32]}",
         executor_handoff_id=f"handoff:{receipt['task_digest'][:32]}",
         allowed_paths=tuple(sorted(set(allowed_paths))),
@@ -1480,7 +1485,7 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
                      guidance_reader: Callable | None = None,
                      guided_launcher: Callable | None = None,
                      request: CodingWorkerRequest | None = None,
-                     repair_evidence: dict | None = None) -> dict:
+                     repair_evidence: object = None) -> dict:
     """Revalidate, then run the existing Scheduler claim + provider stage.
 
     QA A: providers identity-check the request object, so the ONE request
@@ -1496,7 +1501,9 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
     elif tuple(request.allowed_paths) != tuple(sorted(set(allowed_paths))):
         raise HostedWriterBlocked("hosted-writer-request-scope-mismatch")
     if request.operation is CodingWorkerOperation.REPAIR:
-        raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
+        from .ckr6_actions_receipt_guard import repair_evidence_is_bound
+        if not repair_evidence_is_bound(repair_evidence, receipt, event, request):
+            raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
     repository = prepare_scheduler(state_dir, receipt, request)
     try:
         outcome = run_admitted_coding_stage(
@@ -1570,7 +1577,8 @@ def _require_trusted_event() -> None:
 def _cli_reserve(args: argparse.Namespace) -> dict:
     _require_trusted_event()
     event, receipt, transport, _reader = _revalidated(args)
-    _require_hosted_implementation(transport, receipt["head_sha"])
+    if _repair_attempt(event) is None:
+        _require_hosted_implementation(transport, receipt["head_sha"])
     client = GitHubRefClient(os.getenv("GITHUB_TOKEN", ""))
     return reserve_claim(
         event, receipt, source_sha=os.getenv("GITHUB_SHA", ""),
@@ -1729,10 +1737,16 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     event, receipt, transport, reader = _revalidated(args)
     workspace = Path(args.workspace).resolve()
     allowed = _pr_files(transport, receipt["pr_number"])
-    _require_hosted_implementation(transport, receipt["head_sha"])
-    request = build_worker_request(receipt, allowed)
+    failure = confirmed_hosted_failure(event, transport)
+    if failure is None:
+        _require_hosted_implementation(transport, receipt["head_sha"])
+        request = build_worker_request(receipt, allowed)
+    else:
+        request = build_worker_request(receipt, allowed, CodingWorkerOperation.REPAIR,
+                                       attempt_id=failure.attempt_id)
     issue = transport.read_issue(receipt["linked_issue_number"])
-    packet = implementation_packet(receipt, issue, allowed)
+    packet = implementation_packet(receipt, issue, allowed,
+                                   ci_failure=failure.result_summary if failure else "")
     _refuse_secret_in_scope_files(workspace, allowed)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1816,7 +1830,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             read_result=receipt_reader,
             guidance_reader=guidance_reader,
             guided_launcher=guided if guidance_reader else None,
-            request=request,
+            request=request, repair_evidence=failure,
         )
     except HostedWriterBlocked as exc:
         if str(exc) != "hosted-writer-patch-contains-secret":
@@ -3251,6 +3265,13 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         comment(body)
         raise HostedWriterBlocked(
             f"hosted-writer-publish-worker-{_safe_code(result.get('status'))}")
+    attempt = _repair_attempt(event)
+    if attempt:
+        expected_request = build_worker_request(
+            receipt, allowed, CodingWorkerOperation.REPAIR, attempt_id=attempt)
+        if (result.get("task_id") != expected_request.task_id
+                or result.get("request_id") != expected_request.request_id):
+            raise HostedWriterBlocked("hosted-writer-publish-result-mismatch")
     patch = Path(args.patch)
     if not patch.exists():
         if result.get("status") == "completed":
@@ -3312,6 +3333,8 @@ def _cli_publish(args: argparse.Namespace) -> dict:
          "-c", "user.name=Agent OS hosted writer", "commit", "-qm",
          f"writer: hosted coding stage for issue #{receipt['linked_issue_number']}")
     new_head = _git(ws, "rev-parse", "HEAD").decode().strip()
+    if attempt:
+        revalidate(event, receipt, transport=transport, reader=_reader)
     try:
         _git(ws, "push", "-q", "origin", f"HEAD:refs/heads/{branch}",
              credential_token=token)
@@ -3327,7 +3350,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
     try:
         api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
             {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
-             "expected_head_sha": new_head}})
+             "expected_head_sha": new_head, "hosted_writer": True}})
     except Exception:
         validation_dispatched = False
     validation_line = (

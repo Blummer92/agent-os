@@ -3995,3 +3995,56 @@ def test_provider_file_scan_requires_full_in_scope_file(tmp_path, monkeypatch):
     target.write_bytes(b"x" * 33)
     with pytest.raises(hosted.HostedWriterBlocked, match="hosted-writer-file-scan-limit"):
         hosted._refuse_secret_in_scope_files(tmp_path, ("mod.py",))
+
+
+
+def test_hosted_repair_claim_is_one_use_per_failed_run_attempt(_admitted):
+    from copy import deepcopy
+
+    confirmed = event()
+    confirmed["comment"]["body"] += " repair=ci-1234-attempt-2"
+    first = hosted.reservation_ref(confirmed, _admitted)
+    retry = deepcopy(confirmed)
+    retry["comment"]["id"] += 1
+    retry["comment"]["html_url"] = retry["comment"]["html_url"].replace("701", "702")
+    retry["comment"]["body"] = retry["comment"]["body"].replace("request=700", "request=704")
+    assert hosted.reservation_ref(
+        retry, dict(_admitted, request_comment_id=704, selector_comment_id=702)
+    ) == first
+    next_attempt = deepcopy(confirmed)
+    next_attempt["comment"]["body"] = next_attempt["comment"]["body"].replace("attempt-2", "attempt-3")
+    assert hosted.reservation_ref(next_attempt, _admitted) != first
+    assert hosted.reservation_ref(event(), _admitted) != first
+
+
+def test_confirmed_hosted_repair_runs_through_existing_scheduler(tmp_path, _admitted, monkeypatch):
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+
+    confirmed = event()
+    attempt = "ci-1234-attempt-2"
+    confirmed["comment"]["body"] += f" repair={attempt}"
+    failure = VerifiedDebuggingFailure(
+        task_id="hosted-pr-4281", repository="Blummer92/agent-os",
+        issue_number=_admitted["linked_issue_number"], pr_number=_admitted["pr_number"],
+        head_sha=_admitted["head_sha"], attempt_id=attempt, task_reference="Hosted CI repair",
+        failed_hypothesis="Validation passes", result_summary="Validation tests failed")
+    monkeypatch.setattr(dispatch, "prewrite_decision", lambda *_a, **_kw: _admitted)
+    workspace = _workspace(tmp_path)
+    request = hosted.build_worker_request(
+        _admitted, ("mod.py",), hosted.CodingWorkerOperation.REPAIR, attempt_id=attempt)
+    packet = hosted.implementation_packet(
+        _admitted, {"title":"Test", "body":"Repair"}, ("mod.py",),
+        ci_failure=failure.result_summary)
+    launches, record = [], {}
+    provider = hosted.OpenAIResponsesCodingProvider(
+        request=request, packet=packet, workspace=workspace, credential="fixture",
+        model="gpt-test", receipt_writer=lambda _r, result: record.update(result=result),
+        receipt_reader=lambda _r: record.get("result"),
+        complete=lambda prompt: launches.append(prompt) or _DIFF)
+    outcome = hosted.run_coding_stage(
+        confirmed, _admitted, transport=object(), reader=object(), workspace=workspace,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",), request=request,
+        provider_invoke=provider.invoke, verify_result=provider.verify,
+        repair_evidence=failure)
+    assert outcome["status"] == "completed"
+    assert len(launches) == 1 and "Validation tests failed" in launches[0]
