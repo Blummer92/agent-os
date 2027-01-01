@@ -53,6 +53,7 @@ METHODS = {
     "guidance_record": (REPO, "SQLiteRepository.record_coding_worker_guidance_launch",
                         "record_coding_worker_guidance_launch(): optional pre-provider marker"),
     "ckr_route": (CKR, "_run_claimed_stage", "_run_claimed_stage(): existing CKR6 recovery controller"),
+    "claim_token": (CKR, "_claim_token", "_claim_token(): original-claim readback helper"),
 }
 # A Task attribute is not automatically a persisted column. Explicit location.
 STATES = {
@@ -96,7 +97,8 @@ CALLS = (
     ("fail", "settle_task", "self"),
     ("settle_task", "persist", "self"),
     # This CKR6 controller's already-running branch is read-only on provider.
-    ("ckr_route", "recover", "repository"),
+    ("ckr_route", "claim_token", ""),
+    ("claim_token", "recover", "repository"),
     ("ckr_route", "worker_reconcile", "adapter"),
 )
 # Curated static field references; the analyzer checks the actual method text.
@@ -142,7 +144,7 @@ TRANSACTIONS = {
         "after": "fresh dispatch or read-only reconciliation route",
         "owner": "CKR6 protected controller", "writes": (),
         "guard_sql": (),
-        "guard_calls": ("require_current", "read_unconfirmed_coding_worker_claim", "reconcile"),
+        "guard_calls": ("require_current", "_claim_token", "reconcile"),
         "refusal": "No provider action if exact-head or owner grant is stale.",
     },
     "claim": {
@@ -403,7 +405,7 @@ def _call_line(caller: ast.AST | None, target: str, receiver: str) -> int | None
             return f"{parent}.{node.attr}" if parent else None
         return None
 
-    expected = receiver + "." + name
+    expected = receiver + "." + name if receiver else name
     calls = [n.lineno for n in ast.walk(caller)
              if isinstance(n, ast.Call) and dotted(n.func) == expected]
     return min(calls) if calls else None
@@ -699,7 +701,7 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
             "run_claimed", "complete", "fail", "settle_task", "persist", "update"
         ),
         "scheduler_interrupted_recovery": ids(
-            "ckr_route", "recover", "worker_reconcile", "settle"
+            "ckr_route", "claim_token", "recover", "worker_reconcile", "settle"
         ),
         "scheduler_state_variables": (
             object_ids("task", "repository") + selected["fields"]
