@@ -206,7 +206,7 @@ class CurrentnessTests(unittest.TestCase):
             expected_reason = {
                 "edited": "edited-comment-refused",
                 "moved": "canonical-comment-target-mismatch",
-                "pull_request": "ordinary-issue-request-required",
+                "pull_request": "explicit-owner-request-required",
             }[kind]
             with self.subTest(kind=kind), patch(
                     "scripts.agent_os_notion_lessons_write.admission._get",
@@ -245,7 +245,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(writer["concurrency"]["cancel-in-progress"])
         self.assertIn("github.event_name == 'issue_comment'", writer["if"])
         triggers = value.get("on", value.get(True))
-        self.assertEqual(set(triggers), {"issue_comment", "workflow_run", "push"})
+        self.assertEqual(set(triggers), {"issue_comment", "workflow_run", "push", "pull_request"})
+        self.assertEqual(triggers["pull_request"]["types"], ["closed"])
         self.assertEqual(triggers["issue_comment"]["types"], ["created"])
         steps = writer["steps"]
         secrets = [step for step in steps if "NOTION_TOKEN" in step.get("env", {})]
