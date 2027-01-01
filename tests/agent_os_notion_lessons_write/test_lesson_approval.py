@@ -632,3 +632,11 @@ def test_merge_rejects_stale_or_withdrawn_automatic_approval(world):
     world.pull["head"]["sha"] = MOVED
     with world.network(), pytest.raises(WriteBlocked, match="lesson-approval-stale"):
         admission.admit(event, **context)
+
+
+def test_automatic_lesson_workflow_has_both_event_triggers():
+    workflow = (ROOT / ".github/workflows/agent-os-notion-lessons-write.yml").read_text()
+    assert "pull_request:\n    types: [closed]" in workflow
+    assert "issue_comment:\n    types: [created]" in workflow
+    assert "steps.ready.outputs.execute == 'true'" in workflow
+    assert "runner --phase" not in workflow
