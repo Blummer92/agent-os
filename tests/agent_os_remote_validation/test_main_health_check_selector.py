@@ -427,3 +427,67 @@ def test_scheduled_recovery_requires_exact_producer_and_test_execution(bad):
         job = None
     found = selector.select_authoritative_check([check], MAIN_SHA, lambda _: provenance, lambda _: job)
     assert (found is not None) == (bad is None)
+
+
+def test_recovers_real_push_aggregate_when_check_index_is_empty(monkeypatch):
+    run = {
+        "id": 52910080392, "event": "push", "head_sha": MAIN_SHA,
+        "head_branch": "main", "workflow_id": selector.VALIDATION_WORKFLOW_ID,
+        "path": selector.VALIDATION_WORKFLOW_PATH, "run_attempt": 2,
+    }
+    job = {
+        "id": 164653038912, "run_id": run["id"], "run_attempt": 2,
+        "head_sha": MAIN_SHA, "name": selector.CHECK_NAME,
+        "status": "completed", "conclusion": "success",
+        "html_url": f"https://github.com/{REPO}/actions/runs/{run['id']}/job/164653038912",
+        "started_at": "2027-01-01T17:10:29Z",
+        "completed_at": "2027-01-01T17:21:21Z",
+        "steps": [{"name": name, "conclusion": "success"} for name in
+                  ("Verify aggregate checkout identity", selector.CHECK_NAME,
+                   "Upload aggregate JUnit evidence")],
+    }
+    monkeypatch.setattr(selector, "_gh_json", lambda path: (
+        {"total_count": 1, "workflow_runs": [run]}
+        if "/workflows/" in path else {"total_count": 1, "jobs": [job]}))
+    recovered = selector.recover_main_push_checks(REPO, MAIN_SHA)
+    assert len(recovered) == 1
+    assert recovered[0]["conclusion"] == "success"
+    assert recovered[0]["details_url"] == job["html_url"]
+
+
+@pytest.mark.parametrize("defect", [
+    "wrong-head", "wrong-workflow", "wrong-attempt", "missing-junit",
+    "skipped-aggregate", "wrong-job-url", "incomplete-list",
+])
+def test_main_push_fallback_never_trusts_unverified_success(monkeypatch, defect):
+    run = {
+        "id": 52910080392, "event": "push", "head_sha": MAIN_SHA,
+        "head_branch": "main", "workflow_id": selector.VALIDATION_WORKFLOW_ID,
+        "path": selector.VALIDATION_WORKFLOW_PATH, "run_attempt": 2,
+    }
+    job = {
+        "id": 164653038912, "run_id": run["id"], "run_attempt": 2,
+        "head_sha": MAIN_SHA, "name": selector.CHECK_NAME,
+        "status": "completed", "conclusion": "success",
+        "html_url": f"https://github.com/{REPO}/actions/runs/{run['id']}/job/164653038912",
+        "steps": [{"name": name, "conclusion": "success"} for name in
+                  ("Verify aggregate checkout identity", selector.CHECK_NAME,
+                   "Upload aggregate JUnit evidence")],
+    }
+    if defect == "wrong-head":
+        job["head_sha"] = OTHER_SHA
+    elif defect == "wrong-workflow":
+        run["workflow_id"] += 1
+    elif defect == "wrong-attempt":
+        job["run_attempt"] = 1
+    elif defect == "missing-junit":
+        job["steps"][-1]["conclusion"] = "skipped"
+    elif defect == "skipped-aggregate":
+        job["steps"][1]["conclusion"] = "skipped"
+    elif defect == "wrong-job-url":
+        job["html_url"] = "https://example.com/untrusted"
+    monkeypatch.setattr(selector, "_gh_json", lambda path: (
+        {"total_count": 2 if defect == "incomplete-list" else 1,
+         "workflow_runs": [run]}
+        if "/workflows/" in path else {"total_count": 1, "jobs": [job]}))
+    assert selector.recover_main_push_checks(REPO, MAIN_SHA) == []
