@@ -421,3 +421,13 @@ Source pin: `e8aaecd06224b0ff846d642445ba1e8e18837023`; **SOURCE-DEFINED** only,
 | `v14_qa_installer` -> `v14_qa_reader` — SOURCE-DEFINED: constructs authenticated reader | SOURCE-DEFINED | [`installed_assignment.py:599`](https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L599) |
 | `v14_qa_installer` -> `v14_qa_port` — SOURCE-DEFINED: injects reader port | SOURCE-DEFINED | [`installed_assignment.py:619`](https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L619) |
 | `v14_qa_port` -> `v14_qa_reader` — SOURCE-DEFINED: bound to reader | SOURCE-DEFINED | [`installed_assignment.py:619`](https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L619) |
+
+
+## PR #4571 — signed-QA event consumer (af68d64729d508b387d99aba45e6813a5e37ebac)
+
+| Edge | Class | Source |
+|---|---|---|
+| `v14_signed_status` -> `v14_status_event` — signed status wakes event | SOURCE-DEFINED | [`prewrite.yml:13`](https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L13) |
+| `v14_status_event` -> `v14_hosted_qa` — reads configured QA App status | SOURCE-DEFINED | [`prewrite.yml:63`](https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L63) |
+
+The protected-host signed QA reader is **not** invoked by the status job, and its GitHub Actions status is not merge permission. The missing-live proof node remains disconnected while publisher App identity is unconfigured.

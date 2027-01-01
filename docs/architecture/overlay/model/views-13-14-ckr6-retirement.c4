@@ -66,10 +66,10 @@ model {
     description "Server-created PR observation; grants no coding authority."
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L1 "source e8aaecd0"
   }
-  v13_dead = code "13 - Legacy revalidation CLI" {
+  v13_dead = code "13 - Retired revalidator test fixture" {
     #unknown
-    description "Orphan-risk CLI: its removed postback job has no active workflow edge."
-    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L528 "source e8aaecd0"
+    description "Deleted production CLI retained only for historical regression identities."
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/tests/retired_ckr6_gate_revalidate.py#L528 "source af68d647"
   }
   v13_retired = state "MISSING: post-commit mutation gate job" {
     #missing
@@ -161,9 +161,24 @@ model {
     description "Separate GitHub-hosted publication path; signed-QA completion not proven."
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3200 "source e8aaecd0"
   }
+  v14_signed_status = object "14 - Protected signed QA status" {
+    #source_defined
+    description "Authenticated QA App projection on exact head, not generic green CI."
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_status_publisher.py#L188 "source af68d647"
+  }
+  v14_status_event = workflow "14 - Hosted QA status observer" {
+    #source_defined
+    description "On status event, trusted main reader rechecks QA publisher and live PR."
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L36 "source af68d647"
+  }
+  v14_hosted_qa = method "14 - observe_signed_qa" {
+    #source_defined
+    description "Verify configured QA App identity, exact head and status; return pass/fail only."
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L45 "source af68d647"
+  }
   v14_unproven = state "UNKNOWN: hosted publisher consumes protected completion" {
     #unknown
-    description "No source or receipt establishes the full connection."
+    description "Protected QA App publisher identity is unconfigured; live status-based delivery remains unproven."
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3200 "source e8aaecd0"
   }
   v13_comment -> v13_prewrite "SOURCE-DEFINED: comment invokes prewrite admission" {
@@ -221,6 +236,14 @@ model {
   v13_var -> v13_refreshworkflow "SOURCE-DEFINED: names observer workflow" {
     #source_defined
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L146 "call e8aaecd0"
+  }
+  v14_signed_status -> v14_status_event "SOURCE-DEFINED: status event wakes hosted observer" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L13 "call af68d647"
+  }
+  v14_status_event -> v14_hosted_qa "SOURCE-DEFINED: re-reads trusted status and live PR" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/af68d64729d508b387d99aba45e6813a5e37ebac/.github/workflows/agent-os-ckr6-prewrite.yml#L63 "call af68d647"
   }
   v14_ci -> v14_full "SOURCE-DEFINED: defines comparison job" {
     #source_defined
@@ -301,7 +324,7 @@ views {
   view v14_qa_consumers {
     title "14 - Technical QA and signed QA consumption"
     description "Source-defined protected path; hosted publication remains unproven."
-    include v14_ci, v14_full, v14_focused, v14_finish, v14_assignment, v14_qa_verify, v14_qa_reader, v14_qa_installer, v14_qa_port, v14_validation, v14_validation_var, v14_tech, v14_qa_var, v14_qa_jobs, v14_latest, v14_jobsreader, v14_hosted, v14_unproven
+    include v14_ci, v14_full, v14_focused, v14_finish, v14_assignment, v14_qa_verify, v14_qa_reader, v14_qa_installer, v14_qa_port, v14_signed_status, v14_status_event, v14_hosted_qa, v14_validation, v14_validation_var, v14_tech, v14_qa_var, v14_qa_jobs, v14_latest, v14_jobsreader, v14_hosted, v14_unproven
     autoLayout LeftRight
   }
 }
