@@ -23,7 +23,7 @@ from .ckr6_producer_verification import MAX_AGE, ProducerUnproven, utc_time, ver
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
 
-_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})(?: repair=(?P<repair>ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]{0,8}))?\Z", re.ASCII)
+_COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})(?: repair=(?P<repair>ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]{0,8}|qa-[1-9][0-9]{0,18}))?\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
 
@@ -91,7 +91,12 @@ def confirmed_hosted_failure(event: object, transport: Any):
         return None
     pr, head, issue, _, _ = _event_identity(event)
     metadata = hosted_repair_metadata(pr, head, issue)
-    failure = TrustedCIFailureSource(transport).read_hosted_failure(metadata, pr, attempt)
+    if attempt.startswith("qa-"):
+        from .ckr6_production.qa_repair_evidence import read_hosted_qa_failure
+
+        failure = read_hosted_qa_failure(transport, metadata, pr, attempt)
+    else:
+        failure = TrustedCIFailureSource(transport).read_hosted_failure(metadata, pr, attempt)
     if failure is None or failure.attempt_id != attempt or failure.head_sha != head:
         raise PrewriteBlocked("prewrite-repair-attempt-unverified")
     return failure

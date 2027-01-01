@@ -98,6 +98,7 @@ class VerifiedEngineeringOutcome:
     # binds one. The reviewer diff must be read against this exact base; a
     # retargeted or advanced base is held, never silently substituted.
     base_sha: str | None = None
+    repair_findings: list[dict[str, str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
