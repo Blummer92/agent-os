@@ -84,6 +84,7 @@ from .ckr6_github_bridge import (
     parse_envelope,
     ckr6_result_admits_boundary,
     select_ckr6_result_comment,
+    _utc as _parse_bridge_timestamp,
 )
 from .ckr6_github_reader import (
     ALLOWED_REPOSITORY,
@@ -478,15 +479,8 @@ def admit_agent_os_failed_repair_tool(activation_result: dict[str, object], chec
 
 
 def _parse_ckr6_timestamp(value: object, name: str) -> None:
-    """Require an ISO-8601 timestamp carrying a UTC offset, else raise ValueError."""
-    if type(value) is not str or not value.strip():
-        raise ValueError(f"{name} must be an ISO-8601 timestamp")
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        raise ValueError(f"{name} must be an ISO-8601 timestamp") from None
-    if parsed.tzinfo is None:
-        raise ValueError(f"{name} must carry a UTC offset")
+    """Use the bridge's existing offset-aware CKR6 timestamp validation."""
+    _parse_bridge_timestamp(value, name)
 
 
 def _ckr6_result_decision(
