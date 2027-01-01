@@ -32,3 +32,10 @@ def test_host_does_not_require_post_commit_ckr6_request():
     assert "The mutation gate requires a trusted GitHub Actions" not in overlay
     assert "Failed repairs still require the separate CKR6 failed-repair" in overlay
     assert "### CKR6 after GitHub MCP PR publication (#4570)" in overlay
+
+
+def test_required_aggregate_is_not_replaced_by_ckr6_landing_gate():
+    publisher = (ROOT / "scripts/agent_os_trusted_status_publisher.py").read_text()
+    validation = (ROOT / ".github/workflows/agent-os-validation.yml").read_text()
+    assert 'SOURCE_PATH = contract.VALIDATION_WORKFLOW_PATH' in publisher
+    assert 'agent-os/authoritative-aggregate' in validation
