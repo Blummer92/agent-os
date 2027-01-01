@@ -99,3 +99,94 @@ def test_default_branch_workflow_uses_owner_token_only_for_authenticated_comment
     ]
     assert all("AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in str(s)
                and "CKR4_MODEL_API_KEY" not in str(s) for s in steps)
+
+
+def test_one_actionable_hosted_failure_creates_bound_request_not_coding(monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_hosted_writer as writer
+
+    run = {
+        "id": 71, "run_attempt": 1, "status": "completed",
+        "conclusion": "failure", "event": "workflow_dispatch",
+        "path": ".github/workflows/agent-os-validation.yml",
+        "head_branch": "main",
+        "display_title": f"agent-os-hosted-validation:{PR}:{HEAD}",
+    }
+
+    class GitHub:
+        def read_workflow_run(self, run_id):
+            assert run_id == "71"
+            return run
+
+        def read_pull(self, pr):
+            assert pr == PR
+            return {"head": {"sha": HEAD}}
+
+    monkeypatch.setattr(auto, "_pr_binding",
+                        lambda pull, pr, head: (ISSUE, "fix/4570"))
+    monkeypatch.setattr(auto, "published_lineage", lambda *_: {
+        "iteration": 1, "root_selector_id": ROOT, "scope": auto.scope_digest(("src/a.py",))})
+    monkeypatch.setattr(writer, "_pr_files", lambda *_: ("src/a.py",))
+    monkeypatch.setattr(auto, "_root_owner_selector", lambda *_: None)
+
+    class Verified:
+        def __init__(self, transport):
+            pass
+
+        def read_hosted_failure(self, metadata, pr, attempt):
+            assert (pr, attempt) == (PR, "ci-71-attempt-1")
+            return SimpleNamespace(result_summary="Run 71 failed: Run aggregate validation")
+
+    monkeypatch.setattr(auto, "TrustedCIFailureSource", Verified)
+    seen = []
+
+    def compose(payload, **kwargs):
+        seen.append((payload, kwargs))
+        return "canonical repair request"
+
+    monkeypatch.setattr(auto, "compose_request_comment", compose)
+    event = {"workflow_run": {k: run[k] for k in
+                             ("id", "run_attempt", "conclusion", "display_title")}}
+    result = auto.plan(event, GitHub())
+    assert result["state"] == "auto-repair-verified"
+    assert result["attempt_id"] == "ci-71-attempt-1"
+    assert result["iteration"] == 2
+    assert result["request_body"] == "canonical repair request"
+    assert result["merge_authorized"] is False
+    assert result["claim_ref"].startswith("refs/heads/agent-os-auto-repairs/")
+    assert seen[0][0]["operation"] == "failed-repair"
+    assert seen[0][0]["attempt_id"] == "ci-71-attempt-1"
+    assert seen[0][1] == {"pr_number": PR, "head_sha": HEAD,
+                          "linked_issue_number": ISSUE}
+
+
+def test_post_request_checks_owner_claim_before_any_comment(monkeypatch):
+    class GitHub:
+        def __init__(self):
+            self.posts = 0
+            self.claim = PREV
+
+        def read_branch_head(self, branch):
+            return self.claim
+
+        def post_pr_request(self, pr, body, *, verify_current):
+            self.posts += 1
+            return 89
+
+        def read_comment(self, comment):
+            return {"body": "request", "user": {"id": auto.DEFAULT_ALLOWED_ACTOR_ID},
+                    "created_at": "2027-01-01T00:00:00Z",
+                    "updated_at": "2027-01-01T00:00:00Z"}
+
+    g = GitHub()
+    receipt = {"pr_number": PR, "head_sha": HEAD,
+               "claim_ref": "refs/heads/agent-os-auto-repairs/xyz",
+               "request_body": "request", "attempt_id": "ci-71-attempt-1"}
+    monkeypatch.setattr(auto, "_current", lambda *args: receipt)
+    with pytest.raises(auto.AutoRepairBlocked, match="auto-repair-claim-unverified"):
+        auto.post_request({}, g, receipt, HEAD)
+    assert g.posts == 0
+    g.claim = HEAD
+    result = auto.post_request({}, g, receipt, HEAD)
+    assert result["request_comment_id"] == 89
+    assert g.posts == 1
