@@ -623,7 +623,7 @@ def test_merge_rejects_stale_or_withdrawn_automatic_approval(world):
     world.merge()
     event = {"action": "closed",
              "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
-             "pull_request": dict(world.pull)}
+             "pull_request": {**world.pull, "head": dict(world.pull["head"])}}
     context = dict(event_name="pull_request", ref="refs/heads/main",
                    workflow_ref=WORKFLOW_REF, run_attempt="1")
     with world.network(), pytest.raises(WriteBlocked, match="lesson-approval-missing"):
