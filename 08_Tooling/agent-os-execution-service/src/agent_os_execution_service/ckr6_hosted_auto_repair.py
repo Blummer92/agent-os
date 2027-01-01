@@ -19,9 +19,8 @@ from .ckr6_chat_writer_entry import prepare_chat_writer_entry
 from .ckr6_github_bridge import GITHUB_REPOSITORY
 from .ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
 from .ckr6_producer_verification import verify_producer
-from .ckr6_production.ci_failure_source import TrustedCIFailureSource
+from .ckr6_production.ci_failure_source import TrustedCIFailureSource, hosted_repair_metadata
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
-from .ckr6_production.host import TrustedTaskMetadata
 from .ckr6_production.http import UrllibHttpClient
 from .ckr6_request_composer import compose_request_comment
 
@@ -121,10 +120,7 @@ def plan(event: object, transport) -> dict:
         raise AutoRepairBlocked("auto-repair-scope-changed")
     _root_owner_selector(transport, lineage["root_selector_id"], pr, issue)
     attempt_id = f"ci-{run_id}-attempt-{run['run_attempt']}"
-    metadata = TrustedTaskMetadata(
-        task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
-        linked_issue_numbers=(issue,), task_reference="Confirmed hosted CI repair",
-        pr_number=pr, head_sha=head)
+    metadata = hosted_repair_metadata(pr, head, issue)
     failure = TrustedCIFailureSource(transport).read_hosted_failure(
         metadata, pr, attempt_id)
     if failure is None:
@@ -265,9 +261,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=(
         "plan", "verify-owner", "post-request", "selector", "post-selector"))
     parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_PATH", ""))
-    parser.add_argument("--receipt")
-    parser.add_argument("--request")
-    parser.add_argument("--selector")
+    for artifact in ("receipt", "request", "selector"):
+        parser.add_argument(f"--{artifact}")
     args = parser.parse_args(argv)
     try:
         event, transport = _read(args.event, max_bytes=1024 * 1024), _transport()

@@ -1,7 +1,7 @@
 """Sandbox lifecycle using production evaluator and a simulated GitHub provider."""
 import pytest
 
-import test_ckr6_autonomous_e2e as fixtures
+from ckr6_autonomy_cases import support as fixtures
 from test_ckr6_autonomous_e2e import A, B, PR, APPROVAL_KEY, RECEIPT_KEY, registered, world
 from agent_os_execution_service.ckr6_production.autonomous_dispatch import DurableHeadDispatcher
 from agent_os_execution_service.ckr6_production.github_transport import GitHubTransportError

@@ -84,17 +84,13 @@ def _repair_attempt(event: object) -> str | None:
 
 def confirmed_hosted_failure(event: object, transport: Any):
     """Re-read actionable CI evidence for the attempt named by the owner."""
-    from .ckr6_production.ci_failure_source import TrustedCIFailureSource
-    from .ckr6_production.host import TrustedTaskMetadata
+    from .ckr6_production.ci_failure_source import TrustedCIFailureSource, hosted_repair_metadata
 
     attempt = _repair_attempt(event)
     if attempt is None:
         return None
     pr, head, issue, _, _ = _event_identity(event)
-    metadata = TrustedTaskMetadata(
-        task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
-        linked_issue_numbers=(issue,), task_reference="Confirmed hosted CI repair",
-        pr_number=pr, head_sha=head)
+    metadata = hosted_repair_metadata(pr, head, issue)
     failure = TrustedCIFailureSource(transport).read_hosted_failure(metadata, pr, attempt)
     if failure is None or failure.attempt_id != attempt or failure.head_sha != head:
         raise PrewriteBlocked("prewrite-repair-attempt-unverified")
