@@ -52,8 +52,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m agent_os_execution_service.ckr6_hosted_auto_repair plan > "$RUNNER_TEMP/auto-repair-plan.json"
-          jq -e '.state == "auto-repair-verified" and .merge_authorized == false' "$RUNNER_TEMP/auto-repair-plan.json" >/dev/null
+          # The aggregate status can arrive just after workflow_run completed.
+          # Retry only that read-only provenance gap, never a write or a refusal.
+          for attempt in $(seq 1 8); do
+            if python -m agent_os_execution_service.ckr6_hosted_auto_repair plan > "$RUNNER_TEMP/auto-repair-plan.json"; then
+              jq -e '.state == "auto-repair-verified" and .merge_authorized == false' "$RUNNER_TEMP/auto-repair-plan.json" >/dev/null
+              exit 0
+            fi
+            reason="$(jq -r '.reason // ""' "$RUNNER_TEMP/auto-repair-plan.json" 2>/dev/null || true)"
+            if [ "$reason" != "auto-repair-code-failure-unverified" ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          exit 1
       - name: Create one durable GitHub claim before posting
         env:
           GH_TOKEN: ${{ github.token }}
