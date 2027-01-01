@@ -42,24 +42,33 @@ def scope_digest(paths: tuple[str, ...]) -> str:
     return hashlib.sha256("\n".join(sorted(paths)).encode()).hexdigest()
 
 
+def _published_commit_evidence(row: object, head: str) -> dict | None:
+    """Validate one bot publication record before admitting its lineage."""
+    if not isinstance(row, dict):
+        return None
+    user, body = row.get("user"), row.get("body")
+    if (not isinstance(user, dict) or user.get("id") != _BOT_ID
+            or user.get("login") != "github-actions[bot]"
+            or type(body) is not str
+            or row.get("created_at") != row.get("updated_at")):
+        return None
+    match = _MARKER.search(body.rstrip())
+    if (match is None or match.group(3) != head
+            or not body.startswith("Hosted writer published one commit under the reserved claim.")
+            or f"- New head: {chr(96)}{head}{chr(96)}" not in body):
+        return None
+    return {"root_selector_id": int(match.group(1)),
+            "iteration": int(match.group(2)), "head_sha": head,
+            "scope": match.group(4), "comment_id": row.get("id")}
+
+
 def published_lineage(transport, pr: int, head: str) -> dict | None:
     """An immutable, GitHub-bot-authored publication comment at this head."""
     found = []
     for row in transport.list_issue_comments(GITHUB_REPOSITORY, pr):
-        user, body = row.get("user"), row.get("body")
-        if (not isinstance(user, dict) or user.get("id") != _BOT_ID
-                or user.get("login") != "github-actions[bot]"
-                or type(body) is not str
-                or row.get("created_at") != row.get("updated_at")):
-            continue
-        match = _MARKER.search(body.rstrip())
-        if (match is None or match.group(3) != head
-                or not body.startswith("Hosted writer published one commit under the reserved claim.")
-                or f"- New head: {chr(96)}{head}{chr(96)}" not in body):
-            continue
-        found.append({"root_selector_id": int(match.group(1)),
-                      "iteration": int(match.group(2)), "head_sha": head,
-                      "scope": match.group(4), "comment_id": row.get("id")})
+        evidence = _published_commit_evidence(row, head)
+        if evidence is not None:
+            found.append(evidence)
     if len(found) > 1:
         raise AutoRepairBlocked("auto-repair-publication-ambiguous")
     return found[0] if found else None
