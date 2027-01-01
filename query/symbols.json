@@ -1,5 +1,5 @@
 {
- "commit": "0554e335b0a4a5013ec6de6e4fcdb4a2f0638dac",
+ "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -8650,6 +8650,13 @@
    [
     "agent_os_execution_service.mcp_server._parse_ckr6_timestamp",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_server.py.json",
+    "function"
+   ]
+  ],
+  "_parse_cli": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
     "function"
    ]
   ],
