@@ -555,3 +555,80 @@ def test_the_command_explains_a_missing_file_or_an_unreachable_github(tmp_path):
             capture_output=True, text=True, check=False)
         assert result.returncode == 1 and result.stderr.startswith("No proposal: ")
         assert "Traceback" not in result.stderr and result.stdout == ""
+
+
+def test_automatic_lesson_approval_before_merge_is_pending_then_publishes(world, tmp_path):
+    from scripts.agent_os_notion_lessons_write import admission
+    from scripts.agent_os_notion_lessons_write import runner
+    original = world.propose()
+    automatic = la._build(PR, HEAD, original.evidence, original.properties, automatic=True)
+    world.comments[-1]["body"] = la.render(la._sorted(automatic))
+    owner_comment = world.decide("approve", automatic)
+    event = {"action": "created",
+             "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
+             "issue": {"number": PR, "pull_request": {}},
+             "comment": owner_comment}
+    (tmp_path / "event.json").write_text(json.dumps(event))
+    env = {"GITHUB_EVENT_NAME": "issue_comment", "GITHUB_REF": "refs/heads/main",
+           "GITHUB_WORKFLOW_REF": WORKFLOW_REF, "GITHUB_RUN_ATTEMPT": "1"}
+    with patch.dict(os.environ, env, clear=True), world.network():
+        assert runner.main(["--phase", "admit", "--event", str(tmp_path / "event.json"),
+                            "--output", str(tmp_path / "admission.json")]) == 0
+    receipt = json.loads((tmp_path / "admission.json").read_text())
+    assert receipt["status"] == "pending"
+    assert world.posts == 0
+    world.merge()
+    merge_event = {"action": "closed",
+                   "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
+                   "pull_request": {**world.pull, "merged": True}}
+    (tmp_path / "merge.json").write_text(json.dumps(merge_event))
+    env["GITHUB_EVENT_NAME"] = "pull_request"
+    with patch.dict(os.environ, env, clear=True), world.network():
+        assert runner.main(["--phase", "admit", "--event", str(tmp_path / "merge.json"),
+                            "--output", str(tmp_path / "merge-admission.json")]) == 0
+    merged = json.loads((tmp_path / "merge-admission.json").read_text())
+    assert merged["status"] == "admitted"
+    assert merged["request_id"] == automatic.request_id
+    assert merged["comment_id"] == owner_comment["id"]
+
+
+def test_merge_without_approval_is_skipped_and_late_approval_is_admitted(world, tmp_path):
+    from scripts.agent_os_notion_lessons_write import admission
+    original = world.propose()
+    automatic = la._build(PR, HEAD, original.evidence, original.properties, automatic=True)
+    world.comments[-1]["body"] = la.render(la._sorted(automatic))
+    world.merge()
+    event = {"action": "closed",
+             "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
+             "pull_request": dict(world.pull)}
+    context = dict(event_name="pull_request", ref="refs/heads/main",
+                   workflow_ref=WORKFLOW_REF, run_attempt="1")
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-approval-missing"):
+        admission.admit(event, **context)
+    approval = world.decide("approve", automatic)
+    with world.network():
+        admitted = admission.admit(event, **context)
+    assert admitted.request_id == automatic.request_id
+    assert admitted.comment_id == approval["id"]
+    assert world.posts == 0
+
+
+def test_merge_rejects_stale_or_withdrawn_automatic_approval(world):
+    from scripts.agent_os_notion_lessons_write import admission
+    original = world.propose()
+    automatic = la._build(PR, HEAD, original.evidence, original.properties, automatic=True)
+    world.comments[-1]["body"] = la.render(la._sorted(automatic))
+    world.decide("approve", automatic)
+    world.decide("reject", automatic)
+    world.merge()
+    event = {"action": "closed",
+             "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
+             "pull_request": dict(world.pull)}
+    context = dict(event_name="pull_request", ref="refs/heads/main",
+                   workflow_ref=WORKFLOW_REF, run_attempt="1")
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-approval-missing"):
+        admission.admit(event, **context)
+    world.decide("approve", automatic)
+    world.pull["head"]["sha"] = MOVED
+    with world.network(), pytest.raises(WriteBlocked, match="lesson-approval-stale"):
+        admission.admit(event, **context)
