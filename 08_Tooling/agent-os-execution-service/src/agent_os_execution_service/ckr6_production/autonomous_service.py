@@ -626,9 +626,14 @@ class Ckr6AutonomyService:
                     and run.get("path") == f".github/workflows/{workflow}"
                     and run.get("event") == "pull_request"
                     and run.get("head_branch") == pull["head"]["ref"]
-                    and (not prs or any(isinstance(pr, Mapping)
-                                        and pr.get("number") == pull.get("number")
-                                        for pr in prs)))
+                    # A missing/empty PR association is not authenticated
+                    # evidence, even when the branch and SHA happen to match.
+                    and type(pull.get("number")) is int
+                    and isinstance(prs, list)
+                    and any(isinstance(pr, Mapping)
+                            and type(pr.get("number")) is int
+                            and pr["number"] == pull["number"]
+                            for pr in prs))
 
         run_id = max((r["id"] for r in listing["workflow_runs"] if this_pr(r)),
                      default=None)
