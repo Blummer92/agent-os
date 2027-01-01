@@ -2,7 +2,7 @@
 
 A hint that negates a lesson's condition ("no failed repair attempt
 exists") previously evidenced it by bag-of-tokens overlap. These tests
-pin the QA hint battery verbatim against LL-51-shaped cases, in both
+exercise synthetic failed-repair examples in both
 the positive-only shape and the positive+exclusion shape. The exclusion
 shape previously vetoed every genuine failed repair because it shared
 tokens with the positive case. Round 3 adds contractions, hyphen /
@@ -24,9 +24,9 @@ EXCLUSION = "Do not apply to first triage before any repair attempt has failed"
 
 def _candidate(cases):
     return CodingKnowledgeCandidate(
-        knowledge_id="LL-51",
+        knowledge_id="fixture-negation",
         source_system="notion-lessons-learned",
-        source_revision="2026-11-30T03:24:00.000Z",
+        source_revision="2000-01-01T00:00:00Z",
         currentness=KnowledgeCurrentness.CURRENT,
         name="failed repair re-entry",
         ecosystem="agent-os",
@@ -328,3 +328,78 @@ def test_leading_scope_directives_still_withhold_positive_evidence(hint):
 def test_a_scope_label_withholds_only_its_own_clause():
     assert _matched("Forbidden: provider writes; review snapshot quarantine retention",
                     ("Review snapshot quarantine retention",))
+
+
+# Use a made-up lesson to cover the failed-job and scope distinctions.
+@pytest.mark.parametrize(("hint", "expected"), [
+    ("admission passed but the invoice rendering worker never ran", True),
+    ("the invoice rendering worker did not execute after admission", True),
+    ("the workflow succeeded but its invoice rendering job was skipped", True),
+    ("no invoice rendering job executed", True),
+    ("invoice rendering worker missing after approval", True),
+    ("confirm invoice rendering worker execution", True),
+    ("update the skipped unit test and check it passes", False),
+    ("bump the pinned checkout version in GitHub Actions", False),
+    ("edit the invoice rendering heading in the glossary", False),
+    ("skip the invoice rendering job execution", False),
+    ("invoice rendering job never ran; archived billing receipt review", False),
+])
+def test_failed_job_reports_are_distinct_from_scope_and_unrelated_work(hint, expected):
+    cases = (
+        "Apply when an admitted invoice rendering job was skipped and the "
+        "worker never executed or produced an invoice",
+        "Do not apply to archived billing receipt review",
+    )
+    assert _matched(hint, cases) is expected
+
+
+@pytest.mark.parametrize("case,unrelated,applicable", [
+    (
+        "Apply when optical sensor readings drift during repeated calibration",
+        "Refresh typography in the optical sensor quickstart",
+        "Calibrate again after optical sensor readings drift",
+    ),
+    (
+        "Apply when a shipment bin label carries the previous warehouse location",
+        "Change the shipment bin icon in the product glossary",
+        "Replace the shipment bin label with the current warehouse location",
+    ),
+    (
+        "Apply when GitHub Actions cannot bind a provider receipt to the current task",
+        "Tidy the GitHub Actions heading in the README",
+        "GitHub Actions returned a provider receipt for a different task",
+    ),
+])
+def test_one_adjacent_phrase_does_not_establish_a_longer_condition(
+        case, unrelated, applicable):
+    assert not _matched(unrelated, (case,))
+    assert _matched(applicable, (case,))
+
+
+def test_version_bump_alone_does_not_match_an_unrelated_checkout():
+    case = "Apply when the parcel registry needs a version bump under its release policy"
+    assert not _matched("bump the pinned checkout version in GitHub Actions", (case,))
+    assert _matched("parcel registry needs a version bump", (case,))
+
+
+def test_standalone_condition_hint_is_not_the_same_as_an_incidental_mention():
+    case = "Apply when optical sensor readings drift during repeated calibration"
+    assert _matched("optical sensor", (case,))
+    assert not _matched("optical sensor glossary refresh", (case,))
+
+def test_an_incidental_phrase_needs_a_valid_exact_file_case():
+    case = "Apply when optical sensor readings drift during repeated calibration"
+    hint = "optical sensor fixture update"
+    assert _evaluation(hint, (case, "docs/sensor.md"),
+                       target_path_hints=("./docs/sensor.md",)).matched
+    assert not _evaluation(hint, (case, "docs/sensor.md"),
+                           target_path_hints=("docs/Sensor.md",)).matched
+    assert not _evaluation(hint, (case, "/docs/sensor.md"),
+                           target_path_hints=("/docs/sensor.md",)).matched
+
+
+def test_incidental_pair_requires_affirmative_condition_context():
+    case = "Apply when an export queue must retry after the destination accepts partial records"
+    assert _matched("export queue retried after a partial response", (case,))
+    assert not _matched("edit the export queue glossary label", (case,))
+    assert not _matched("edit the export queue glossary label; no worker retried", (case,))

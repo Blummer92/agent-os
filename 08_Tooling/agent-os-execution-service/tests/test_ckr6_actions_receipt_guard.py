@@ -127,6 +127,7 @@ def test_repair_worker_refuses_issue_start_only_receipt_even_if_all_other_bindin
     claim = {
         "workflow_id": "wf-1",
         "task_id": repair.task_id,
+        "assignment_id": repair.task_id,
         "owner": "Blummer92",
         "request_id": repair.request_id,
         "repository": repair.repository,
@@ -156,6 +157,7 @@ def test_worker_checkout_head_is_not_pr_base_branch_commit(move_claim_with_check
         "workflow_id": "wf", "task_id": checkout.task_id, "owner": "owner",
         "request_id": checkout.request_id, "repository": checkout.repository,
         "pr_number": PR, "head_sha": HEAD, "issue_number": ISSUE,
+        "assignment_id": checkout.task_id,
     }
     # The PR base branch may be an entirely different commit. That identity
     # never authorizes worker execution; the exact checkout/PR head does.
@@ -177,4 +179,5 @@ def test_worker_checkout_head_is_not_pr_base_branch_commit(move_claim_with_check
             worker_request=bad_checkout, provider_invoke=lambda *_: None,
             verify_result=lambda *_: True,
         )
+
 

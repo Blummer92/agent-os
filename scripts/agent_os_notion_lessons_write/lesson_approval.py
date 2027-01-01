@@ -38,11 +38,15 @@ class Proposal:
     head: str
     evidence: dict
     properties: dict
+    automatic: bool = False
 
     @property
     def record(self) -> str:
-        return json.dumps({"pr": self.pr, "head_sha": self.head, "evidence": self.evidence,
-                           "properties": self.properties}, sort_keys=True, separators=(",", ":"))
+        record = {"pr": self.pr, "head_sha": self.head, "evidence": self.evidence,
+                  "properties": self.properties}
+        if self.automatic:
+            record["automatic"] = True
+        return json.dumps(record, sort_keys=True, separators=(",", ":"))
 
     @property
     def digest(self) -> str:
@@ -53,9 +57,9 @@ class Proposal:
         return f"pr-lesson-{self.pr}-{self.digest}"
 
 
-def _build(pr, head, evidence, properties) -> Proposal:
+def _build(pr, head, evidence, properties, *, automatic=False) -> Proposal:
     """Validate once for both a new proposal and one read back from GitHub."""
-    if (type(pr) is not int or not 0 < pr < 100_000 or type(head) is not str or not _SHA.fullmatch(head)
+    if (type(automatic) is not bool or type(pr) is not int or not 0 < pr < 100_000 or type(head) is not str or not _SHA.fullmatch(head)
             or type(evidence) is not dict or set(evidence) != set(_EVIDENCE)
             or any(type(v) is not str or not v.strip() or len(v) > 512 or not v.isprintable() or "~~~~" in v
                    for v in evidence.values())
@@ -73,7 +77,7 @@ def _build(pr, head, evidence, properties) -> Proposal:
     if (values.get("Source Link") != f"https://github.com/{REPOSITORY}/pull/{pr}"
             or any(not item.isprintable() or "~~~~" in item for item in shown)):
         raise WriteBlocked("lesson-proposal-invalid")
-    return Proposal(pr, head, dict(evidence), values)
+    return Proposal(pr, head, dict(evidence), values, automatic)
 
 
 def render(proposal: Proposal) -> str:
@@ -100,8 +104,10 @@ def render(proposal: Proposal) -> str:
         "Reject:", "~~~~text", "/agent-os lesson-reject " + bound, "~~~~",
         "Edit, with one line for each changed field (the edited text then needs its own approval):",
         "~~~~text", "/agent-os lesson-edit " + bound, "Guardrail: your replacement text", "~~~~",
-        "After approval and merge, publish by posting this on any ordinary issue:",
-        "~~~~text", COMMAND_PREFIX + proposal.request_id, "~~~~", "",
+        *((("Approve before or after merge; publication follows both approval and merge automatically.", "")
+           if proposal.automatic else
+           ("After approval and merge, publish by posting this on any ordinary issue:",
+            "~~~~text", COMMAND_PREFIX + proposal.request_id, "~~~~", ""))),
         "<details><summary>Bound record</summary>", "", "~~~~json", proposal.record, "~~~~", "", "</details>",
     ))
 
@@ -114,7 +120,11 @@ def read_proposal(body: object) -> Proposal | None:
     match = _RECORD.search(body)
     try:
         raw = json.loads(match.group(1))
-        proposal = _build(raw["pr"], raw["head_sha"], raw["evidence"], raw["properties"])
+        if set(raw) not in ({"pr", "head_sha", "evidence", "properties"},
+                            {"pr", "head_sha", "evidence", "properties", "automatic"}):
+            return None
+        proposal = _build(raw["pr"], raw["head_sha"], raw["evidence"],
+                          raw["properties"], automatic=raw.get("automatic", False))
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         # Anyone can comment, so a malformed record is skipped, never fatal.
         return None
@@ -123,7 +133,8 @@ def read_proposal(body: object) -> Proposal | None:
 
 
 def _sorted(proposal: Proposal) -> Proposal:
-    return Proposal(proposal.pr, proposal.head, proposal.evidence, dict(sorted(proposal.properties.items())))
+    return Proposal(proposal.pr, proposal.head, proposal.evidence,
+                    dict(sorted(proposal.properties.items())), proposal.automatic)
 
 
 def _pages(path: str) -> list:
@@ -167,6 +178,28 @@ def _latest_decision(comments: list, proposal: Proposal) -> tuple[str, str] | No
             verb = "invalid"
         latest = (verb, rest)
     return latest
+
+
+def latest_approved_automatic(pr: int, head: str) -> tuple[int, Proposal] | None:
+    """Find the latest exact-head automatic proposal with a live owner approval."""
+    comments = _pages(f"/issues/{pr}/comments")
+    proposals = []
+    for comment in comments:
+        proposal = read_proposal(comment.get("body"))
+        if proposal is not None and proposal.automatic and proposal.pr == pr and proposal.head == head:
+            proposals.append((comment["id"], proposal))
+    if not proposals:
+        return None
+    _, proposal = max(proposals, key=lambda item: item[0])
+    if _latest_decision(comments, proposal) != ("approve", ""):
+        return None
+    command = f"/agent-os lesson-approve {head} {proposal.digest}"
+    for comment in sorted(comments, key=lambda row: row["id"], reverse=True):
+        if (is_owner(comment.get("user") or {})
+                and comment.get("body") == command
+                and comment.get("created_at") == comment.get("updated_at")):
+            return comment["id"], proposal
+    return None
 
 
 def approved_lesson(request_id: str) -> dict | None:

@@ -924,7 +924,6 @@ def _github_rest_evidence_match(
     return False
 
 
-
 # A reviewed executed-revision mechanism. Scope this to the existing canary
 # signals, never an incident identifier, generic QA tag, or task prose.
 _EXECUTED_REVISION_HINTS = frozenset({"exact-head evidence", "lesson preflight"})
@@ -1244,6 +1243,26 @@ def _negation_marker_count(words: list[str]) -> int:
     return count
 
 
+_FAILURE_REPORT_SUBJECTS = frozenset({
+    "job", "worker", "coder", "runner", "writer", "coding", "execution",
+})
+_FAILURE_REPORT_VERBS = frozenset({
+    "ran", "run", "runs", "execute", "executes", "executed", "executing",
+    "started", "provisioned", "pass", "passed", "passes", "happened",
+    "skipped", "missing", "produced",
+})
+
+
+def _negated_failure_report(clause: str) -> bool:
+    words = _CONTEXT_TOKEN.findall(clause)
+    if not words or words[0] in _HINT_SCOPE_DIRECTIVES:
+        return False
+    if _HINT_OUT_OF_SCOPE.search(clause):
+        return False
+    return bool(_FAILURE_REPORT_SUBJECTS.intersection(words)
+                and _FAILURE_REPORT_VERBS.intersection(words))
+
+
 def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
     """Tokens a capability hint actually asserts, negation removed."""
     unquoted = _strip_quoted_spans(hint.casefold())
@@ -1281,6 +1300,17 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
             continue
         subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
         if any(_subclause_negated(subclause) for subclause in subclauses):
+            # QA F44: a negated failure report ("hosted writer coding
+            # job never ran", "no coder execution happened", "execution
+            # evidence missing") asserts the failure condition itself,
+            # so its mechanism tokens are positive evidence. Narrow by
+            # construction: an execution subject plus a negated
+            # execution verb, positive hints only -- veto tokenization
+            # and scope directives are untouched, and negating a
+            # failure noun ("no failed repair attempt") still evidences
+            # nothing because no execution subject/verb pair is present.
+            if not exclusion and _negated_failure_report(clause):
+                tokens |= _applicability_tokens(clause)
             continue  # negated segment: asserts the opposite, evidences nothing
         for subclause in subclauses:
             if _HINT_PRE_STATE.search(subclause):
@@ -1296,6 +1326,39 @@ def _strongest_case_evidence(
     # Each case still requires one coherent hint. Resolve ties deterministically.
     matches = (tuple(sorted(case_tokens & signal)) for signal in task_signals)
     return max(matches, key=lambda match: (len(match), match), default=())
+
+
+def _positive_case_evidence(
+    case: str, case_tokens: frozenset[str], signals: tuple[frozenset[str], ...],
+    *, path_matches: bool,
+) -> tuple[str, ...]:
+    """Count an isolated phrase as one signal in a longer source case.
+
+    Do not enumerate words from observed false positives. When the only
+    overlap is a single adjacent pair covering less than half the case,
+    count it only when the hint is itself the phrase, another case word
+    appears in an inflected form, or a reviewed file case matches.
+    """
+    if path_matches:
+        return _strongest_case_evidence(case_tokens, signals)
+    ordered = _CONTEXT_TOKEN.findall(case.casefold())
+    source_pairs = {frozenset((a, b)) for a, b in zip(ordered, ordered[1:])}
+    candidates = []
+    for signal in signals:
+        shared = case_tokens & signal
+        if (len(shared) == 2 and 2 * len(shared) < len(case_tokens)
+                and shared in source_pairs
+                and shared != signal
+                and not any(
+                    (len(word) >= 5 and word.endswith(("ied", "ies"))
+                     and (word[:-3] + "y") in case_tokens - shared)
+                    or (len(word) >= 7 and word.endswith("ation")
+                        and (word[:-5] + "ated") in case_tokens - shared)
+                    for word in signal - shared
+                )):
+            continue
+        candidates.append(tuple(sorted(shared)))
+    return max(candidates, key=lambda match: (len(match), match), default=())
 
 
 # Definition cases name one verified definition exactly:
@@ -1420,7 +1483,7 @@ def evaluate_applicability(
 def _approved_criterion_evidence(
     request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
     evidence_signals: tuple[frozenset[str], ...],
-    cases: tuple[str, ...], positive_indexes: list[int],
+    cases: tuple[str, ...], positive_indexes: list[int], *, path_matches: bool,
 ) -> list[tuple[int, tuple[str, ...]]]:
     """Accept only a complete positive match within one approved criterion."""
     groups = request.approved_criterion_groups
@@ -1430,11 +1493,17 @@ def _approved_criterion_evidence(
         scoped = task_signals[offset:offset + len(group)]
         usable = evidence_signals[offset:offset + len(group)]
         offset += len(group)
-        matches = [(index, _strongest_case_evidence(tokens, usable)) for index, tokens in case_tokens]
+        matches = [
+            (index, _positive_case_evidence(cases[index], tokens, usable, path_matches=path_matches))
+            for index, tokens in case_tokens
+        ]
         if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
             continue
         aggregate = frozenset().union(*scoped)
-        positive = {token for _, tokens in case_tokens for token in _strongest_case_evidence(tokens, scoped)}
+        positive = {
+            token for _, tokens in case_tokens
+            for token in _strongest_case_evidence(tokens, scoped)
+        }
         if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
             return matches
     return []
@@ -1488,6 +1557,8 @@ def _evaluate_applicability_with_signals(
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
     kinds = [_applicability_case_kind(case) for case in cases]
+    matching_paths = {index for index, (case, kind) in enumerate(zip(cases, kinds, strict=True))
+                      if kind == "path" and _path_case_satisfied(case, request)}
     # As for positives, one coherent task hint is required for a veto.
     task_signals, exclusion_signals = signals
     # The named-matcher phrase is withheld as positive evidence only; vetoes
@@ -1548,18 +1619,22 @@ def _evaluate_applicability_with_signals(
                 unsatisfied.append(index)
             continue
         if kind == "path":
-            if _path_case_satisfied(case, request):
+            if index in matching_paths:
                 satisfied.append(index)
                 evidence.append((index, (case.strip(),)))
             else:
                 unsatisfied.append(index)
             continue
         case_tokens = _applicability_tokens(case)
-        shared = _strongest_case_evidence(case_tokens, evidence_signals)
+        shared = _positive_case_evidence(
+            case, case_tokens, evidence_signals, path_matches=bool(matching_paths),
+        )
         if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
             satisfied.append(index)
             evidence.append((index, shared))
-            specificity_credit.update(_strongest_case_evidence(case_tokens, task_signals))
+            specificity_credit.update(
+                _strongest_case_evidence(case_tokens, task_signals)
+            )
         else:
             unsatisfied.append(index)
 
@@ -1575,6 +1650,7 @@ def _evaluate_applicability_with_signals(
                     and all(kinds[index] != "positive" for index in unsatisfied)):
                 scoped_evidence = _approved_criterion_evidence(
                     request, task_signals, evidence_signals, cases, positive_indexes,
+                    path_matches=bool(matching_paths),
                 )
             if scoped_evidence:
                 evidence = sorted([
@@ -2020,3 +2096,4 @@ def _validate_text_tuple(
 
 def _norm(value: str) -> str:
     return value.strip().casefold()
+

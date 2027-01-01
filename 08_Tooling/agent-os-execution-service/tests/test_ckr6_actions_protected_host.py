@@ -158,7 +158,13 @@ def test_actions_workflow_has_no_unprotected_execution_path():
     assert "environment: agent-os-ckr6-protected" in workflow
     assert "ckr6_actions_protected_host" in workflow
     assert "persist-credentials: false" in workflow
-    assert "contents: write" not in workflow
+    # The protected-host job itself never gains write permission; the hosted
+    # lane's write jobs are separately gated and hold no provider credential.
+    protected = workflow.split("  claim-bound-coding:")[1].split("\n  hosted-")[0]
+    assert "contents: write" not in protected
+    assert "vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true'" in workflow
+    coding = workflow.split("  hosted-coding:")[1].split("\n  hosted-publish:")[0]
+    assert "contents: write" not in coding
 
 
 def test_guarded_host_dispatches_real_scheduler_once_and_refuses_replay(

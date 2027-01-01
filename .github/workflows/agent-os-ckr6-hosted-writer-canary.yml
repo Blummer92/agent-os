@@ -1,0 +1,109 @@
+name: Agent OS Hosted Writer Canary (manual, disposable)
+
+# Manual-only proof of the hosted writer mechanics on disposable targets:
+# create-only claim reservation single-winner, replay refusal, secret
+# presence booleans, and disposable-branch publication. It never runs a
+# model, never touches a PR branch, and deletes its own claim ref/branch.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agent-os-hosted-writer-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Claim fence and publication mechanics
+    if: github.repository == 'Blummer92/agent-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Claim fence canary (real ref create, replay refusal, cleanup)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer canary \
+            | tee "$RUNNER_TEMP/canary.json"
+          python - <<'PY'
+          import json, os
+          r = json.load(open(os.environ["RUNNER_TEMP"] + "/canary.json"))
+          assert r["reserved"] is True, r
+          assert r["replay_blocked"] is True, r
+          assert r["ref_cleaned"] is True, r
+          assert r["model_called"] is False, r
+          print("provider credential present:", r["provider_credential_present"])
+          PY
+      - name: Disposable-branch publication mechanics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="agent-os-canary/hosted-writer-${GITHUB_RUN_ID}"
+          git config user.email "agent-os@users.noreply.github.com"
+          git config user.name "Agent OS hosted writer canary"
+          git checkout -q -b "$BRANCH"
+          echo "canary ${GITHUB_RUN_ID}" > .hosted-writer-canary
+          git add .hosted-writer-canary
+          git commit -qm "canary: disposable hosted-writer publication proof"
+          # H1/J6: token only in the git children's env as an
+          # extraheader, never in argv or the remote URL. printf is a
+          # shell builtin, so the token is in no process argv either.
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="$AUTH_HEADER"
+          unset AUTH_HEADER
+          git push -q "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          git push -q "https://github.com/${GITHUB_REPOSITORY}.git" ":refs/heads/${BRANCH}"
+          echo "disposable branch push and delete verified"
+
+  provider-probe:
+    name: Provider credential presence and bounded real model call
+    if: github.repository == 'Blummer92/agent-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Bounded real provider call (exact-reply proof, no secret output)
+        env:
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer notion-probe
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer provider-probe \
+            | tee "$RUNNER_TEMP/provider-probe.json"
+          python - <<'PY'
+          import json, os
+          r = json.load(open(os.environ["RUNNER_TEMP"] + "/provider-probe.json"))
+          print(r)
+          print("provider credential present:",
+                bool(r["anthropic_credential_present"] or r["openai_credential_present"]))
+          if r["openai_credential_present"]:
+              assert r["model_called"] is True and r["reply_exact"] is True, r
+          PY
+      - name: Lesson canary (manual dispatch only; never rewrites LL-146 on PR push)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-canary

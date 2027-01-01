@@ -6,6 +6,8 @@ on:
     paths: [scripts/agent_os_notion_lessons_write/auto_publish_ids.json]
   issue_comment:
     types: [created]
+  pull_request:
+    types: [closed]
   workflow_run:
     workflows: ["Agent OS Validation Gate"]
     types: [completed]
@@ -16,7 +18,7 @@ jobs:
   lessons_write:
     # #3417: any ordinary (non-PR) issue is a durable request surface. The
     # reviewed catalog entry authorizes content; the owner comment the write.
-    if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request == null && github.event.comment.user.id == 32861845 && startsWith(github.event.comment.body, '/agent-os notion-write ') }}
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main') || (github.event_name == 'issue_comment' && github.event.comment.user.id == 32861845 && ((github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/agent-os notion-write ')) || (github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/agent-os lesson-approve ')))) }}
     permissions:
       contents: write
     # The read-only probe must never occupy a writer's pending slot.
@@ -46,7 +48,22 @@ jobs:
             --phase admit --event "$GITHUB_EVENT_PATH" \
             --output "$RUNNER_TEMP/agent-os-lessons-write/admission.json"
 
+      - name: Check whether an approved lesson is ready for publication
+        id: ready
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          receipt = json.loads((Path(os.environ["RUNNER_TEMP"]) /
+              "agent-os-lessons-write/admission.json").read_text())
+          status = receipt.get("status")
+          if status not in ("admitted", "pending", "skipped"):
+              raise SystemExit("Unexpected lesson admission status")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"execute={str(status == 'admitted').lower()}\\n")
+          PY
       - name: Execute one bounded write and two canonical readbacks
+        if: ${{ steps.ready.outputs.execute == 'true' }}
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
@@ -103,7 +120,7 @@ jobs:
                   'execution_receipt_present': False,
               }
           status = diagnostic.get('status')
-          if status not in ('blocked', 'admitted', 'persisted', 'unchanged',
+          if status not in ('blocked', 'admitted', 'pending', 'skipped', 'persisted', 'unchanged',
                             'uncertain', 'conflict', 'unverified', 'unavailable'):
               status = 'unavailable'
 

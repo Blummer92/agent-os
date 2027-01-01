@@ -10,7 +10,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .ckr6_actions_prewrite import PrewriteBlocked, _event_identity
+from .ckr6_actions_prewrite import PrewriteBlocked, _event_identity, _repair_attempt
 
 _MAX_BYTES = 1024 * 1024
 _ADMITTED_KEYS = frozenset({
@@ -71,6 +71,19 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
+def repair_evidence_is_bound(evidence: object, receipt: object, event: object,
+                              worker_request: object) -> bool:
+    """Bind the independently read failure to the owner's exact confirmed attempt."""
+    from .ckr6_production.debugging import VerifiedDebuggingFailure
+
+    attempt = _repair_attempt(event)
+    return (attempt is not None and type(evidence) is VerifiedDebuggingFailure
+            and evidence.attempt_id == attempt == worker_request.normalized_failure_evidence_id_or_none
+            and evidence.repository == worker_request.repository
+            and evidence.pr_number == receipt["pr_number"]
+            and evidence.issue_number == receipt["linked_issue_number"]
+            and evidence.head_sha == receipt["head_sha"])
+
 
 def require_claim_bound_worker(
     receipt: object,
@@ -81,6 +94,7 @@ def require_claim_bound_worker(
     provider_invoke: object,
     verify_result: object,
     delivery_binding: object = None,
+    repair_evidence: object = None,
 ) -> object:
     """Construct the existing durable-claim adapter only with trusted inputs.
 
@@ -92,22 +106,20 @@ def require_claim_bound_worker(
         raise ValueError("ckr6-worker-prewrite-refused")
     if not callable(provider_invoke) or not callable(verify_result):
         raise ValueError("ckr6-worker-provider-unavailable")
-    if type(scheduler_claim) is not dict or set(scheduler_claim) != {
-        "workflow_id", "task_id", "owner", "request_id", "repository",
-        "pr_number", "head_sha", "issue_number",
-    }:
+    from .ckr6_scheduler_dispatch import SCHEDULER_CLAIM_KEYS
+    if type(scheduler_claim) is not dict or set(scheduler_claim) != SCHEDULER_CLAIM_KEYS:
         raise ValueError("ckr6-worker-claim-unbound")
     from .coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
 
     if type(worker_request) is not CodingWorkerRequest:
         raise ValueError("ckr6-worker-request-invalid")
-    # PR #4281's evidence is issue-start only. In particular a previously
-    # admitted issue-start must never be recycled for a subsequent failed
-    # repair attempt: that attempt has its own canonical CKR6 obligation.
-    # Do not launch a repair worker until a separate protected retry gate
-    # is connected and independently verified for the exact failed attempt.
+    # Generic red checks cannot authorize REPAIR. Require the same
+    # owner-confirmed attempt, verified failure, and worker request.
     if worker_request.operation is CodingWorkerOperation.REPAIR:
-        raise ValueError("ckr6-failed-repair-reentry-unconnected")
+        if not repair_evidence_is_bound(repair_evidence, receipt, event, worker_request):
+            raise ValueError("ckr6-failed-repair-reentry-unconnected")
+    elif repair_evidence is not None or _repair_attempt(event) is not None:
+        raise ValueError("ckr6-worker-claim-mismatch")
     if (
         scheduler_claim["repository"] != "Blummer92/agent-os"
         or scheduler_claim["pr_number"] != receipt["pr_number"]
@@ -115,6 +127,7 @@ def require_claim_bound_worker(
         or scheduler_claim["issue_number"] != receipt["linked_issue_number"]
         or scheduler_claim["request_id"] != worker_request.request_id
         or scheduler_claim["task_id"] != worker_request.task_id
+        or scheduler_claim["assignment_id"] != worker_request.task_id
         or worker_request.repository != scheduler_claim["repository"]
         # CodingWorkerRequest.base_sha is the checked-out PR HEAD at the
         # initial worker edit, NOT the PR's base-branch commit. The original

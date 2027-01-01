@@ -105,7 +105,7 @@ def test_validation_gate_dispatch_supports_diagnostic_and_exact_head_candidate_m
     assert 'echo "mode=diagnostic" >> "$GITHUB_OUTPUT"' in content
     assert 'if [ -z "$PR_NUMBER" ] || [ -z "$EXPECTED_HEAD_SHA" ]' in content
     assert "must be provided together for final-candidate validation" in content
-    assert 'gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid' in content
+    assert 'gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,isCrossRepository,headRefOid,baseRefOid,baseRefName,headRefName' in content
     assert 'if [ "$state" != "OPEN" ]' in content
     assert 'if [ "$is_draft" != "true" ]' in content
     assert 'if [ "$current_head" != "$EXPECTED_HEAD_SHA" ]' in content

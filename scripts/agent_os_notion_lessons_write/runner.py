@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     admitted_request_id = None
     approved_draft = None
     phase = "transport"
+    context = {}
     try:
         with args.event.open("rb") as source:
             raw = source.read(MAX_EVENT_BYTES + 1)
@@ -116,9 +117,20 @@ def main(argv: list[str] | None = None) -> int:
         admitted_request_id = request.request_id
         result["request_id"] = request.request_id
         if args.phase == "admit":
-            result.update(status="admitted", reason_code="explicit-bounded-owner-request",
-                          comment_id=request.comment_id)
-            result["stage"] = "admission"
+            # Owner approval before merge is pending, never a failed write.
+            if (context["event_name"] == "issue_comment"
+                    and event.get("issue", {}).get("pull_request") is not None
+                    and request.request_id.startswith("pr-lesson-")):
+                from .lesson_approval import _pull
+                if _pull(request.issue_number).get("merged") is not True:
+                    result.update(status="pending", reason_code="lesson-pr-not-merged",
+                                  comment_id=request.comment_id, stage="admission")
+                else:
+                    result.update(status="admitted", reason_code="explicit-bounded-owner-request",
+                                  comment_id=request.comment_id, stage="admission")
+            else:
+                result.update(status="admitted", reason_code="explicit-bounded-owner-request",
+                              comment_id=request.comment_id, stage="admission")
         else:
             phase = "current-request"
             verify_current_request(event, request, context=context)
@@ -170,6 +182,9 @@ def main(argv: list[str] | None = None) -> int:
     # verification gate below only calls the verifier for a persisted /
     # unchanged candidate bound to it, which no handler path can produce.
     except WriteBlocked as exc:
+        if (args.phase == "admit" and context.get("event_name") == "pull_request"
+                and str(exc) == "lesson-approval-missing"):
+            result["status"] = "skipped"
         result["reason_code"] = _bounded_reason(exc)
         result["stage"] = phase
     except OSError:
@@ -232,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     if not _save_receipt(args.output, result):
         return 1
     if args.phase == "admit":
-        return 0 if result["status"] == "admitted" else 1
+        return 0 if result["status"] in ("admitted", "pending", "skipped") else 1
     # Exit 0 requires the same independently-read success pair the
     # sanitizer certifies: persisted needs the persisted-state flag and an
     # actual read; unchanged needs an independent reused-state read, not

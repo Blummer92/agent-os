@@ -7,6 +7,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from copy import deepcopy
 import hashlib
+import json
+import re
 from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 
 import pytest
@@ -248,14 +250,27 @@ def test_workflow_is_read_only_and_never_dispatches_worker():
     workflow = (root / ".github/workflows/agent-os-ckr6-prewrite.yml").read_text()
     assert "issue_comment:" in workflow
     assert "persist-credentials: false" in workflow
-    assert "contents: read" in workflow
-    assert "issues: read" in workflow
-    assert "pull-requests: read" in workflow
-    assert "issues: write" not in workflow
-    assert "contents: write" not in workflow
     assert "python -m agent_os_execution_service.ckr6_actions_prewrite" in workflow
     assert "python -m agent_os_execution_service.ckr6_actions_receipt_guard" in workflow
-    assert "coding-worker" not in workflow
+    # Admission itself stays read-only; write permission exists only in the
+    # separately gated hosted claim/publish jobs, never in admission or coding.
+    jobs = {}
+    current = None
+    for line in workflow.splitlines():
+        match = re.match(r"^  ([a-z][a-z0-9-]*):$", line)
+        if match:
+            current = match.group(1)
+            jobs[current] = []
+        elif current:
+            jobs[current].append(line)
+    sections = {name: "\n".join(lines) for name, lines in jobs.items()}
+    for name in ("prewrite-admission", "claim-bound-coding", "hosted-coding"):
+        assert "contents: write" not in sections[name], name
+        assert "issues: write" not in sections[name], name
+    assert "contents: read" in sections["prewrite-admission"]
+    assert "vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true'" in sections["hosted-preflight"]
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in sections["hosted-claim"]
+    assert "AGENT_OS_CKR6_PROVIDER_CREDENTIAL" not in sections["hosted-publish"]
 
 
 def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
@@ -818,8 +833,8 @@ def test_head_changes_inside_gate_before_receipt(monkeypatch):
 
 
 def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
-    """Call contract: both _request_scope checks receive the selector's exact
-    created_at (never None), so the scope proof is bound to this selector."""
+    """Both _request_scope checks receive the selector's exact created_at,
+    and _request_scope validates it against the request time (below)."""
     selector = event()
     observed = []
     original_scope = gate._request_scope
@@ -835,6 +850,50 @@ def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
     assert result["admitted"] is True
     assert observed == [selector["comment"]["created_at"]] * 2
     assert observed == ["2026-12-09T16:00:00Z", "2026-12-09T16:00:00Z"]
+
+
+@pytest.mark.parametrize("selector_at,reason", [
+    ("2026-12-09T15:58:59Z", "prewrite-selector-stale"),   # before request
+    ("2026-12-10T15:59:01Z", "prewrite-selector-stale"),   # > MAX_AGE after
+    ("not-a-time", "prewrite-selector-invalid"),
+    ("2026-12-09T16:00:00", "prewrite-selector-invalid"),  # no timezone
+])
+def test_selector_timestamp_is_bound_to_request(monkeypatch, selector_at, reason):
+    """The selector time is validated, not merely passed: a backdated,
+    stale or unparseable selector fails closed before admission."""
+    selector = event()
+    selector["comment"]["created_at"] = selector_at
+    selector["comment"]["updated_at"] = selector_at
+
+    class Transport(FakeTransport):
+        def read_comment(self, comment_id):
+            if comment_id == 701:
+                return deepcopy(selector["comment"])
+            return super().read_comment(comment_id)
+
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    result = gate.prewrite_decision(
+        selector, transport=Transport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == reason
+
+
+def test_selector_at_exact_max_age_boundary_admits(monkeypatch):
+    selector = event()
+    selector["comment"]["created_at"] = "2026-12-10T15:59:00Z"
+    selector["comment"]["updated_at"] = "2026-12-10T15:59:00Z"
+
+    class Transport(FakeTransport):
+        def read_comment(self, comment_id):
+            if comment_id == 701:
+                return deepcopy(selector["comment"])
+            return super().read_comment(comment_id)
+
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        selector, transport=Transport(), reader=FakeReader([]))
+    assert result["admitted"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -932,3 +991,94 @@ def test_request_on_a_third_thread_is_untrusted(monkeypatch):
     result = _request_scope_decision(monkeypatch, thread=9999)
     assert result["admitted"] is False
     assert result["reason"] == "prewrite-request-untrusted"
+
+
+
+_REPAIR_ATTEMPT = "ci-1234-attempt-2"
+
+
+@pytest.mark.parametrize("request_attempt,expected", [
+    (_REPAIR_ATTEMPT, True), ("ci-1234-attempt-1", False),
+])
+def test_owner_repair_selects_only_the_matching_failed_repair_result(
+        monkeypatch, request_attempt, expected):
+    original = FakeTransport().read_comment(700)
+    original["body"] = COMMAND_PREFIX + json.dumps({
+        "issue_number": PR, "repository": REPO, "operation": "failed-repair",
+        "task_reference": f"PR #{PR} {HEAD}", "attempt_id": request_attempt,
+        "failed_hypothesis": "Validation passes",
+        "result_summary": "Unit tests failed",
+        "repair_context": "failed-pr-repair",
+    })
+    digest = hashlib.sha256(original["body"].encode()).hexdigest()
+    selected = event(body=f"/agent-os begin-coding {HEAD} issue={ISSUE} "
+                          f"request=700 task={digest} repair={_REPAIR_ATTEMPT}")
+
+    class Transport(FakeTransport):
+        def read_comment(self, number):
+            return deepcopy(original if number == 700 else selected["comment"])
+
+    observed = []
+    def prove(*_args, **kwargs):
+        observed.append(kwargs)
+        return 900
+    monkeypatch.setattr(gate, "verify_producer", prove)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: decision(operation="failed-repair"))
+    monkeypatch.setattr(gate, "confirmed_hosted_failure",
+                        lambda *_: SimpleNamespace(attempt_id=_REPAIR_ATTEMPT, head_sha=HEAD))
+    outcome = gate.prewrite_decision(selected, transport=Transport(), reader=FakeReader([]))
+    assert outcome["admitted"] is expected
+    if expected:
+        assert outcome["producer_result_comment_id"] == 900
+        assert observed[0]["expected_operation"] == "failed-repair"
+        assert observed[0]["expected_attempt_id"] == _REPAIR_ATTEMPT
+    else:
+        assert observed == []
+
+
+@pytest.mark.parametrize("first_state", ["failure", "pending", "success"])
+def test_hosted_dispatch_is_bound_to_current_exact_head_terminal_status(first_state):
+    from agent_os_execution_service.ckr6_production.ci_failure_source import TrustedCIFailureSource
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    status = {
+        "context": "agent-os/authoritative-aggregate", "state": "failure",
+        "target_url": f"https://github.com/{REPO}/actions/runs/1234/attempts/2",
+        "creator": {"login": "github-actions[bot]", "id": 41898282},
+    }
+
+    class Transport(FakeTransport):
+        def read_pull(self, number):
+            current = super().read_pull(number)
+            current["base"]["sha"] = OTHER
+            return current
+
+        def read_json(self, path, params):
+            assert path.endswith(f"/{HEAD}/statuses")
+            return [dict(status, state=first_state), status]
+
+        def read_workflow_run(self, number):
+            assert number == "1234"
+            return {
+                "id": 1234, "run_attempt": 2, "event": "workflow_dispatch",
+                "head_sha": OTHER, "head_branch": "main",
+                "display_title": f"agent-os-hosted-validation:{PR}:{HEAD}",
+                "path": ".github/workflows/agent-os-validation.yml",
+                "status": "completed", "conclusion": "failure", "pull_requests": [],
+            }
+
+        def list_run_jobs(self, number, *, attempt):
+            assert (number, attempt) == ("1234", 2)
+            return [{"name": "Run frontend checks", "conclusion": "failure", "run_attempt": 2}]
+
+    source = TrustedCIFailureSource(Transport())
+    metadata = TrustedTaskMetadata(
+        task_id="hosted-pr-4281", repository=REPO, linked_issue_numbers=(ISSUE,),
+        task_reference="Confirmed hosted CI repair", pr_number=PR, head_sha=HEAD)
+    failure = source.read_hosted_failure(metadata, PR, _REPAIR_ATTEMPT)
+    if first_state == "failure":
+        assert failure is not None
+        assert (failure.attempt_id, failure.head_sha) == (_REPAIR_ATTEMPT, HEAD)
+    else:
+        assert failure is None

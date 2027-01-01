@@ -31,9 +31,12 @@ ALLOWED_REASONS = frozenset({
     "prewrite-linked-issue-mismatch",
     "prewrite-pr-changed",
     "prewrite-pr-unavailable",
+    "prewrite-repair-attempt-unverified",
     "prewrite-request-changed",
     "prewrite-request-invalid",
     "prewrite-request-untrusted",
+    "prewrite-selector-invalid",
+    "prewrite-selector-stale",
     "prewrite-source-unavailable",
     "prewrite-task-mismatch",
 })

@@ -12,6 +12,18 @@ on:
 
 permissions: {}
 
+# H2/J7: one exact provider-CLI pin for every install in this workflow.
+# Bump deliberately by PR: update the version and BOTH sha512 integrity
+# values together (npm view @anthropic-ai/claude-code@<version>
+# dist.integrity, and the same for the -linux-x64 optional-dependency
+# package, whose native binary the wrapper's postinstall places).
+# Install steps run with no provider secret in env; the tarballs are
+# integrity-verified before npm installs them.
+env:
+  AGENT_OS_CLAUDE_CODE_VERSION: "2.1.358"
+  AGENT_OS_CLAUDE_CODE_INTEGRITY: "sha512-vOhjx8df1dHH0dG1bIX7ww+xQaYmbZYbAgwHYNZzLPq78/iDfGthO9tBUbtu2sSuLacgtzAUTRrjlXWq/KfX6A=="
+  AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY: "sha512-hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
+
 concurrency:
   group: agent-os-ckr6-prewrite-${{ github.repository_id }}-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -30,6 +42,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
       issues: read
       pull-requests: read
     steps:
@@ -47,14 +60,7 @@ jobs:
           test "$EVENT_REF" = "refs/heads/main"
           test "$(git rev-parse HEAD)" = "$EVENT_SHA"
       - name: Install existing CKR6 runtime
-        run: |
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
+        uses: ./.github/actions/install-ckr6-runtime
       - name: Require authenticated exact-head CKR6 admission
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -123,7 +129,8 @@ jobs:
     # the existing protected SQLite claim and credential-isolation contract.
     if: >-
       ${{ needs.prewrite-admission.result == 'success' &&
-          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' }}
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' &&
+          !contains(github.event.comment.body, ' repair=') }}
     runs-on: [self-hosted, agent-os-ckr6-protected]
     environment: agent-os-ckr6-protected
     timeout-minutes: 30
@@ -160,15 +167,7 @@ jobs:
           name: agent-os-ckr6-architecture-context-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-architecture-context
       - name: Install verified default-branch runtime before granting token
-        run: |
-          set -euo pipefail
-          python -m pip install \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src \
-            -e . \
-            -e 08_Tooling/agent-os-execution-service
+        uses: ./.github/actions/install-ckr6-runtime
       - name: Check advisory architecture reuse brief before coding
         continue-on-error: true
         run: |
@@ -184,3 +183,423 @@ jobs:
           python -m agent_os_execution_service.ckr6_actions_protected_host \
             --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json"
+
+  # GitHub-hosted writer lane (issue #4563). The self-hosted job above stays
+  # intact for a future protected host; this lane is the operational path.
+  # Enablement is the administrator's separate call:
+  # vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' plus a provider
+  # credential: AGENT_OS_CKR6_PROVIDER_CREDENTIAL (Claude host, preferred)
+  # or CKR4_MODEL_API_KEY (OpenAI Responses provider). Probe 2026-12-31:
+  # neither secret exists yet. A skipped job means not executed.
+  hosted-disabled-notice:
+    name: Report admitted but not executed (hosted writer disabled)
+    needs: [prewrite-admission]
+    if: >-
+      ${{ needs.prewrite-admission.result == 'success' &&
+          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED != 'true' &&
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Comment admitted, not executed, with reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="CKR6 admission succeeded, but coding was **not executed**: the hosted writer is disabled (AGENT_OS_CKR6_HOSTED_WRITER_ENABLED is not true) and no protected host is enabled. A green admission is not execution."
+
+  hosted-preflight:
+    name: Hosted writer credential and CLI preflight (before claim)
+    needs: [prewrite-admission]
+    if: >-
+      ${{ needs.prewrite-admission.result == 'success' &&
+          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' &&
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' }}
+    outputs:
+      anthropic_present: ${{ steps.credential.outputs.anthropic_present }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require provider credential before burning the claim
+        id: credential
+        env:
+          PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          OPENAI_CREDENTIAL: ${{ secrets.CKR4_MODEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Presence booleans only; values never leave this step. The
+          # secret-free install step below gates on anthropic_present.
+          if [ -n "$PROVIDER_CREDENTIAL" ]; then
+            echo "anthropic_present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "anthropic_present=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$PROVIDER_CREDENTIAL" ] && [ -z "$OPENAI_CREDENTIAL" ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            echo "hosted-writer-provider-credential-missing" >&2
+          else
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+            echo "anthropic credential present: $([ -n "$PROVIDER_CREDENTIAL" ] && echo true || echo false)"
+            echo "openai credential present: $([ -n "$OPENAI_CREDENTIAL" ] && echo true || echo false)"
+          fi
+      # F51: a missing credential is reported on the PR, not only in the log.
+      - name: Comment missing provider credential on the PR
+        if: ${{ steps.credential.outputs.missing == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="Hosted writer is enabled but did **not execute**: no provider credential is configured (AGENT_OS_CKR6_PROVIDER_CREDENTIAL and CKR4_MODEL_API_KEY are both absent). Reason: \`hosted-writer-provider-credential-missing\`. No claim was reserved."
+      - name: Fail preflight when credential is missing
+        if: ${{ steps.credential.outputs.missing == 'true' }}
+        run: exit 1
+      # F29: install and validate the provider CLI here, before the claim
+      # job, so an npm or version failure burns no one-use claim.
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      # H2: npm lifecycle code runs in this step only, with no provider
+      # secret in env; it gates on the presence boolean above.
+      - name: Install pinned provider CLI before claim (secret-free)
+        if: ${{ steps.credential.outputs.anthropic_present == 'true' }}
+        run: |
+          set -euo pipefail
+          # Exact pin, integrity-verified tarballs. The -linux-x64
+          # tarball is the wrapper's exact-version optional dependency
+          # (native binary); installing both local tarballs keeps npm
+          # from fetching it unverified from the registry.
+          mkdir -p "$RUNNER_TEMP/claude-code-pin"
+          npm pack "@anthropic-ai/claude-code@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          npm pack "@anthropic-ai/claude-code-linux-x64@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          python - <<'PY'
+          import base64, hashlib, os, pathlib
+          pin = pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-code-pin"
+          version = os.environ["AGENT_OS_CLAUDE_CODE_VERSION"]
+          expected = {
+              f"anthropic-ai-claude-code-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_INTEGRITY"],
+              f"anthropic-ai-claude-code-linux-x64-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY"],
+          }
+          for name, integrity in expected.items():
+              digest = hashlib.sha512((pin / name).read_bytes()).digest()
+              actual = "sha512-" + base64.b64encode(digest).decode()
+              if actual != integrity:
+                  raise SystemExit(f"claude-code tarball integrity mismatch: {name}")
+          print("claude-code tarball integrity verified")
+          PY
+          npm install -g \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz" \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-linux-x64-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz"
+          echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
+          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
+          test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
+      - name: Validate provider CLI before claim
+        env:
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer preflight
+
+  # Preclaim check retains no private lesson data across jobs.
+  hosted-guidance:
+    name: Fetch bound CKR6 guidance (provider holds no Notion token)
+    needs: [prewrite-admission, hosted-preflight]
+    if: >-
+      ${{ needs.hosted-preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Check selected guidance availability before claim
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer guidance-fetch \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --check-only
+      - name: Comment guidance failure on the PR
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="Hosted writer did **not execute**: fetching the selected CKR6 guidance failed before any claim was reserved. See the hosted-guidance job log for the bounded reason code. No commit was pushed and no lesson was written."
+
+  hosted-claim:
+    name: Reserve durable one-use writer claim
+    needs: [prewrite-admission, hosted-preflight, hosted-guidance]
+    if: >-
+      ${{ needs.hosted-guidance.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      statuses: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Revalidate admission and reserve the one-use claim ref
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer reserve \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json"
+
+  hosted-coding:
+    name: Run existing writer under the reserved claim
+    needs: [prewrite-admission, hosted-preflight, hosted-claim]
+    if: >-
+      ${{ needs.hosted-claim.result == 'success' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retrieve bounded receipt only from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - name: Check out exact admitted PR head as the writer workspace
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(python -c "import json,os;print(json.load(open(os.environ['RUNNER_TEMP']+'/ckr6-host/ckr6-prewrite-receipt.json'))['head_sha'])")"
+          git init -q "$RUNNER_TEMP/writer-workspace"
+          git -C "$RUNNER_TEMP/writer-workspace" remote add origin \
+            "https://github.com/${GITHUB_REPOSITORY}.git"
+          # H1/J6: token only in the fetch child's env as an extraheader,
+          # never in argv, the remote URL, or .git/config. printf is a
+          # shell builtin, so the token is in no process argv either.
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
+            git -C "$RUNNER_TEMP/writer-workspace" fetch -q --depth 1 origin "$HEAD_SHA"
+          unset AUTH_HEADER
+          git -C "$RUNNER_TEMP/writer-workspace" checkout -q FETCH_HEAD
+          git -C "$RUNNER_TEMP/writer-workspace" remote remove origin
+          test "$(git -C "$RUNNER_TEMP/writer-workspace" rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      # H2: same exact pin and integrity verification as preflight, so
+      # the coding version cannot drift from the validated version.
+      # No secret in this step's env.
+      - name: Install pinned provider CLI (secret-free)
+        if: ${{ needs.hosted-preflight.outputs.anthropic_present == 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/claude-code-pin"
+          npm pack "@anthropic-ai/claude-code@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          npm pack "@anthropic-ai/claude-code-linux-x64@${AGENT_OS_CLAUDE_CODE_VERSION}" \
+            --pack-destination "$RUNNER_TEMP/claude-code-pin" >/dev/null
+          python - <<'PY'
+          import base64, hashlib, os, pathlib
+          pin = pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-code-pin"
+          version = os.environ["AGENT_OS_CLAUDE_CODE_VERSION"]
+          expected = {
+              f"anthropic-ai-claude-code-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_INTEGRITY"],
+              f"anthropic-ai-claude-code-linux-x64-{version}.tgz":
+                  os.environ["AGENT_OS_CLAUDE_CODE_LINUX_X64_INTEGRITY"],
+          }
+          for name, integrity in expected.items():
+              digest = hashlib.sha512((pin / name).read_bytes()).digest()
+              actual = "sha512-" + base64.b64encode(digest).decode()
+              if actual != integrity:
+                  raise SystemExit(f"claude-code tarball integrity mismatch: {name}")
+          print("claude-code tarball integrity verified")
+          PY
+          npm install -g \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz" \
+            "$RUNNER_TEMP/claude-code-pin/anthropic-ai-claude-code-linux-x64-${AGENT_OS_CLAUDE_CODE_VERSION}.tgz"
+          echo "AGENT_OS_CLAUDE_EXECUTABLE=$(command -v claude)" >> "$GITHUB_ENV"
+          echo "AGENT_OS_CLAUDE_VERSION=$(claude --version | awk '{print $1}')" >> "$GITHUB_ENV"
+          test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
+      # Resolve again on this trusted checkout and scope the Notion
+      # credential to this step. The next step consumes the local file.
+      - name: Prepare runner-local private guidance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer guidance-fetch \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --out "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
+      - name: Run writer (provider holds no GitHub write or Notion token)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
+          AGENT_OS_HOSTED_WRITER_MODEL: ${{ vars.AGENT_OS_HOSTED_WRITER_MODEL }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer code \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --workspace "$RUNNER_TEMP/writer-workspace" \
+            --state "$RUNNER_TEMP/writer-state" \
+            --out "$RUNNER_TEMP/writer-out" \
+            --guidance "$RUNNER_TEMP/ckr6-guidance/guidance-bundle.json"
+      # F30: upload even when the coder failed, so publish can report.
+      - name: Preserve bounded patch and result for the publish job
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/writer-out/writer.patch
+            ${{ runner.temp }}/writer-out/writer-result.json
+            ${{ runner.temp }}/writer-out/lesson-challenges.json
+          if-no-files-found: warn
+          retention-days: 1
+
+  hosted-publish:
+    name: Publish verified patch and dispatch exact-head validation
+    needs: [prewrite-admission, hosted-coding]
+    # F30: reporting runs after a failed coder too; only a skipped or
+    # cancelled coding job (no claim consumed) skips this job.
+    if: >-
+      ${{ always() &&
+          needs.prewrite-admission.result == 'success' &&
+          (needs.hosted-coding.result == 'success' ||
+           needs.hosted-coding.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+      statuses: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Retrieve receipt and writer output from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-host
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: agent-os-hosted-writer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/writer-out
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Apply patch to the PR branch only if the head is unchanged
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer publish \
+            --event "$GITHUB_EVENT_PATH" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --patch "$RUNNER_TEMP/writer-out/writer.patch" \
+            --workspace "$RUNNER_TEMP/publish-workspace" \
+            | tee "$RUNNER_TEMP/publish-receipt.json"
+      - name: Automatically propose the agent-authored lesson for owner approval
+        id: lesson-propose
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-propose \
+            --event "$GITHUB_EVENT_PATH" \
+            --result "$RUNNER_TEMP/writer-out/writer-result.json" \
+            --patch "$RUNNER_TEMP/writer-out/writer.patch" \
+            --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
+            --publish-result "$RUNNER_TEMP/publish-receipt.json" \
+            | tee "$RUNNER_TEMP/lesson-proposal-receipt.json"
+      - name: Report failed automatic lesson proposal
+        if: ${{ failure() && steps.lesson-propose.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
+            -f body="Hosted writer published a patch but automatic lesson proposal staging failed. No lesson was approved or written. See hosted-publish job logs."
+      # F46: a pushed-but-unvalidated commit fails this job honestly,
+      # after the lesson step above has had its chance to run. always()
+      # so publish incompleteness is still reported when the lesson
+      # step failed first.
+      - name: Fail job if publish was incomplete after the push
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/publish-receipt.json" ]; then
+            echo "publish-receipt.json is missing; publish did not complete" >&2
+            exit 1
+          fi
+          python -c "import json,os,sys; r=json.load(open(os.environ['RUNNER_TEMP']+'/publish-receipt.json')); sys.exit(0 if r.get('status') in ('published','no-change') else 1)"

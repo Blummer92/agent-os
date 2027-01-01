@@ -1,5 +1,5 @@
 name: Agent OS Validation Gate
-run-name: ${{ inputs.ready_recovery && format('agent-os-ready-recovery:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || github.event.pull_request.title || github.workflow }}
+run-name: ${{ inputs.ready_recovery && format('agent-os-ready-recovery:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || inputs.hosted_writer && format('agent-os-hosted-validation:{0}:{1}', inputs.pr_number, inputs.expected_head_sha) || github.event.pull_request.title || github.workflow }}
 
 on:
   pull_request:
@@ -21,6 +21,11 @@ on:
         description: "Exact current pull request head SHA to validate; leave blank for diagnostic dispatch"
         required: false
         type: string
+      hosted_writer:
+        description: "Bind hosted writer final-candidate run metadata to its PR and exact head"
+        required: false
+        default: false
+        type: boolean
       expected_workflow_sha:
         description: "Exact workflow revision for Ready recovery"
         required: false
@@ -463,6 +468,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
           READY_RECOVERY: ${{ inputs.ready_recovery }}
+          HOSTED_WRITER: ${{ inputs.hosted_writer }}
           EXPECTED_WORKFLOW_SHA: ${{ inputs.expected_workflow_sha }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
           SOURCE_VALIDATION_RUN_ID: ${{ inputs.source_validation_run_id }}
@@ -480,6 +486,16 @@ jobs:
           # direct-owner case throughout this step.
           INGRESS_RUN_ID="${INGRESS_RUN_ID:-}"
           INGRESS_TRIGGER_ID="${INGRESS_TRIGGER_ID:-}"
+          HOSTED_WRITER="${HOSTED_WRITER:-false}"
+
+          if [ "$HOSTED_WRITER" != "true" ] && [ "$HOSTED_WRITER" != "false" ]; then
+            echo "invalid hosted-writer flag" >&2
+            exit 1
+          fi
+          if [ "$HOSTED_WRITER" = "true" ] && [ "$READY_RECOVERY" = "true" ]; then
+            echo "hosted-writer dispatch cannot use Ready recovery" >&2
+            exit 1
+          fi
 
           if [ "$READY_RECOVERY" != "true" ] && [ "$READY_RECOVERY" != "false" ]; then
             echo "invalid Ready-recovery flag" >&2
@@ -494,6 +510,10 @@ jobs:
           if [ -z "$PR_NUMBER" ] && [ -z "$EXPECTED_HEAD_SHA" ]; then
             if [ "$READY_RECOVERY" = "true" ]; then
               echo "Ready recovery requires PR and exact head" >&2
+              exit 1
+            fi
+            if [ "$HOSTED_WRITER" = "true" ]; then
+              echo "hosted-writer dispatch requires PR and exact head" >&2
               exit 1
             fi
             echo "mode=diagnostic" >> "$GITHUB_OUTPUT"
@@ -512,7 +532,7 @@ jobs:
             exit 1
           fi
 
-          pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid,baseRefOid,baseRefName,headRefName)"
+          pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,isDraft,isCrossRepository,headRefOid,baseRefOid,baseRefName,headRefName)"
           state="$(jq -r '.state' <<<"$pr_json")"
           is_draft="$(jq -r '.isDraft' <<<"$pr_json")"
           current_head="$(jq -r '.headRefOid' <<<"$pr_json")"
@@ -550,6 +570,17 @@ jobs:
             )"
             if [ "$actual_workflow_sha" != "$EXPECTED_WORKFLOW_SHA" ]; then
               echo "Ready recovery workflow branch changed" >&2
+              exit 1
+            fi
+          elif [ "$HOSTED_WRITER" = "true" ]; then
+            # Keep the privileged workflow on trusted main. The candidate has
+            # already been bound to the live Draft head and is checked out by SHA.
+            if [ "$GITHUB_ACTOR" != "github-actions[bot]" ] ||
+               [ "$GITHUB_REF" != "refs/heads/main" ] ||
+               [ "$(jq -r '.baseRefName' <<<"$pr_json")" != "main" ] ||
+               [ "$(jq -r '.isCrossRepository' <<<"$pr_json")" != "false" ] ||
+               [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+              echo "hosted-writer validation requires trusted main and a same-repository candidate" >&2
               exit 1
             fi
           elif [ "$GITHUB_SHA" != "$EXPECTED_HEAD_SHA" ]; then

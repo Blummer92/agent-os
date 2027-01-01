@@ -37,6 +37,8 @@ def prepared(tmp_path, monkeypatch):
         "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
     repo, worker_request, claim = setup(tmp_path)
     assert run(repo, worker_request, claim, []).status == "pass"
+    # Publish uses the prewrite projection, not the dispatch-only assignment binding.
+    claim = {key: value for key, value in claim.items() if key != "assignment_id"}
     result = verified_result(worker_request)
     path = result.files_changed[0]
     atomic = AtomicCommitRequest(

@@ -165,6 +165,86 @@ def fetch_validation_job(repo: str, details_url: object) -> Mapping[str, Any] | 
     return job if isinstance(job, dict) and str(job.get("id")) == match[1] else None
 
 
+def _gh_json(path: str) -> Mapping[str, Any] | None:
+    """Read trusted GitHub Actions metadata; unavailable evidence stays unavailable."""
+    try:
+        reply = subprocess.run(
+            ["gh", "api", path], capture_output=True, text=True,
+            timeout=60, check=False,
+        )
+        return json.loads(reply.stdout) if reply.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+
+
+def recover_main_push_checks(repo: str, main_sha: str) -> list[Mapping[str, Any]]:
+    """Recover named checks from their exact push jobs when the check index is empty.
+
+    GitHub's check-runs index can omit an already completed aggregate. The
+    workflow run and job endpoints must independently agree on the workflow,
+    main commit, run attempt and actual test/JUnit steps before success counts.
+    """
+    if (not re.fullmatch(r"[0-9a-f]{40}", main_sha)
+            or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) is None):
+        return []
+    path = (f"/repos/{repo}/actions/workflows/{VALIDATION_WORKFLOW_ID}/runs"
+            f"?event=push&branch=main&head_sha={main_sha}&per_page=100")
+    listing = _gh_json(path)
+    if not isinstance(listing, Mapping):
+        return []
+    runs = listing.get("workflow_runs")
+    if (not isinstance(runs, list) or type(listing.get("total_count")) is not int
+            or listing["total_count"] != len(runs)):
+        return []
+    recovered: list[Mapping[str, Any]] = []
+    for run in runs:
+        if (not isinstance(run, Mapping) or run.get("event") != "push"
+                or run.get("head_sha") != main_sha or run.get("head_branch") != "main"
+                or run.get("workflow_id") != VALIDATION_WORKFLOW_ID
+                or run.get("path") != VALIDATION_WORKFLOW_PATH
+                or type(run.get("run_attempt")) is not int
+                or type(run.get("id")) is not int
+                or run["id"] < 1):
+            continue
+        run_id = str(run["id"])
+        jobs = _gh_json(
+            f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+        if not isinstance(jobs, Mapping):
+            continue
+        entries = jobs.get("jobs")
+        if (not isinstance(entries, list) or type(jobs.get("total_count")) is not int
+                or jobs["total_count"] != len(entries)):
+            continue
+        for job in entries:
+            if (not isinstance(job, Mapping) or job.get("name") != CHECK_NAME
+                    or type(job.get("id")) is not int or job["id"] < 1
+                    or str(job.get("run_id")) != run_id
+                    or job.get("run_attempt") != run["run_attempt"]
+                    or job.get("head_sha") != main_sha
+                    or job.get("status") not in ("queued", "in_progress", "completed")
+                    or job.get("conclusion") not in (None, "success", "failure",
+                                                     "cancelled", "timed_out")):
+                continue
+            if job["status"] == "completed":
+                if job["conclusion"] is None:
+                    continue
+                if job["conclusion"] == "success" and not _scheduled_success_ran_tests(
+                    job, run_id, run, main_sha
+                ):
+                    continue
+            elif job["conclusion"] is not None:
+                continue
+            url = f"https://github.com/{repo}/actions/runs/{run_id}/job/{job['id']}"
+            if job.get("html_url") != url:
+                continue
+            recovered.append({
+                "status": job["status"], "conclusion": job["conclusion"],
+                "details_url": url, "started_at": job.get("started_at"),
+                "completed_at": job.get("completed_at"),
+            })
+    return recovered
+
+
 def authoritative_checks(
     check_runs: Sequence[Mapping[str, Any]],
     main_sha: str,
@@ -260,11 +340,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         def resolve_job(details_url: object) -> Mapping[str, Any] | None:
             return fetch_validation_job(repo, details_url)
 
-        output = (
-            len(authoritative_checks(check_runs, main_sha, resolve_run, resolve_job))
-            if args.count
-            else select_authoritative_check(check_runs, main_sha, resolve_run, resolve_job) or {}
-        )
+        checks = authoritative_checks(check_runs, main_sha, resolve_run, resolve_job)
+        if not checks:
+            checks = recover_main_push_checks(repo, main_sha)
+        if args.count:
+            output = len(checks)
+        else:
+            newest = max(checks, key=lambda c: str(c.get("started_at") or "")) if checks else None
+            output = ({field: newest.get(field) for field in OUTPUT_FIELDS}
+                      if newest else {})
     print(json.dumps(output))
     return 0
 

@@ -53,7 +53,8 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             ("fail", "settle_task"),
             ("settle_task", "persist"),
             ("persist", "update"),
-            ("ckr_route", "recover"),
+            ("ckr_route", "claim_token"),
+            ("claim_token", "recover"),
             ("ckr_route", "worker_reconcile"),
         ):
             self.assertIn(edge, calls)
@@ -61,7 +62,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             self.assertIn(f"/blob/{self.sha}/", edge["url"])
             self.assertGreater(edge["source_line"], 0)
             self.assertEqual(edge["type"], "ast-call-name")
-            self.assertTrue(edge["receiver"])
+            self.assertTrue(edge["receiver"] or edge["to"] == "claim_token")
             with self.subTest(edge=(edge["from"], edge["to"])):
                 source_file = next(m["file"] for m in self.profile["methods"]
                                    if m["id"] == edge["from"])
@@ -71,7 +72,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
                 line = source.splitlines()[edge["source_line"] - 1]
                 target = next(m["symbol"].split(".")[-1] for m in self.profile["methods"]
                               if m["id"] == edge["to"])
-                self.assertIn(edge["receiver"] + "." + target, line)
+                self.assertIn((edge["receiver"] + "." if edge["receiver"] else "") + target, line)
 
     def test_operational_views_have_no_isolated_methods(self):
         lines, views = detail.render(self.profile)
@@ -83,7 +84,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         target_views = {
             "scheduler_method_calls": 7,
             "scheduler_normal_settlement": 6,
-            "scheduler_interrupted_recovery": 4,
+            "scheduler_interrupted_recovery": 5,
         }
         for view in views:
             title = view[0]
