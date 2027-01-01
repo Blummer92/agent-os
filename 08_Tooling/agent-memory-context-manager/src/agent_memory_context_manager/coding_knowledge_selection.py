@@ -1336,8 +1336,8 @@ def _positive_case_evidence(
 
     Do not enumerate words from observed false positives. When the only
     overlap is a single adjacent pair covering less than half the case,
-    count it only when the hint is itself the phrase or a reviewed
-    repository-relative file case independently matches.
+    count it only when the hint is itself the phrase, another case word
+    appears in an inflected form, or a reviewed file case matches.
     """
     if path_matches:
         return _strongest_case_evidence(case_tokens, signals)
@@ -1348,7 +1348,12 @@ def _positive_case_evidence(
         shared = case_tokens & signal
         if (len(shared) == 2 and 2 * len(shared) < len(case_tokens)
                 and shared in source_pairs
-                and shared != signal):
+                and shared != signal
+                and not any(
+                    len(word) >= 5 and word.endswith(("ied", "ies"))
+                    and (word[:-3] + "y") in case_tokens - shared
+                    for word in signal - shared
+                )):
             continue
         candidates.append(tuple(sorted(shared)))
     return max(candidates, key=lambda match: (len(match), match), default=())

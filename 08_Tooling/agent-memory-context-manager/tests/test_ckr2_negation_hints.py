@@ -396,3 +396,10 @@ def test_an_incidental_phrase_needs_a_valid_exact_file_case():
                            target_path_hints=("docs/Sensor.md",)).matched
     assert not _evaluation(hint, (case, "/docs/sensor.md"),
                            target_path_hints=("/docs/sensor.md",)).matched
+
+
+def test_incidental_pair_requires_affirmative_condition_context():
+    case = "Apply when an export queue must retry after the destination accepts partial records"
+    assert _matched("export queue retried after a partial response", (case,))
+    assert not _matched("edit the export queue glossary label", (case,))
+    assert not _matched("edit the export queue glossary label; no worker retried", (case,))
