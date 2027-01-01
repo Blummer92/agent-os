@@ -4170,7 +4170,7 @@ def test_automatic_proposal_digest_and_owner_approval_contract():
     from scripts.agent_os_notion_lessons_write.lesson_approval import _sorted
     body = render(_sorted(proposal))
     assert read_proposal(body) == _sorted(proposal)
-    assert "Approval after merge automatically publishes" in body
+    assert "Approve before or after merge; publication follows" in body
     assert "After approval and merge, publish by posting" not in body
     assert proposal.digest != _build(4564, "b" * 40, evidence, props).digest
 
