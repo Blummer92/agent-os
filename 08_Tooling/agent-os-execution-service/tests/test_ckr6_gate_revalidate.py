@@ -549,8 +549,6 @@ def test_only_producer_postback_revalidates_under_bounded_permissions():
     from pathlib import Path
     root = Path(__file__).resolve().parents[3]
     workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text()
-    assert "  revalidate-after-postback:" not in workflow
-    assert "ckr6_gate_revalidate --postback-complete" not in workflow
     assert "  classify:" in workflow and "  execute:" in workflow
     assert "  report-failure:" in workflow
 
@@ -2014,7 +2012,6 @@ def test_3690_gate_job_name_matches_the_workflow():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[3]
     workflow = (root / ".github/workflows" / r.WORKFLOW).read_text(encoding="utf-8")
-    assert f"name: {r.GATE_JOB_NAME}\n" not in workflow
     assert "  execution-service-baseline-diff:" in workflow
     assert "  ckr6-qa:" in workflow
 

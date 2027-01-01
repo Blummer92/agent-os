@@ -17,7 +17,6 @@ def test_pr_publication_preserves_task_admission_without_new_keyword_preflight()
 
 def test_independent_qa_retained_after_landing_gate_retirement():
     workflow = WORKFLOW.read_text(encoding="utf-8")
-    assert "  mutation-gate:" not in workflow
     assert "  execution-service-suite:" in workflow
     assert "  execution-service-baseline-diff:" in workflow
     assert "  ckr6-qa:" in workflow

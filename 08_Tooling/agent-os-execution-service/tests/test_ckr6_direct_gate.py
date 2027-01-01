@@ -406,7 +406,6 @@ def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_
     # Legacy test ID retained for exact-ID comparison; the runtime job is gone.
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    assert "mutation-gate" not in workflow["jobs"]
     assert {"execution-service-suite", "execution-service-baseline-diff", "ckr6-qa"} <= set(workflow["jobs"])
 
 

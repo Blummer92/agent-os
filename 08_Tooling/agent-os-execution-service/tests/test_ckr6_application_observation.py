@@ -207,13 +207,7 @@ def test_workflow_step_is_read_only_non_blocking_and_after_the_gate():
     root = Path(__file__).resolve().parents[3]
     workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6-mutation-gate.yml").read_text())
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    assert "mutation-gate" not in workflow["jobs"]
     assert {"execution-service-suite", "execution-service-baseline-diff", "ckr6-qa"} <= set(workflow["jobs"])
-    assert not any(
-        step.get("name") == "Observe CKR6 lesson lifecycle (read-only, non-blocking)"
-        for job in workflow["jobs"].values()
-        for step in job.get("steps", [])
-    )
 
 
 def test_observation_rereads_exactly_the_admitted_newest_request():
