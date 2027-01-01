@@ -91,3 +91,27 @@ def test_autonomy_families_are_partitioned_into_existing_eight_shards():
         "lifecycle", "authorization", "producer", "recovery", "scheduler", "completion")}
     assignments = [p.name for i in range(8) for p in shard_mod.shard_files(suite, i, 8)]
     assert all(assignments.count(f) == 1 for f in expected)
+
+
+def test_focused_ckr6_and_protected_dispatch_workflows_include_real_autonomy_cases():
+    """A focused green job must not point only at the empty fixture compatibility file."""
+    expected = "08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomy_*.py"
+    for path in (
+        ".github/workflows/agent-os-ckr6-mutation-gate.yml",
+        ".github/workflows/scheduler-protected-dispatch-last-mile.yml",
+    ):
+        workflow = (ROOT / path).read_text()
+        assert expected in workflow, path
+        assert "python -m pytest -q" in workflow, path
+    scope = (ROOT / ".github/workflows/agent-os-ckr6-mutation-gate.yml").read_text()
+    assert "08_Tooling/agent-os-execution-service/tests/ckr6_autonomy_cases/*" in scope
+    assert "08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomy_*.py|" in scope
+
+
+def test_mutation_selectors_cover_moved_autonomy_cases():
+    expected = {f"test_ckr6_autonomy_{family}.py" for family in (
+        "lifecycle", "authorization", "producer", "recovery", "scheduler", "completion")}
+    for path in ("scripts/quality_ci/mutmut_campaign.py",
+                 "scripts/quality_ci/pr4470_refactor_mutmut.py"):
+        data = (ROOT / path).read_text()
+        assert all(name in data for name in expected), path

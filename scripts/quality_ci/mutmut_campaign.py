@@ -253,6 +253,12 @@ def _lesson_delivery_campaign(pr_numbers):
 _PR4379_TESTS = [
     SERVICE + "/tests/test_ckr6_autonomous_cli.py",
     SERVICE + "/tests/test_ckr6_autonomous_e2e.py",
+    SERVICE + "/tests/test_ckr6_autonomy_lifecycle.py",
+    SERVICE + "/tests/test_ckr6_autonomy_authorization.py",
+    SERVICE + "/tests/test_ckr6_autonomy_producer.py",
+    SERVICE + "/tests/test_ckr6_autonomy_recovery.py",
+    SERVICE + "/tests/test_ckr6_autonomy_scheduler.py",
+    SERVICE + "/tests/test_ckr6_autonomy_completion.py",
 ]
 _PR4379_EXTENDED_TESTS = _PR4379_TESTS + [
     SERVICE + "/tests/test_ckr6_autonomy_units.py",
