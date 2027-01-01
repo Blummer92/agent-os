@@ -4144,7 +4144,6 @@ def test_automatic_proposal_digest_and_owner_approval_contract():
     from scripts.agent_os_notion_lessons_write.lesson_approval import (
         _build, render, read_proposal,
     )
-    import re
     props = {
         "Lesson Learned": "Verify hosted coding execution before success",
         "What Happened": "A successful admission did not start the coding worker.",
