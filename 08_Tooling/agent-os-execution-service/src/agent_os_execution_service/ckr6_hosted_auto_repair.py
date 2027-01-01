@@ -199,6 +199,23 @@ def selector(event: dict, transport, receipt: dict, request_id: int) -> str:
         selector_created=datetime.now(timezone.utc).isoformat(),
         expected_operation="failed-repair",
         expected_attempt_id=receipt["attempt_id"])
+    # A producer result is not permission until GitHub has observed this
+    # exact head and the shared admission evaluator accepts the request.
+    # Wait in the workflow instead of posting a selector that immediately fails.
+    from . import ckr6_mutation_gate as gate
+    issue, branch = _pr_binding(
+        transport.read_pull(receipt["pr_number"]),
+        receipt["pr_number"], receipt["head_sha"])
+    admission = gate.run_gate(
+        reader=transport.gate_reader(), repository=GITHUB_REPOSITORY,
+        issue_number=issue, pr_number=receipt["pr_number"],
+        head_repository=GITHUB_REPOSITORY, head_branch=branch,
+        head_sha=receipt["head_sha"])
+    if (admission.admitted is not True
+            or admission.operation != "failed-repair"
+            or admission.request_comment_id != request_id
+            or admission.status not in ("sufficient", "not-needed")):
+        raise AutoRepairBlocked("auto-repair-admission-pending")
     return prepare_chat_writer_entry(
         calling_agent="chatgpt", pr_number=receipt["pr_number"],
         linked_issue_number=receipt["issue_number"],
