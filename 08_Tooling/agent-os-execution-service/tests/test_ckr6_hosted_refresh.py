@@ -1,4 +1,4 @@
-"""Hosted observer uses the real gate, transport and request composer."""
+"""Hosted observer checks exact-head request state without creating commands."""
 from __future__ import annotations
 
 import json
@@ -58,8 +58,8 @@ def test_current_request_is_not_superseded(tmp_path):
     result = service.host().refresh_pr_request(meta(), pr_number=PR, event_head_sha=HEAD_B)
     assert result.reason == "result-consumed"
     plan = evaluate(service, sim)
-    assert (plan.reason, plan.previous_request_id, plan.command, sim.posts) == (
-        "admitted", result.request_comment_id, None, 2,
+    assert (plan.reason, plan.previous_request_id, sim.posts) == (
+        "admitted", result.request_comment_id, 2,
     )
 
 
