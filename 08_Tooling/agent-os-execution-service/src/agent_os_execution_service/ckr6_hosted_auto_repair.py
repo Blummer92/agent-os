@@ -235,6 +235,15 @@ def post_selector(event: dict, transport, receipt: dict, request_id: int,
 
     comment_id = transport.post_pr_request(
         receipt["pr_number"], command, verify_current=current)
+    posted = transport.read_comment(comment_id)
+    actor = posted.get("user") if isinstance(posted, dict) else None
+    if (not isinstance(posted, dict) or posted.get("id") != comment_id
+            or posted.get("body") != command
+            or posted.get("created_at") != posted.get("updated_at")
+            or not isinstance(actor, dict)
+            or actor.get("id") != DEFAULT_ALLOWED_ACTOR_ID
+            or actor.get("login") != DEFAULT_ALLOWED_ACTOR):
+        raise AutoRepairBlocked("auto-repair-selector-post-unverified")
     return {"state": "auto-repair-queued", "selector_comment_id": comment_id,
             "pr_number": receipt["pr_number"],
             "attempt_id": receipt["attempt_id"], "merge_authorized": False}
