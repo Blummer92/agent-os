@@ -60,10 +60,11 @@ jobs:
               exit 0
             fi
             reason="$(jq -r '.reason // ""' "$RUNNER_TEMP/auto-repair-plan.json" 2>/dev/null || true)"
-            if [ "$reason" != "auto-repair-code-failure-unverified" ]; then
-              exit 1
-            fi
-            sleep 10
+            case "$reason" in
+              auto-repair-code-failure-unverified|auto-repair-not-hosted-writer-output)
+                sleep 10 ;;
+              *) exit 1 ;;
+            esac
           done
           exit 1
       - name: Create one durable GitHub claim before posting
