@@ -34,10 +34,10 @@ def evaluate(service, sim, *, event=None, graph=None):
 def test_changed_head_candidates_preserve_prior_context_without_posting(tmp_path):
     service, sim, request_id = previous(tmp_path)
     plan = evaluate(service, sim)
-    assert plan.reason == "head-change-no-new-request-required"
+    assert plan.reason == "ckr6-request-head-unbound"
     assert plan.previous_request_id == request_id
     assert plan.summary() == {
-        "reason": "head-change-no-new-request-required",
+        "reason": "ckr6-request-head-unbound",
         "pr_number": PR, "issue_number": 4026,
         "head_sha": HEAD_B, "previous_request_id": request_id,
         "candidate_prepared": False, "request_posted": False,
@@ -100,7 +100,7 @@ def test_unanswered_previous_result_is_not_a_template(tmp_path):
     service, sim, _ = previous(tmp_path)
     sim.comments = [x for x in sim.comments if x["user"]["login"] != "github-actions[bot]"]
     plan = evaluate(service, sim)
-    assert plan.reason == "head-change-no-new-request-required" and sim.posts == 1
+    assert plan.reason == "ckr6-request-head-unbound" and sim.posts == 1
 
 
 def test_fork_event_cannot_reach_api(tmp_path):
@@ -118,7 +118,7 @@ def test_old_negative_materiality_is_not_copied(tmp_path):
     # Model an authenticated old request with an explicit nonmaterial signal.
     row["body"] = COMMAND_PREFIX + json.dumps(payload | {"specialized_knowledge_required": False})
     plan = evaluate(service, sim)
-    assert plan.reason == "head-change-no-new-request-required"
+    assert plan.reason == "ckr6-request-head-unbound"
     assert plan.summary()["candidate_prepared"] is False and sim.posts == 1
 
 

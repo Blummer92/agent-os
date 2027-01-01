@@ -63,3 +63,10 @@ npx --yes likec4@1.61.1 build --base ./ -o /tmp/ckr6-4571-architecture docs/arch
 ```
 
 Evidence ceiling: **SOURCE-DEFINED**. This inventory covers inspected imports and direct callers at the pinned source; no claim of exhaustive dynamic call discovery or live execution.
+
+
+## Reconciled current-head admission (PR #4571)
+
+The read-only `plan_refresh` returns the same `ckr6-request-head-unbound` verdict as the actual `evaluate_mutation_boundary` when the newest owner request names an earlier head. The observer neither posts a new request nor grants permission. Existing Scheduler assignment continuation is a distinct protected authorization path; a **new** begin-coding request must still be authorized for its selected head. Avoid a misleading "no-new-request-required" status that could be mistaken for execution approval.
+
+Signed-QA topology: `load_autonomous_continuation` constructs `independent_qa_reader()` and installs the `read_verified_qa` port. `verify_task_qa_outcome` invokes this port, not the CLI factory. Views 14 and the evidence ledger distinguish the injection from the runtime call.

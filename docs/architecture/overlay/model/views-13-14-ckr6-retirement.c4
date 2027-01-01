@@ -48,7 +48,7 @@ model {
   }
   v13_refresh = method "13 - plan_refresh" {
     #source_defined
-    description "PR refresh checks previous request and current head without posting a new one."
+    description "Read-only PR observation; a previous request does not authorize coding on a new head."
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L68 "source e8aaecd0"
   }
   v13_reader = method "13 - read_head_observed_at" {
@@ -110,6 +110,16 @@ model {
     #source_defined
     description "Installs authenticated QA read port, not raw Actions status."
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L419 "source e8aaecd0"
+  }
+  v14_qa_installer = method "14 - load_autonomous_continuation" {
+    #source_defined
+    description "Installs verified signed-QA port into AssignmentConnection on the protected host."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L592 "source e8aaecd0"
+  }
+  v14_qa_port = object "14 - read_verified_qa injected port" {
+    #source_defined
+    description "Caller-owned callable; verifier never invokes the CLI factory directly."
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L49 "source e8aaecd0"
   }
   v14_validation = method "14 - _unvalidated_head" {
     #source_defined
@@ -228,9 +238,21 @@ model {
     #source_defined
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L197 "call e8aaecd0"
   }
-  v14_qa_verify -> v14_qa_reader "SOURCE-DEFINED: uses injected QA reader port" {
+  v14_qa_verify -> v14_qa_port "SOURCE-DEFINED: calls injected read_verified_qa port" {
     #source_defined
     link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L49 "call e8aaecd0"
+  }
+  v14_qa_installer -> v14_qa_reader "SOURCE-DEFINED: constructs authenticated reader" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L599 "call e8aaecd0"
+  }
+  v14_qa_installer -> v14_qa_port "SOURCE-DEFINED: injects QA reader into assignment" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L619 "call e8aaecd0"
+  }
+  v14_qa_port -> v14_qa_reader "SOURCE-DEFINED: bound to reader constructed by installer" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/e8aaecd06224b0ff846d642445ba1e8e18837023/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L619 "call e8aaecd0"
   }
   v14_finish -> v14_validation "SOURCE-DEFINED: checks validation" {
     #source_defined
@@ -279,7 +301,7 @@ views {
   view v14_qa_consumers {
     title "14 - Technical QA and signed QA consumption"
     description "Source-defined protected path; hosted publication remains unproven."
-    include v14_ci, v14_full, v14_focused, v14_finish, v14_assignment, v14_qa_verify, v14_qa_reader, v14_validation, v14_validation_var, v14_tech, v14_qa_var, v14_qa_jobs, v14_latest, v14_jobsreader, v14_hosted, v14_unproven
+    include v14_ci, v14_full, v14_focused, v14_finish, v14_assignment, v14_qa_verify, v14_qa_reader, v14_qa_installer, v14_qa_port, v14_validation, v14_validation_var, v14_tech, v14_qa_var, v14_qa_jobs, v14_latest, v14_jobsreader, v14_hosted, v14_unproven
     autoLayout LeftRight
   }
 }

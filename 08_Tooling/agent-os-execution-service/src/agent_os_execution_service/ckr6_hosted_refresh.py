@@ -101,13 +101,10 @@ def plan_refresh(event, *, default_branch, transport):
 
         current = evaluate(sha, observed)
         plan = RefreshPlan(current.reason_code, number, issue, sha, current.request_comment_id)
-        if current.reason_code != gate.REQUEST_HEAD_UNBOUND:
-            return plan
-        if current.operation != "issue-start":
-            return RefreshPlan("previous-request-not-issue-start", number, issue, sha, current.request_comment_id)
-
-        # A changed PR head needs fresh CI, not a new owner lesson request.
-        return RefreshPlan("head-change-no-new-request-required", number, issue, sha, current.request_comment_id)
+        # Observation is read-only. It cannot turn a prior-head request
+        # into authorization for a new begin-coding command. An existing
+        # Scheduler assignment has its own bounded continuation contract.
+        return plan
     except RefreshBlocked as exc:
         return RefreshPlan(str(exc), number, issue, sha)
     except (GitHubTransportError, gate.GitHubIssueCommentReadUnavailable, HttpTransportError, OSError, ValueError):
