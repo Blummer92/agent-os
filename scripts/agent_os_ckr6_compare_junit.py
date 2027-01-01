@@ -95,6 +95,46 @@ REVIEWED_TEST_MIGRATIONS.update({
     _T + "test_ckr6_selection_basis::test_failure_and_empty_snapshot_have_identical_status_and_differ_only_in_basis":
     _T + "test_ckr6_selection_basis::test_failed_read_stays_blocked_while_a_completed_empty_search_admits",
 })
+# PR #4572: finite, verified file moves for the 85 tests from PR #4571.
+# Names are read from concrete source functions, not invented or globbed.
+def _autonomy_moves() -> dict[str, str]:
+    import ast
+    directory = (Path(__file__).resolve().parents[1] /
+                 "08_Tooling/agent-os-execution-service/tests/ckr6_autonomy_cases")
+    result = {}
+    for family in ("lifecycle", "authorization", "producer", "recovery",
+                   "scheduler", "completion"):
+        tree = ast.parse((directory / (family + ".py")).read_text(encoding="utf-8"))
+        tests = {n.name for n in tree.body
+                 if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")}
+        exports = next((n.value for n in tree.body if isinstance(n, ast.Assign)
+                        and any(isinstance(t, ast.Name) and t.id == "__all__"
+                                for t in n.targets)), None)
+        if not isinstance(exports, (ast.List, ast.Tuple)):
+            raise ValueError("autonomy-migration-exports-missing")
+        names = [n.value for n in exports.elts
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        if (len(names) != len(exports.elts) or len(names) != len(set(names))
+                or set(names) != tests):
+            raise ValueError("autonomy-migration-coverage-mismatch")
+        for name in names:
+            before = _T + "test_ckr6_autonomous_e2e::" + name
+            if before in result:
+                raise ValueError("autonomy-migration-duplicate")
+            result[before] = _T + "test_ckr6_autonomy_" + family + "::" + name
+    if len(result) != 85:
+        raise ValueError("autonomy-migration-count-changed")
+    return result
+
+
+_AUTONOMY_MOVES = _autonomy_moves()
+# Historic approved replacement IDs that used to point at the large module
+# must point to the new actual collection locations.
+REVIEWED_TEST_MIGRATIONS = {
+    old: _AUTONOMY_MOVES.get(new, new)
+    for old, new in REVIEWED_TEST_MIGRATIONS.items()
+}
+
 REVIEWED_TEST_RETIREMENTS = frozenset({
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[False]",
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[True]",
@@ -138,6 +178,17 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
         if previous in missing and replacement in c_collected and replacement not in c_failed:
             missing.remove(previous)
             migrations.append({"baseline_test_id": previous, "candidate_test_id": replacement})
+    # Exact source-name moves preserve parametrized IDs (e.g. [restart]).
+    # Only a present, passing replacement of the same test is accepted.
+    for previous, replacement in _AUTONOMY_MOVES.items():
+        for old_id in tuple(missing):
+            if old_id != previous and not old_id.startswith(previous + "["):
+                continue
+            new_id = replacement + old_id[len(previous):]
+            if new_id in c_collected and new_id not in c_failed:
+                missing.remove(old_id)
+                migrations.append({"baseline_test_id": old_id,
+                                   "candidate_test_id": new_id})
     retirements = sorted(missing & REVIEWED_TEST_RETIREMENTS)
     missing -= REVIEWED_TEST_RETIREMENTS
     missing = sorted(missing)

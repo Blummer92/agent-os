@@ -84,3 +84,10 @@ def test_shard_rejects_invalid_coordinates_and_empty_suite(tmp_path):
         shard_mod.shard_files(tmp_path, 4, 4)
     with pytest.raises(ValueError, match="no-test-files"):
         shard_mod.shard_files(tmp_path / "missing", 0, 4)
+
+def test_autonomy_families_are_partitioned_into_existing_eight_shards():
+    suite = ROOT / "08_Tooling/agent-os-execution-service/tests"
+    expected = {"test_ckr6_autonomy_" + f + ".py" for f in (
+        "lifecycle", "authorization", "producer", "recovery", "scheduler", "completion")}
+    assignments = [p.name for i in range(8) for p in shard_mod.shard_files(suite, i, 8)]
+    assert all(assignments.count(f) == 1 for f in expected)

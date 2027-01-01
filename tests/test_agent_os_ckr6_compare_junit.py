@@ -133,9 +133,38 @@ def test_every_reviewed_replacement_names_a_test_that_exists():
         module, name = test_id.split("::", 1)
         path = ROOT.joinpath(*module.split(".")[:-1], module.split(".")[-1] + ".py")
         names = {n.name for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef)}
-        return name.split("[", 1)[0] in names
+        bare = name.split("[", 1)[0]
+        if bare in names:
+            return True
+        if path.name.startswith("test_ckr6_autonomy_"):
+            family = path.stem.removeprefix("test_ckr6_autonomy_")
+            source = path.parent / "ckr6_autonomy_cases" / (family + ".py")
+            if source.is_file():
+                return bare in {n.name for n in ast.walk(ast.parse(source.read_text()))
+                                if isinstance(n, ast.FunctionDef)}
+        return False
 
     # The first entry is the older page-budget migration, whose old and new
     # parameter sets both exist only in their own revisions.
     for previous, replacement in list(mod.REVIEWED_TEST_MIGRATIONS.items())[1:]:
         assert defined(replacement), replacement
+
+def test_autonomy_file_migrations_are_exact_and_complete():
+    moves = mod._AUTONOMY_MOVES
+    assert len(moves) == len(set(moves.values())) == 85
+    assert all(old.split("::", 1)[1] == new.split("::", 1)[1]
+               for old, new in moves.items())
+
+
+def test_autonomy_migration_handles_parameters_and_rejects_failure(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod._AUTONOMY_MOVES.items()))
+    for suffix in ("", "[restart]"):
+        _junit_exact_ids(old, [(before + suffix, None)])
+        _junit_exact_ids(new, [(after + suffix, None)])
+        report = mod.compare(str(old), str(new))
+        assert report["comparison_passed"]
+        _junit_exact_ids(new, [(after + suffix, "failure")])
+        report = mod.compare(str(old), str(new))
+        assert not report["comparison_passed"]
+        assert report["missing_baseline_tests"] == [before + suffix]

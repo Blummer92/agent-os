@@ -1,8 +1,7 @@
-"""Collect CKR6 autonomous behavior under its original exact pytest IDs.
+"""Keep CKR6 shared fixtures compatible with legacy test imports.
 
-The tests are split by responsibility in ckr6_autonomy_cases. Re-exporting
-preserves existing JUnit identities and the independent baseline comparison;
-importing the cases directly as new test files would falsely retire coverage.
+Test collection now lives in six independently sharded test modules.
+Keep this module's fixture imports stable for existing test consumers.
 """
 from __future__ import annotations
 
@@ -20,9 +19,3 @@ from ckr6_autonomy_cases.support import (
     _terminal_lines,
 )
 
-from ckr6_autonomy_cases.lifecycle import *  # noqa: F401,F403
-from ckr6_autonomy_cases.authorization import *  # noqa: F401,F403
-from ckr6_autonomy_cases.producer import *  # noqa: F401,F403
-from ckr6_autonomy_cases.recovery import *  # noqa: F401,F403
-from ckr6_autonomy_cases.scheduler import *  # noqa: F401,F403
-from ckr6_autonomy_cases.completion import *  # noqa: F401,F403
