@@ -1,0 +1,97 @@
+name: Agent OS CKR6 Hosted Auto Repair
+
+on:
+  workflow_run:
+    workflows: ["Agent OS Validation Gate"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-ckr6-auto-repair-${{ github.repository_id }}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  retry:
+    name: Reenter CKR6 after verified hosted CI failure
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      vars.AGENT_OS_CKR6_AUTO_REPAIR_ENABLED == 'true' &&
+      vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' &&
+      vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      startsWith(github.event.workflow_run.display_title, 'agent-os-hosted-validation:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    permissions:
+      contents: write
+      actions: read
+      statuses: read
+      checks: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Install existing CKR6 runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      - name: Verify owner delegation before reserving
+        env:
+          GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_auto_repair verify-owner >/dev/null
+      - name: Verify CI failure, owner scope, and hosted publication
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_auto_repair plan > "$RUNNER_TEMP/auto-repair-plan.json"
+          jq -e '.state == "auto-repair-verified" and .merge_authorized == false' "$RUNNER_TEMP/auto-repair-plan.json" >/dev/null
+      - name: Create one durable GitHub claim before posting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          claim="$(jq -r '.claim_ref' "$RUNNER_TEMP/auto-repair-plan.json")"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$claim" -f sha="$GITHUB_SHA" >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${claim#refs/}" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Post owner-authored verified CKR6 repair request
+        env:
+          GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_auto_repair post-request \
+            --receipt "$RUNNER_TEMP/auto-repair-plan.json" > "$RUNNER_TEMP/auto-repair-request.json"
+      - name: Await canonical CKR6 producer proof
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ready=false
+          for i in $(seq 1 64); do
+            if python -m agent_os_execution_service.ckr6_hosted_auto_repair selector \
+                --receipt "$RUNNER_TEMP/auto-repair-plan.json" \
+                --request "$RUNNER_TEMP/auto-repair-request.json" > "$RUNNER_TEMP/auto-repair-selector.json"; then
+              ready=true
+              break
+            fi
+            sleep 15
+          done
+          test "$ready" = true
+      - name: Post verified owner selector into existing writer
+        env:
+          GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_auto_repair post-selector \
+            --receipt "$RUNNER_TEMP/auto-repair-plan.json" \
+            --request "$RUNNER_TEMP/auto-repair-request.json" \
+            --selector "$RUNNER_TEMP/auto-repair-selector.json" > "$RUNNER_TEMP/auto-repair-outcome.json"
+          jq -e '.state == "auto-repair-queued" and .merge_authorized == false' "$RUNNER_TEMP/auto-repair-outcome.json" >/dev/null
