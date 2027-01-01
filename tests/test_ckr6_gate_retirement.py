@@ -31,3 +31,4 @@ def test_host_does_not_require_post_commit_ckr6_request():
     assert "PR-head** mutation gate" not in overlay
     assert "The mutation gate requires a trusted GitHub Actions" not in overlay
     assert "Failed repairs still require the separate CKR6 failed-repair" in overlay
+    assert "### CKR6 after GitHub MCP PR publication (#4570)" in overlay
