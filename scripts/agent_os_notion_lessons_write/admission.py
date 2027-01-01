@@ -50,7 +50,7 @@ class AdmittedRequest:
 def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
           run_attempt: str) -> AdmittedRequest:
     """Reject replay, edits, PRs, foreign targets, actors and expanded commands."""
-    if (event_name == "pull_request" and ref == "refs/heads/main"
+    if (event_name == "pull_request" and re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", ref)
             and workflow_ref == WORKFLOW_REF and run_attempt == "1"):
         from .lesson_approval import _pull, latest_approved_automatic
         if (type(event) is not dict or event.get("action") != "closed"
@@ -61,6 +61,7 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
         pull = event.get("pull_request")
         if (type(pull) is not dict or pull.get("merged") is not True
                 or type(pull.get("number")) is not int or pull["number"] < 1
+                or ref != f"refs/pull/{pull['number']}/merge"
                 or type(pull.get("head")) is not dict
                 or type(pull["head"].get("sha")) is not str
                 or re.fullmatch(r"[a-f0-9]{40}", pull["head"]["sha"]) is None):
