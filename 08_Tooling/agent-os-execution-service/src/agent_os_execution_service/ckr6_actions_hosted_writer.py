@@ -3335,6 +3335,19 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             or set(claimed) != set(derived_paths)
             or len(claimed) != len(derived_paths)):
         raise HostedWriterBlocked("hosted-writer-publish-result-mismatch")
+    # A repair continues only an authenticated previously published writer
+    # head. Verify lineage and original file scope before any patch is pushed.
+    from .ckr6_hosted_auto_repair import published_lineage, scope_digest
+    original_scope = scope_digest(allowed)
+    if attempt:
+        ancestor = published_lineage(transport, receipt["pr_number"], receipt["head_sha"])
+        if ancestor is None or ancestor["scope"] != original_scope or ancestor["iteration"] >= 3:
+            raise HostedWriterBlocked("hosted-writer-auto-repair-lineage-unverified")
+        lineage_root = ancestor["root_selector_id"]
+        lineage_iteration = ancestor["iteration"] + 1
+    else:
+        lineage_root = receipt["selector_comment_id"]
+        lineage_iteration = 0
     ws = Path(args.workspace)
     ws.mkdir(parents=True, exist_ok=True)
     _git(ws.parent, "init", "-q", str(ws))
@@ -3385,6 +3398,12 @@ def _cli_publish(args: argparse.Namespace) -> dict:
         if type(result.get("lesson")) is dict else None)
     mismatch_line = (f"- Diff/objective mismatch flagged by the writer: "
                      f"{mismatch}\n" if mismatch else "")
+    # Bot-authored bounded lineage connects a failed head to the original
+    # owner selector. A CI event or code commit alone cannot create it.
+    lineage_marker = (
+        f"<!-- agent-os-hosted-publish:v1 root={lineage_root} "
+        f"iteration={lineage_iteration} head={new_head} "
+        f"scope={original_scope} -->")
     comment_posted = True
     try:
         comment(
@@ -3401,9 +3420,10 @@ def _cli_publish(args: argparse.Namespace) -> dict:
                and type(result.get("lesson_challenge_count")) is int
                and result["lesson_challenge_count"] > 0 else "")
             + validation_line
-            + "- If validation fails, post a fresh CKR6 request and "
-            "begin-coding selector at the new head; the new head binds a "
-            "new claim.")
+            + "- Actionable failed validation can trigger a bounded "
+            "owner-delegated repair automatically when enabled; otherwise "
+            "the owner must resume it.\n"
+            + lineage_marker)
     except Exception:
         comment_posted = False
     if validation_dispatched and comment_posted:
