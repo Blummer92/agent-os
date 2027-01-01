@@ -418,3 +418,46 @@ def test_f43_ll25_checkout_bump_withholds_registry_selects():
         assert matched(
             "bump the pinned checkout version in GitHub Actions") is False
         assert matched("package registry entry version must increase") is True
+
+
+
+@pytest.mark.parametrize("case,unrelated,applicable", [
+    (
+        "Apply when optical sensor readings drift during repeated calibration",
+        "Refresh typography in the optical sensor quickstart",
+        "Calibrate again after optical sensor readings drift",
+    ),
+    (
+        "Apply when a shipment bin label carries the previous warehouse location",
+        "Change the shipment bin icon in the product glossary",
+        "Replace the shipment bin label with the current warehouse location",
+    ),
+    (
+        "Apply when GitHub Actions cannot bind a provider receipt to the current task",
+        "Tidy the GitHub Actions heading in the README",
+        "GitHub Actions returned a provider receipt for a different task",
+    ),
+])
+def test_one_adjacent_phrase_does_not_establish_a_longer_condition(
+        case, unrelated, applicable):
+    assert not _matched(unrelated, (case,))
+    assert _matched(applicable, (case,))
+
+
+def test_source_owned_corroboration_is_required_in_the_same_hint():
+    from dataclasses import replace
+
+    case = "Apply when optical sensor readings drift during repeated calibration"
+    candidate = replace(_candidate((case,)),
+                        name="Telemetry brownout",
+                        use_when=("Check for a brownout before replacing hardware.",))
+
+    def matches(*hints):
+        return evaluate_applicability(
+            CodingKnowledgeRequest(task_reference="diagnosis", capability_keywords=hints,
+                                   specialized_knowledge_required=True),
+            candidate,
+        ).matched
+
+    assert not matches("optical sensor glossary refresh", "brownout")
+    assert matches("Optical sensor failed during a brownout")

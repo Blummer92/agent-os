@@ -1034,15 +1034,6 @@ _APPLICABILITY_SCAFFOLD = frozenset({
 # mismatch) or another matcher path must evidence it.
 _APPLICABILITY_GENERIC_PROCESS = frozenset({
     "exact", "head", "heads", "validation", "evidence",
-    # Platform names (QA 16, 2026-12-31): "github"+"actions" alone
-    # satisfied the admission lesson's positive case for an unrelated checkout bump.
-    "github", "actions",
-    # QA F42/F43 (2026-12-31): "check"+"skipped" selected the admission lesson for a
-    # skipped-unit-test cleanup, and "version"+"bump" selected the registry lesson
-    # (package registry) for a checkout-version bump. check/green/bump
-    # are process-generic verbs/states, not mechanisms; the distinctive
-    # companions (skipped, admission, registry, package) still evidence.
-    "check", "green", "bump",
 })
 _APPLICABILITY_NEGATION = re.compile(
     r"\b(?:never|do not|must not|should not|don['\u2019\u02bc]t|avoid|skip|reject|not|no)\b"
@@ -1337,6 +1328,31 @@ def _strongest_case_evidence(
     return max(matches, key=lambda match: (len(match), match), default=())
 
 
+def _positive_case_evidence(
+    case: str, case_tokens: frozenset[str], signals: tuple[frozenset[str], ...],
+    supporting_tokens: frozenset[str],
+) -> tuple[str, ...]:
+    """Count an isolated phrase as one signal in a longer source case.
+
+    Do not enumerate words from observed false positives. When the only
+    overlap is a single adjacent pair covering less than half the case,
+    require separate context from its own title or guidance. Short cases and matches
+    with distinct condition words keep the ordinary two-token threshold.
+    """
+    ordered = _CONTEXT_TOKEN.findall(case.casefold())
+    source_pairs = {frozenset((a, b)) for a, b in zip(ordered, ordered[1:])}
+    corroborating = supporting_tokens - case_tokens
+    candidates = []
+    for signal in signals:
+        shared = case_tokens & signal
+        if (len(shared) == 2 and 2 * len(shared) < len(case_tokens)
+                and shared in source_pairs
+                and not signal & corroborating):
+            continue
+        candidates.append(tuple(sorted(shared)))
+    return max(candidates, key=lambda match: (len(match), match), default=())
+
+
 # Definition cases name one verified definition exactly:
 # definition:<path>:<kind>:<name>:<line_start>:<line_end>:<blob_sha1>
 # Strict-shape-or-fall-through: a case is kind "definition" ONLY when all six
@@ -1460,6 +1476,7 @@ def _approved_criterion_evidence(
     request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
     evidence_signals: tuple[frozenset[str], ...],
     cases: tuple[str, ...], positive_indexes: list[int],
+    supporting_tokens: frozenset[str],
 ) -> list[tuple[int, tuple[str, ...]]]:
     """Accept only a complete positive match within one approved criterion."""
     groups = request.approved_criterion_groups
@@ -1469,11 +1486,17 @@ def _approved_criterion_evidence(
         scoped = task_signals[offset:offset + len(group)]
         usable = evidence_signals[offset:offset + len(group)]
         offset += len(group)
-        matches = [(index, _strongest_case_evidence(tokens, usable)) for index, tokens in case_tokens]
+        matches = [
+            (index, _positive_case_evidence(cases[index], tokens, usable, supporting_tokens))
+            for index, tokens in case_tokens
+        ]
         if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
             continue
         aggregate = frozenset().union(*scoped)
-        positive = {token for _, tokens in case_tokens for token in _strongest_case_evidence(tokens, scoped)}
+        positive = {
+            token for index, tokens in case_tokens
+            for token in _positive_case_evidence(cases[index], tokens, scoped, supporting_tokens)
+        }
         if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
             return matches
     return []
@@ -1543,6 +1566,7 @@ def _evaluate_applicability_with_signals(
     # counting them lets the exclusion veto every genuine match whose
     # wording overlaps (finding C, shape A). An exclusion with fewer
     # than two distinctive tokens restates the positive and cannot fire.
+    supporting_tokens = _applicability_tokens(" ".join((candidate.name, *candidate.use_when)))
     positive_tokens = frozenset().union(*(
         _applicability_tokens(case)
         for case, kind in zip(cases, kinds, strict=True) if kind == "positive"
@@ -1594,11 +1618,13 @@ def _evaluate_applicability_with_signals(
                 unsatisfied.append(index)
             continue
         case_tokens = _applicability_tokens(case)
-        shared = _strongest_case_evidence(case_tokens, evidence_signals)
+        shared = _positive_case_evidence(case, case_tokens, evidence_signals, supporting_tokens)
         if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
             satisfied.append(index)
             evidence.append((index, shared))
-            specificity_credit.update(_strongest_case_evidence(case_tokens, task_signals))
+            specificity_credit.update(
+                _positive_case_evidence(case, case_tokens, task_signals, supporting_tokens)
+            )
         else:
             unsatisfied.append(index)
 
@@ -1614,6 +1640,7 @@ def _evaluate_applicability_with_signals(
                     and all(kinds[index] != "positive" for index in unsatisfied)):
                 scoped_evidence = _approved_criterion_evidence(
                     request, task_signals, evidence_signals, cases, positive_indexes,
+                    supporting_tokens,
                 )
             if scoped_evidence:
                 evidence = sorted([
