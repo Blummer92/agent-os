@@ -151,9 +151,9 @@ def _transport() -> GitHubRestTransport:
         repository=GITHUB_REPOSITORY, token_source=env_token_source())
 
 
-def _read(path: str) -> dict:
+def _read(path: str, *, max_bytes: int = 65536) -> dict:
     raw = Path(path).read_bytes()
-    if not 0 < len(raw) <= 65536:
+    if not 0 < len(raw) <= max_bytes:
         raise AutoRepairBlocked("auto-repair-receipt-invalid")
     value = json.loads(raw)
     if type(value) is not dict:
@@ -259,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--selector")
     args = parser.parse_args(argv)
     try:
-        event, transport = _read(args.event), _transport()
+        event, transport = _read(args.event, max_bytes=1024 * 1024), _transport()
         if args.command == "plan":
             output = plan(event, transport)
         elif args.command == "verify-owner":
