@@ -143,7 +143,7 @@ _MAX_EVENT_BYTES = 1024 * 1024
 
 _WORKFLOW_RUN_PAGE_SIZE = 100
 _MAX_WORKFLOW_RUN_PAGES = 10
-_CKR6_GATE_WORKFLOW_PATH = ".github/workflows/agent-os-ckr6-mutation-gate.yml"
+_HEAD_OBSERVER_WORKFLOW_PATH = ".github/workflows/agent-os-ckr6-hosted-refresh.yml"
 _READ_HEADERS = _SHARED_READ_HEADERS | {"User-Agent": "agent-os-ckr6-mutation-gate"}
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _HEAD_SHA_RE = re.compile(r"(?i)^[0-9a-f]{40}$")
@@ -628,7 +628,7 @@ class PaginatedIssueCommentReader:
         """Return earliest server-created workflow observation of this PR head.
 
         Repository Events is a short, eventually consistent activity feed.
-        A GitHub Actions pull_request run provides stronger proof that GitHub
+        The read-only hosted-refresh pull_request run proves GitHub
         had already observed the exact branch and SHA. The timestamp is NOT
         asserted to be the actual push time. No evidence means STOP.
         """
@@ -674,7 +674,7 @@ class PaginatedIssueCommentReader:
             for run in batch:
                 if (
                     run.get("event") != "pull_request"
-                    or run.get("path") != _CKR6_GATE_WORKFLOW_PATH
+                    or run.get("path") != _HEAD_OBSERVER_WORKFLOW_PATH
                     or run.get("head_sha") != head_sha
                     or run.get("head_branch") != branch
                 ):

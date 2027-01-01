@@ -51,6 +51,7 @@ WRITER = "agent-os-ckr6-status[bot]"
 WRITER_ID = 87000
 OWNER_ID = 32861845
 GATE_FILE = "agent-os-ckr6-mutation-gate.yml"
+HEAD_OBSERVER_FILE = "agent-os-ckr6-hosted-refresh.yml"
 VALIDATION_FILE = "agent-os-validation.yml"
 BASE, A, B, C, D = ("0" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40)
 MAIN = "e" * 40
@@ -106,7 +107,7 @@ class FakeGitHub:
         })
 
     def check(self, workflow: str, head: str, conclusion: str = "failure") -> dict:
-        """The provider's pull_request run of a gate workflow for an exact head."""
+        """The provider's pull_request workflow run for an exact head."""
         run = self.checks.get((workflow, head))
         if run is None:
             run_id = 48000000000 + len(self.checks) + 1
@@ -122,8 +123,8 @@ class FakeGitHub:
         if workflow == service_mod.PRODUCER_WORKFLOW_FILE:
             return sorted(self.runs.values(), key=lambda r: -r["id"])
         head = query.get("head_sha", self.head)
-        if workflow == GATE_FILE:
-            return [self.check(workflow, head)]  # GitHub runs the gate for every push
+        if workflow == HEAD_OBSERVER_FILE:
+            return [self.check(workflow, head)]  # GitHub observes the exact PR head without a gate
         run = self.checks.get((workflow, head))
         return [] if run is None else [run]
 
@@ -201,7 +202,7 @@ class FakeGitHub:
                 rows = self.workflow_runs(path.split("/")[-2], query)
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
             if path == f"{repo}/actions/runs":
-                rows = [self.check(GATE_FILE, query["head_sha"])]
+                rows = [self.check(HEAD_OBSERVER_FILE, query["head_sha"])]
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
             if path == f"{repo}/issues/{ISSUE}":
                 return self._json(200, {"number": ISSUE, "state": self.issue_state,

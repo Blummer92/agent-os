@@ -1271,7 +1271,7 @@ def test_the_required_validation_jobs_are_the_ones_the_gate_needs():
     root = Path(__file__).resolve().parents[3]
     jobs = yaml.safe_load((root / ".github/workflows/agent-os-validation.yml").read_text())["jobs"]
     gate = jobs["aggregate-gate"]
-    assert gate["name"] == lifecycle._AGGREGATE_GATE_JOB
+    assert gate["name"] == "Agent OS aggregate gate"
     # The aggregate job is renamed only on a scheduled run, which no pull request has.
     names = {jobs[need]["name"] for need in gate["needs"] if need != "validate"}
     assert "'Run aggregate validation'" in jobs["validate"]["name"]

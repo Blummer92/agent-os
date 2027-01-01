@@ -305,7 +305,7 @@ def publish_pr_head(sim, clock, sha, *, observed=True, body="Part of #4026"):
     if observed:
         sim.workflow_runs.append({
             "id": len(sim.workflow_runs) + 1, "event": "pull_request",
-            "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml", "head_sha": sha,
+            "path": ".github/workflows/agent-os-ckr6-hosted-refresh.yml", "head_sha": sha,
             "head_branch": "topic", "repository": side["repo"], "created_at": iso(clock()),
             "pull_requests": [{"number": PR}],
         })
