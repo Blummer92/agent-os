@@ -29,7 +29,7 @@ import stat
 import tempfile
 from pathlib import Path
 
-STATES = frozenset(("blocked", "admitted", "persisted", "unchanged", "uncertain", "conflict", "unverified"))
+STATES = frozenset(("blocked", "admitted", "pending", "skipped", "persisted", "unchanged", "uncertain", "conflict", "unverified"))
 # Complete finite vocabulary of writer/runner/admission/live/reservation/
 # lesson-approval/catalog producers. The completeness test enumerates the
 # producer literals and fails if a new code is not added here, so this list
