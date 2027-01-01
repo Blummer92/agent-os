@@ -1,8 +1,8 @@
 {
- "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+ "commit": "8920c94667033e0f6399ab66defdcb070378afb7",
  "counts": {
-  "edges": 17700,
-  "nodes": 9891,
+  "edges": 17671,
+  "nodes": 9881,
   "source_files": 244
  },
  "evidence_classes": {
@@ -249,12 +249,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_runner.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_runner.py.json",
-   "symbols": 9
+   "symbols": 8
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-   "symbols": 49
+   "symbols": 46
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
@@ -1284,7 +1284,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2027-01-01T18:14:42Z",
+  "latest_verified_at": "2027-01-01T20:10:14Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",

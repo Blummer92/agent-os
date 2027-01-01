@@ -1,5 +1,5 @@
 {
- "commit": "8aa5fb78db038375d7ecb4d73403751fcdea6196",
+ "commit": "8920c94667033e0f6399ab66defdcb070378afb7",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -1052,13 +1052,6 @@
    [
     "agent_os_execution_service.ckr6_mutation_gate.GateDecision",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_mutation_gate.py.json",
-    "class"
-   ]
-  ],
-  "GateRunNotRunnable": [
-   [
-    "agent_os_execution_service.ckr6_production.autonomous_runner.GateRunNotRunnable",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_runner.py.json",
     "class"
    ]
   ],
@@ -10090,20 +10083,6 @@
     "agent_os_execution_service.ckr6_actions_hosted_writer.GitHubRefClient._ref",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_hosted_writer.py.json",
     "staticmethod"
-   ]
-  ],
-  "_refresh_checks": [
-   [
-    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._refresh_checks",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-    "method"
-   ]
-  ],
-  "_refresh_gate": [
-   [
-    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._refresh_gate",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-    "method"
    ]
   ],
   "_refs": [
@@ -19752,13 +19731,6 @@
     "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService.receive_webhook",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "method"
-   ]
-  ],
-  "recheck": [
-   [
-    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._refresh_checks.recheck",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-    "function"
    ]
   ],
   "recheck_mutation_boundary": [
