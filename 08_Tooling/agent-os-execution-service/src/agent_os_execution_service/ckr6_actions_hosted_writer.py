@@ -1105,18 +1105,22 @@ def _ci_failure_name(value: object) -> str:
     return name or "unnamed"
 
 
-def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
+def ci_failure_evidence(transport: Any, head_sha: str, *,
+                        require_observed: bool = False) -> dict | None:
     """Structured exact-head CI failure evidence for REPAIR (F25/F26).
 
     Reads check runs AND commit statuses: the post-publish validation this
     writer dispatches reports through the commit status
     ``agent-os/authoritative-aggregate``, so a status-only red head must
     still select repair. Each source is read independently; one source
-    failing never masks the other. Returns None when nothing failed.
+    failing never masks the other. Admission callers require a usable
+    snapshot before interpreting no observed failures as non-red.
     """
     failures: list[dict[str, str]] = []
+    observed = False
     try:
         # Bounded exact-head pagination: at most five check-run pages.
+        complete_shape = True
         for page in range(1, 6):
             data = transport.read_json(
                 f"/repos/{GITHUB_REPOSITORY}/commits/{head_sha}/check-runs",
@@ -1124,6 +1128,10 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
             runs = data.get("check_runs") if type(data) is dict else None
             if type(runs) is not list:
                 break
+            complete_shape &= all(
+                type(r) is dict and "conclusion" in r and
+                (r["conclusion"] is None or type(r["conclusion"]) is str)
+                for r in runs)
             failures.extend(
                 {"name": _ci_failure_name(r.get("name")),
                  "conclusion": str(r.get("conclusion")),
@@ -1131,6 +1139,7 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
                 for r in runs if type(r) is dict
                 and r.get("conclusion") in ("failure", "timed_out", "cancelled"))
             if len(runs) < 100:
+                observed = complete_shape
                 break
     except Exception:
         pass
@@ -1141,6 +1150,10 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
         statuses = data.get("statuses") if type(data) is dict else None
         seen = set()
         if type(statuses) is list:
+            observed |= all(
+                type(status) is dict and type(status.get("context")) is str
+                and status.get("state") in ("success", "pending", "failure", "error")
+                for status in statuses)
             for status in statuses:
                 if type(status) is not dict:
                     continue
@@ -1158,15 +1171,17 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
                              "source": "commit-status"})
     except Exception:
         pass
-    if not failures:
-        return None
-    return {"head_sha": head_sha, "failures": failures[:20]}
+    if failures:
+        return {"head_sha": head_sha, "failures": failures[:20]}
+    if require_observed and not observed:
+        raise HostedWriterBlocked("hosted-writer-ci-evidence-unavailable")
+    return None
 
 
 def _require_hosted_implementation(transport: Any, head_sha: str) -> None:
     # A begin-coding selector does not confirm a particular failed attempt.
     # Use the existing confirmed repair route; this hosted lane cannot bind it yet.
-    if ci_failure_evidence(transport, head_sha):
+    if ci_failure_evidence(transport, head_sha, require_observed=True):
         raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
 
 
@@ -1992,6 +2007,10 @@ def _cli_provider_probe(args: argparse.Namespace) -> dict:
     result = {"anthropic_credential_present": anthropic,
               "openai_credential_present": bool(openai_key),
               "model_called": False}
+    if anthropic:
+        # Production prefers the Claude Code credential, which this
+        # OpenAI-only probe cannot exercise. Never substitute an OpenAI pass.
+        raise HostedWriterBlocked("hosted-writer-claude-probe-unverified")
     if not openai_key:
         return result
     from .ckr6_model_gateway.provider import HttpProviderBackend
@@ -3412,7 +3431,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
     try:
         api("POST", "actions/workflows/agent-os-validation.yml/dispatches",
             {"ref": "main", "inputs": {"pr_number": str(receipt["pr_number"]),
-             "expected_head_sha": new_head, "hosted_writer": True}})
+             "expected_head_sha": new_head, "hosted_writer": "true"}})
     except Exception:
         validation_dispatched = False
     validation_line = (

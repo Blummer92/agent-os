@@ -61,7 +61,7 @@ class ProviderDelivery:
     transmitted and answered with HTTP 200, not from the caller's prompt
     variable. It stays in memory for the gateway's immediate check and is
     never put in a repr, trace or audit record. ``provider_request_id`` is the
-    provider's own ``request-id`` response header (None when absent or not a
+    provider's own request ID response header (None when absent or not a
     bounded identifier), which lets an owner correlate with provider records.
     """
 
@@ -234,10 +234,10 @@ class HttpProviderBackend:
         return text, ProviderDelivery(
             self._sent_prompt(sent[0]), hashlib.sha256(sent[0]).hexdigest(), request_id)
 
-    @staticmethod
-    def _request_id(response: http.client.HTTPResponse) -> str | None:
+    def _request_id(self, response: http.client.HTTPResponse) -> str | None:
+        header = "x-request-id" if self._wire == "openai-responses" else "request-id"
         try:
-            value = response.getheader("request-id")
+            value = response.getheader(header)
         except Exception:  # noqa: BLE001 - a missing header is evidence absence, not a call failure
             return None
         return value if type(value) is str and PROVIDER_REQUEST_ID.fullmatch(value) else None

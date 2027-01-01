@@ -1146,7 +1146,7 @@ def test_f30_f46_publish_reporting_and_dispatch_failure(
             return Resp(_json.dumps({"head": {"sha": state["head"],
                 "ref": "agent/x"}, "draft": True}).encode())
         if "dispatches" in url:
-            dispatches.append(url)
+            dispatches.append(_json.loads(req.data))
             if state["dispatch_fails"]:
                 raise urllib.error.HTTPError(url, 403, "no", {}, None)
             return Resp(b"{}")
@@ -1218,6 +1218,10 @@ def test_f30_f46_publish_reporting_and_dispatch_failure(
         ["git", "-C", str(remote), "rev-parse", "refs/heads/agent/x"],
         capture_output=True, text=True, check=True).stdout.strip()
     assert pushed == out["new_head"]
+    assert dispatches == [{"ref": "main", "inputs": {
+        "pr_number": str(receipt2["pr_number"]),
+        "expected_head_sha": pushed, "hosted_writer": "true",
+    }}]
 
 
 def test_f53_no_change_label_after_normalisation(tmp_path, _admitted, monkeypatch):
@@ -4207,3 +4211,95 @@ def test_owner_approval_on_source_pr_enters_existing_writer(monkeypatch):
     event["comment"]["user"] = {"id": 1, "login": "agent", "type": "User"}
     with pytest.raises(admission.WriteBlocked):
         admission.admit(event, **context)
+
+
+@pytest.mark.parametrize("check_runs,statuses,refusal", [
+    (None, None, "hosted-writer-ci-evidence-unavailable"),
+    ({"check_runs": ["invalid"]}, {"statuses": [{}]}, "hosted-writer-ci-evidence-unavailable"),
+    ({"check_runs": []}, None, None),
+    (None, {"statuses": [{"context": "aggregate", "state": "failure"}]},
+     "ckr6-failed-repair-reentry-unconnected"),
+])
+def test_implementation_requires_observed_ci_evidence(check_runs, statuses, refusal):
+    class Transport:
+        def read_json(self, path, params):
+            payload = check_runs if path.endswith("/check-runs") else statuses
+            if payload is None:
+                raise OSError("unavailable")
+            return payload
+
+    if refusal is None:
+        hosted._require_hosted_implementation(Transport(), "a" * 40)
+    else:
+        with pytest.raises(hosted.HostedWriterBlocked, match=f"^{refusal}$"):
+            hosted._require_hosted_implementation(Transport(), "a" * 40)
+
+
+@pytest.mark.parametrize("wire,model,header", [
+    ("openai-responses", "gpt-test", "x-request-id"),
+    ("anthropic-messages", "claude-test", "request-id"),
+    ("agent-os-v1", None, "request-id"),
+])
+def test_provider_receipt_uses_its_wire_request_id(wire, model, header):
+    from agent_os_execution_service.ckr6_model_gateway.provider import HttpProviderBackend
+    backend = HttpProviderBackend("localhost", 8080, "fixture", scheme="http",
+                                  wire=wire, model=model)
+    ids = {"request-id": "req_internal-1", "x-request-id": "req_openai-1"}
+
+    class Response:
+        def getheader(self, name):
+            return ids.get(name)
+
+    assert backend._request_id(Response()) == ids[header]
+    ids[header] = "bad id"
+    assert backend._request_id(Response()) is None
+
+
+@pytest.mark.parametrize("openai", ["", "fixture-openai"])
+def test_provider_probe_refuses_unverified_selected_claude(monkeypatch, openai):
+    from argparse import Namespace
+    monkeypatch.setattr(hosted, "_require_repository", lambda _: None)
+    monkeypatch.setenv(hosted.PROVIDER_CREDENTIAL_ENV, "fixture-claude")
+    monkeypatch.setenv(hosted.OPENAI_CREDENTIAL_ENV, openai)
+    with pytest.raises(hosted.HostedWriterBlocked,
+                       match="^hosted-writer-claude-probe-unverified$"):
+        hosted._cli_provider_probe(Namespace())
+
+
+@pytest.mark.parametrize("actor,ref,fork,candidate_matches,allowed", [
+    ("github-actions[bot]", "refs/heads/main", False, True, True),
+    ("owner", "refs/heads/main", False, True, False),
+    ("github-actions[bot]", "refs/heads/topic", False, True, False),
+    ("github-actions[bot]", "refs/heads/main", True, True, False),
+    ("github-actions[bot]", "refs/heads/main", False, False, False),
+])
+def test_hosted_validation_requires_trusted_main_and_exact_candidate(
+        tmp_path, actor, ref, fork, candidate_matches, allowed):
+    import json
+    import os
+
+    import yaml
+
+    wf = yaml.safe_load((_repo_root() / ".github/workflows/agent-os-validation.yml").read_text())
+    step = next(step for step in wf["jobs"]["validate"]["steps"] if step.get("id") == "candidate")
+    main, candidate = "a" * 40, "b" * 40
+    output = tmp_path / "output"
+    env = {**os.environ, "HOSTED_WRITER": "true", "READY_RECOVERY": "false",
+           "GITHUB_ACTOR": actor, "GITHUB_SHA": main, "GITHUB_REF": ref,
+           "GITHUB_REPOSITORY": "example/repo", "PR_NUMBER": "1",
+           "EXPECTED_HEAD_SHA": candidate, "GITHUB_OUTPUT": str(output),
+           "EXPECTED_WORKFLOW_SHA": "", "EXPECTED_MAIN_SHA": "",
+           "SOURCE_VALIDATION_RUN_ID": ""}
+    env["FIXTURE_PR"] = json.dumps({
+        "state": "OPEN", "isDraft": True, "isCrossRepository": fork,
+        "headRefOid": candidate if candidate_matches else "c" * 40,
+        "baseRefOid": main, "baseRefName": "main",
+    })
+    gh = 'gh() { if [ "$1" = "api" ]; then echo "$GITHUB_SHA"; else echo "$FIXTURE_PR"; fi; }\n'
+    run = subprocess.run(["bash", "-c", gh + step["run"]], env=env,
+                         capture_output=True, text=True, timeout=10)
+    assert (run.returncode == 0) is allowed, run.stderr
+    if allowed:
+        assert output.read_text().splitlines() == [
+            "mode=final-candidate", f"head_sha={candidate}", f"base_sha={main}",
+        ]
