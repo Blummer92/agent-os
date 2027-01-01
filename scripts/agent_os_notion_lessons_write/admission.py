@@ -63,6 +63,24 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     # repository. Issue open/closed state is not an authorization signal: the
     # reviewed catalog entry authorizes content, the owner comment the write.
     issue = event.get("issue")  # absent: not a dict, refused below
+    if (isinstance(issue, dict) and "pull_request" in issue
+            and type(issue.get("number")) is int and issue["number"] > 0):
+        comment = event.get("comment", {})
+        body = comment.get("body")
+        match = re.fullmatch(r"/agent-os lesson-approve ([a-f0-9]{40}) ([a-f0-9]{64})",
+                             body or "") if type(body) is str else None
+        if (match is None or not is_owner(comment.get("user", {}))
+                or type(comment.get("id")) is not int or comment["id"] < 1
+                or comment.get("created_at") != comment.get("updated_at")):
+            raise WriteBlocked("explicit-owner-request-required")
+        from .lesson_approval import _find, _pages
+        proposal = _find(_pages(f"/issues/{issue['number']}/comments"),
+                         issue["number"], match.group(2))
+        if (proposal is None or not proposal.automatic
+                or proposal.head != match.group(1)):
+            raise WriteBlocked("lesson-approval-missing")
+        return AdmittedRequest(comment["id"], request_id=proposal.request_id,
+                               issue_number=issue["number"])
     if (not isinstance(issue, dict) or type(issue.get("number")) is not int
             or issue["number"] < 1 or "pull_request" in issue):
         raise WriteBlocked("ordinary-issue-request-required")
