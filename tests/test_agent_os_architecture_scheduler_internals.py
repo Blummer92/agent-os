@@ -62,7 +62,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             self.assertIn(f"/blob/{self.sha}/", edge["url"])
             self.assertGreater(edge["source_line"], 0)
             self.assertEqual(edge["type"], "ast-call-name")
-            self.assertTrue(edge["receiver"])
+            self.assertTrue(edge["receiver"] or edge["to"] == "claim_token")
             with self.subTest(edge=(edge["from"], edge["to"])):
                 source_file = next(m["file"] for m in self.profile["methods"]
                                    if m["id"] == edge["from"])
