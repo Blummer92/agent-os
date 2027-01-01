@@ -122,7 +122,7 @@
    "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/53200862587",
    "request_url": "https://github.com/Blummer92/agent-os/issues/4340#issuecomment-8291120608",
    "result_url": "https://github.com/Blummer92/agent-os/issues/4340#issuecomment-8291135985",
-   "verified_at": "2027-01-01T22:42:29Z"
+   "verified_at": "2027-01-01T22:48:04Z"
   },
   "meaning": "Receipts prove only the stages listed as proven. Every other stage, including Coder execution, lesson delivery to a model and ModelGateway, is unproven here.",
   "not_proven_stages": [
