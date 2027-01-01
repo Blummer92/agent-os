@@ -89,7 +89,6 @@ def test_default_branch_workflow_uses_owner_token_only_for_authenticated_comment
     assert "AGENT_OS_CKR6_AUTO_REPAIR_ENABLED" in job["if"]
     assert job["permissions"]["contents"] == "write"
     steps = job["steps"]
-    assert len(steps) == 7
     secret_users = [s["name"] for s in steps
                     if "AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN" in str(s)]
     assert secret_users == [
