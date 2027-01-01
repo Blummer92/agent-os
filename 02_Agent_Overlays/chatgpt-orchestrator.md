@@ -44,7 +44,7 @@ See `08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md`.
 
 This is an orchestrator operating rule, **not** a mechanically enforced
 native ChatGPT tool hook. Do not claim the GitHub MCP tool is exclusive or
-that the landing-only mutation gate prevents earlier writes. Do not
+that repository instructions mechanically intercept earlier writes. Do not
 introduce a ChatGPT host, custom MCP server, Claude, or Pilot.
 
 ### Before opening a Draft through GitHub MCP (#3722)
