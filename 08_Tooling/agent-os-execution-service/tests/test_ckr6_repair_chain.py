@@ -352,6 +352,7 @@ def test_trusted_reconcile_stages_current_red_ci_repair_without_another_owner_se
     run = host(Repairing)
     run.publish_b()
     run.reconcile()
+    original_approval = run.installed_assignment().task_approval_id
     failed_run = run.red_validation(B)
     run.checkout_published_head()
     run.world.tick()
@@ -363,9 +364,14 @@ def test_trusted_reconcile_stages_current_red_ci_repair_without_another_owner_se
     prepared = run.installed_assignment()
     assert prepared.worker_request.operation is CodingWorkerOperation.REPAIR
     assert prepared.worker_request.normalized_failure_evidence_id_or_none == outcome["failed_attempt"]
-    assert prepared.task_approval_id == installed.task_approval_identity(run.world.proposal())
-    assert len(run.launches()) == 1  # provisioning never runs a second worker
+    assert prepared.task_approval_id == original_approval
+    assert len(run.launches()) == 1  # provisioning never runs the worker
     assert run.world.gh.head == B
+    run.use_repair_request()
+    run.repair_edit()
+    run.world.tick()
+    assert run.reconcile() == ("ci-repair-output-awaiting-publication", None)
+    assert len(run.launches()) == 2  # next protected cycle actually repaired
 
 
 def test_trusted_reconcile_never_auto_retries_without_opt_in(host):
