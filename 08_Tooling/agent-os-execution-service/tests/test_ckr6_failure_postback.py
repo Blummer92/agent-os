@@ -173,6 +173,31 @@ def test_reporter_fallback_matches_bridge_fallback_exactly(
     assert reporter.parse_result_comment(bridge_comment)["request_comment_id"] == request_comment_id
 
 
+@pytest.mark.parametrize(
+    "raw", [
+        '{"a":1,"a":2}',  # Duplicate keys must not be silently normalized.
+        '{"a": 1}',      # Noncompact JSON is not a canonical receipt.
+        '{"b":1,"a":2}',  # Canonical ordering is required.
+        '{"a":"\\u00e9"}',  # Canonical UTF-8 is not ASCII-escaped.
+        '{"a":NaN}',     # Nonfinite JSON values are forbidden.
+    ],
+)
+def test_both_ckr6_receipt_parsers_reject_noncanonical_json(raw):
+    body = bridge.CKR6_RESULT_MARKER + "\n" + raw
+    for parse in (bridge.parse_ckr6_result_comment, reporter.parse_result_comment):
+        with pytest.raises(ValueError):
+            parse(body)
+
+
+def test_both_ckr6_receipt_parsers_accept_canonical_unicode_json():
+    payload = {"a": "é", "z": 1}
+    body = bridge.CKR6_RESULT_MARKER + "\n" + json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
+    assert bridge.parse_ckr6_result_comment(body) == payload
+    assert reporter.parse_result_comment(body) == payload
+
+
 def test_cli_main_posts_and_returns_zero(transport, tmp_path, monkeypatch):
     event_path = tmp_path / "event.json"
     event_path.write_text(json.dumps(_event()), encoding="utf-8")
