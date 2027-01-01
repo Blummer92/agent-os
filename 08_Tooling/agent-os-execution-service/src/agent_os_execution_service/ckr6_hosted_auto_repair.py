@@ -256,14 +256,18 @@ def post_selector(event: dict, transport, receipt: dict, request_id: int,
             "attempt_id": receipt["attempt_id"], "merge_authorized": False}
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+def _parse_cli(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=(
         "plan", "verify-owner", "post-request", "selector", "post-selector"))
     parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_PATH", ""))
     for artifact in ("receipt", "request", "selector"):
         parser.add_argument(f"--{artifact}")
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_cli(argv)
     try:
         event, transport = _read(args.event, max_bytes=1024 * 1024), _transport()
         if args.command == "plan":
