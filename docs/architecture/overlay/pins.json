@@ -83,6 +83,7 @@
     }
   },
   "superseded": {
-    "4441_phase1_head": "0d80ab984e9b31946be6c71b6659eace9a212fae"
+    "4441_phase1_head": "0d80ab984e9b31946be6c71b6659eace9a212fae",
+    "pr4571_hosted_qa_source_pin": "af68d64729d508b387d99aba45e6813a5e37ebac"
   }
 }
