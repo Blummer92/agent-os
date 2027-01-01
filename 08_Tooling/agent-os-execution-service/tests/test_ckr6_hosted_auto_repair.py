@@ -48,6 +48,13 @@ def test_bot_lineage_is_bounded_and_rejects_forgeries():
         auto.published_lineage(Reader([row, row]), PR, HEAD)
 
 
+def test_publication_evidence_reader_refuses_non_record_rows():
+    assert auto._published_commit_evidence(None, HEAD) is None
+    assert auto._published_commit_evidence("not-a-comment", HEAD) is None
+    assert auto._published_commit_evidence([], HEAD) is None
+    assert auto._published_commit_evidence(publication(), HEAD)["root_selector_id"] == ROOT
+
+
 def test_untrusted_wakeup_never_starts_a_read():
     class NoRead:
         def read_workflow_run(self, run):
