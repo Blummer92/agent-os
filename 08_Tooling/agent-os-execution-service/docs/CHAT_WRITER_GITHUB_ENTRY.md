@@ -85,8 +85,10 @@ authorship happens only after a completed worker with a non-empty patch;
 failed, blocked, and empty runs publish nothing and write no lesson. The publish job automatically posts the validated, complete lesson proposal on
 the source PR after the patch is published. No user request to create a lesson
 is needed. The owner reviews the proposed exact text and posts the displayed
-`/agent-os lesson-approve <head> <digest>` comment **after merge** (or
-rejects/edits the proposal). The existing canonical Notion writer then
+`/agent-os lesson-approve <head> <digest>` comment **before or after merge** (or
+rejects/edits the proposal). Early approval remains pending until the merged-PR
+event rechecks the exact head and current owner decision. Late approval starts
+the writer immediately. The existing canonical Notion writer then
 publishes the approved text with duplicate checks, durable reservation and
 readback; approval is never inferred from silence, CI or merge. The agent
 never holds NOTION_TOKEN. A rejected, missing or stale approval writes nothing.
