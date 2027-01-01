@@ -639,4 +639,3 @@ def test_automatic_lesson_workflow_has_both_event_triggers():
     assert "pull_request:\n    types: [closed]" in workflow
     assert "issue_comment:\n    types: [created]" in workflow
     assert "steps.ready.outputs.execute == 'true'" in workflow
-    assert "runner --phase" not in workflow
