@@ -48,7 +48,22 @@ jobs:
             --phase admit --event "$GITHUB_EVENT_PATH" \
             --output "$RUNNER_TEMP/agent-os-lessons-write/admission.json"
 
+      - name: Check whether an approved lesson is ready for publication
+        id: ready
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          receipt = json.loads((Path(os.environ["RUNNER_TEMP"]) /
+              "agent-os-lessons-write/admission.json").read_text())
+          status = receipt.get("status")
+          if status not in ("admitted", "pending", "skipped"):
+              raise SystemExit("Unexpected lesson admission status")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"execute={str(status == 'admitted').lower()}\\n".replace("\\\\n", "\\n"))
+          PY
       - name: Execute one bounded write and two canonical readbacks
+        if: ${{ steps.ready.outputs.execute == 'true' }}
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
@@ -105,7 +120,7 @@ jobs:
                   'execution_receipt_present': False,
               }
           status = diagnostic.get('status')
-          if status not in ('blocked', 'admitted', 'persisted', 'unchanged',
+          if status not in ('blocked', 'admitted', 'pending', 'skipped', 'persisted', 'unchanged',
                             'uncertain', 'conflict', 'unverified', 'unavailable'):
               status = 'unavailable'
 
