@@ -4094,3 +4094,81 @@ def test_exact_scope_refuses_an_incomplete_first_full_page(next_page):
     else:
         with pytest.raises(hosted.HostedWriterBlocked, match="scope-unavailable"):
             hosted._pr_files(Transport(), 4564)
+
+
+def test_automatic_lesson_proposal_requires_owner_before_notion(tmp_path, monkeypatch, _admitted):
+    """The hosted writer proposes, not publishes or self-approves."""
+    import argparse
+    import hashlib
+    import json
+    from pathlib import Path
+    from agent_os_execution_service import ckr6_actions_hosted_writer as hosted
+    receipt = dict(_admitted)
+    receipt["head_sha"] = "a" * 40
+    event = {"action": "created"}
+    result = {"status": "completed", "lesson": _lesson(_admitted)}
+    result["lesson"]["Source Link"] = (
+        f"https://github.com/Blummer92/agent-os/pull/{receipt['pr_number']}")
+    patch = _PUBLISH_DIFF.encode()
+    raw = json.dumps(result).encode()
+    publish = {
+        "published": True, "pr_number": receipt["pr_number"],
+        "linked_issue_number": receipt["linked_issue_number"],
+        "head_sha": receipt["head_sha"], "task_digest": receipt["task_digest"],
+        "branch": "agent/test", "new_head": "b" * 40,
+        "changed_paths": ["README.md"],
+        "result_sha256": hashlib.sha256(raw).hexdigest(),
+        "patch_sha256": hashlib.sha256(patch).hexdigest(),
+    }
+    for name, data in (("event", event), ("receipt", receipt),
+                       ("result", result), ("publish", publish)):
+        (tmp_path / (name + ".json")).write_text(json.dumps(data))
+    (tmp_path / "patch").write_bytes(patch)
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.setattr(hosted, "receipt_is_admitted", lambda *_: True)
+    monkeypatch.setattr(hosted, "_http_json", lambda req: (201, {}))
+    monkeypatch.setattr(hosted, "_github_api_request", lambda *a: a)
+    monkeypatch.setenv("GITHUB_TOKEN", "fake-token")
+    args = argparse.Namespace(event=str(tmp_path / "event.json"),
+        receipt=str(tmp_path / "receipt.json"),
+        result=str(tmp_path / "result.json"),
+        publish_result=str(tmp_path / "publish.json"),
+        patch=str(tmp_path / "patch"))
+    outcome = hosted._cli_lesson_propose(args)
+    assert outcome["status"] == "pending-owner-approval"
+    assert outcome["proposed"] is True
+    assert outcome["head_sha"] == "b" * 40
+
+
+def test_automatic_proposal_digest_and_owner_approval_contract():
+    from scripts.agent_os_notion_lessons_write.lesson_approval import (
+        _build, render, read_proposal,
+    )
+    import re
+    props = {
+        "Lesson Learned": "Verify hosted coding execution before success",
+        "What Happened": "A successful admission did not start the coding worker.",
+        "What To Do Next Time": "Check the coding job and its produced patch.",
+        "Guardrail": "Require worker execution evidence before reporting completion.",
+        "Supporting Cases": (
+            "Apply when hosted coding admission passes but the coding worker never runs; "
+            "Do not apply to read-only receipt inspection"),
+        "Area": "Governance", "Learning Type": "Deployment lesson",
+        "Applies To": ("Deployment",),
+        "Source Link": "https://github.com/Blummer92/agent-os/pull/4564",
+    }
+    evidence = {
+        "finding": "Worker execution was not confirmed",
+        "finding_url": "https://github.com/Blummer92/agent-os/pull/4564",
+        "fix": "Bounded patch was published",
+        "fix_commit": "b" * 40,
+        "verification": "Independent exact-head QA pending",
+        "verification_url": "https://github.com/Blummer92/agent-os/pull/4564",
+    }
+    proposal = _build(4564, "b" * 40, evidence, props, automatic=True)
+    from scripts.agent_os_notion_lessons_write.lesson_approval import _sorted
+    body = render(_sorted(proposal))
+    assert read_proposal(body) == _sorted(proposal)
+    assert "Approval after merge automatically publishes" in body
+    assert "After approval and merge, publish by posting" not in body
+    assert proposal.digest != _build(4564, "b" * 40, evidence, props).digest
