@@ -82,15 +82,14 @@ requires a separately provisioned and approved local embedding host, so it
 is not usable in Actions; same-path prior-PR retrieval is the smallest
 existing route until a vector host is provisioned and approved. Lesson
 authorship happens only after a completed worker with a non-empty patch;
-failed, blocked, and empty runs publish nothing and write no lesson. The
-publish job — which holds NOTION_TOKEN, the provider never does — publishes
-first, then writes the lesson (a Notion failure never blocks publication and
-is reported separately). Before writing it validates the lesson (generic,
-governance-weakening, closing-keyword, secret-bearing, unretrievable-case,
-and Applies-To-mismatch lessons are rejected), scans for normalized-title,
-near-duplicate, and contradictory Applied lessons, preserves an existing
-lesson's Status/Surface on update (archiving is never undone), and
-readback-verifies. Ambiguous create never retries and reports uncertainty.
+failed, blocked, and empty runs publish nothing and write no lesson. The publish job automatically posts the validated, complete lesson proposal on
+the source PR after the patch is published. No user request to create a lesson
+is needed. The owner reviews the proposed exact text and posts the displayed
+`/agent-os lesson-approve <head> <digest>` comment **after merge** (or
+rejects/edits the proposal). The existing canonical Notion writer then
+publishes the approved text with duplicate checks, durable reservation and
+readback; approval is never inferred from silence, CI or merge. The agent
+never holds NOTION_TOKEN. A rejected, missing or stale approval writes nothing.
 Receipt binds page ID, URL, Lesson ID, agent identity, PR/issue/head/task
 digest. Independent QA at head `1986db8f` (NO-GO) drove these guards; the
 lesson canary is manual-dispatch only and never rewrites LL-146 on PR push.
@@ -205,8 +204,8 @@ block, same rules everywhere; it mirrors the enforced writer.
 > activated), use your own Notion connector for both retrieval and the
 > lesson write, under the rules below, and state that you used the
 > fallback route.
-> After a task where something reusable was learned, exactly one lesson
-> goes into the Notion **Lessons Learned** database. Nothing reusable
+> After a task where something reusable was learned, automatically propose one
+> lesson for owner approval; only after approval does it go into the Notion **Lessons Learned** database. Nothing reusable
 > learned means no lesson — never manufacture one. Before writing, search
 > for the exact planned title; update that page instead of duplicating.
 > Never retry a create that may have succeeded ambiguously; search first.
