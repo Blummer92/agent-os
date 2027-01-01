@@ -1,9 +1,9 @@
 {
- "commit": "75379b6751035e82055c56e6b09e6e26b5d0f750",
+ "commit": "a05d200fe4e5a9749b8eb7140d9b75450a82c727",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/75379b6751035e82055c56e6b09e6e26b5d0f750/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a05d200fe4e5a9749b8eb7140d9b75450a82c727/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 173,
    "outgoing": [
     {
-     "commit": "75379b6751035e82055c56e6b09e6e26b5d0f750",
+     "commit": "a05d200fe4e5a9749b8eb7140d9b75450a82c727",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 182,
@@ -24,14 +24,14 @@
      "source": "agent_os_execution_service.gate2_production_controller._admit_envelope",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/75379b6751035e82055c56e6b09e6e26b5d0f750/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/a05d200fe4e5a9749b8eb7140d9b75450a82c727/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "event"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/75379b6751035e82055c56e6b09e6e26b5d0f750/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L173"
+   "url": "https://github.com/Blummer92/agent-os/blob/a05d200fe4e5a9749b8eb7140d9b75450a82c727/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L173"
   }
  ]
 }
