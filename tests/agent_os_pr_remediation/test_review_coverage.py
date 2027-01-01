@@ -48,6 +48,32 @@ def observation(item, status=CoverageStatus.EXAMINED_CLEAR, head=HEAD, refs=("re
     return ReviewCoverageObservation(item.attack_id, head, "exec:1", status, refs, reasons)
 
 
+@pytest.mark.parametrize("value", [None, 1, True, "", " ", "x" * 10_001])
+def test_reused_review_text_validator_preserves_bounded_refusal(value):
+    from scripts.agent_os_pr_remediation.review_coverage import _text
+    with pytest.raises(EvidenceValidationError, match="must be a bounded non-empty string"):
+        _text(value, "review")
+
+
+def test_reused_review_items_preserves_optional_coverage_default_and_required_findings():
+    from scripts.agent_os_pr_remediation.review_coverage import _items
+    from scripts.agent_os_pr_remediation.review_findings import _items as finding_items
+    assert _items([], "evidence_refs") == ()
+    with pytest.raises(EvidenceValidationError, match="must not be empty"):
+        _items([], "evidence_refs", required=True)
+    with pytest.raises(EvidenceValidationError, match="must not be empty"):
+        finding_items([], "evidence_refs")
+    assert _items(["b", "a", "b"], "evidence_refs") == ("a", "b")
+
+
+def test_reused_review_sha_rejects_noncanonical_identity():
+    from scripts.agent_os_pr_remediation.review_coverage import _sha
+    assert _sha("a" * 40, "head") == "a" * 40
+    for invalid in ("A" * 40, "g" * 40, "a" * 39, "a" * 41):
+        with pytest.raises(EvidenceValidationError, match="40-character hexadecimal SHA"):
+            _sha(invalid, "head")
+
+
 def test_missing_required_attack_is_unexamined_blocking():
     first, second = attack(), attack("parser-noncanonical-target", ("noncanonical-input-case", "canonical-target-proof"))
     records = normalize_review_coverage(plan=plan(first, second), observations=[observation(first)])
