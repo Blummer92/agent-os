@@ -407,6 +407,7 @@ class Connected(replay.Assignment):
         assert self.reconcile()[0] == "producer-dispatched"
         self.world.run_producer()
         self.world.tick()
+        # Simulated GitHub CI is served by FakeGitHub when completion reads it.
 
 
 @pytest.fixture

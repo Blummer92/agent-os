@@ -53,6 +53,12 @@ _STATUS_PREFIX = "ckr6 receipt sha256:"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
+# This file now contains independent technical QA; it is NOT the retired gate.
+TECHNICAL_QA_WORKFLOW_FILE = "agent-os-ckr6-mutation-gate.yml"
+_TECHNICAL_QA_JOBS = frozenset({
+    "CKR6 exact-ID full-suite baseline comparison",
+    "CKR6 focused independent QA (exact head)",
+})
 # _REQUIRED_VALIDATION_JOBS is shared with repair registration
 # (ci_failure_source): a failure named here must be one prepare-repair can
 # register.
@@ -411,7 +417,12 @@ class Ckr6AutonomyService:
             return None
         outcome = ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
         if step.state in _PUBLISHED_HEAD_STATES:
-            return self._unvalidated_head(pr_number, outcome) or outcome
+            validation = self._unvalidated_head(pr_number, outcome)
+            if validation is not None:
+                return validation
+            if step.state == "awaiting-governed-merge":
+                # CI is additional technical evidence, not the signed QA verdict.
+                return self._technical_qa_result(pr_number, outcome) or outcome
         return outcome
 
     def _unvalidated_head(self, pr_number: int, outcome: ReconcileOutcome) -> ReconcileOutcome | None:
@@ -448,6 +459,44 @@ class Ckr6AutonomyService:
             return None
         return ReconcileOutcome(pr_number, "validation-failed", outcome.head_sha,
                                 f"ckr6-validation-run-failed: {run['id']}")
+
+    def _technical_qa_result(self, pr_number: int, outcome: ReconcileOutcome) -> ReconcileOutcome | None:
+        """Consume retained exact-head CI before reporting governed merge handoff.
+
+        GitHub Actions checks are technical evidence only. They cannot sign a
+        QA verdict, authorize learning, or replace the protected QA reader.
+        """
+        head = outcome.head_sha
+        pull = self._transport.read_pull(pr_number)
+        if pull["head"]["sha"] != head:
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-head-superseded")
+        run = self._latest_run(pull, TECHNICAL_QA_WORKFLOW_FILE)
+        if run is None:
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-run-missing")
+        run_id = run.get("id")
+        if (type(run_id) is not int or run_id < 1
+                or run.get("head_sha") != head
+                or run.get("path") != f".github/workflows/{TECHNICAL_QA_WORKFLOW_FILE}"
+                or run.get("event") != "pull_request"):
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-run-unverified")
+        if run.get("status") != "completed":
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, f"ckr6-qa-run-pending: {run_id}")
+        if run.get("conclusion") != "success":
+            return ReconcileOutcome(pr_number, "technical-qa-failed", head, f"ckr6-qa-run-failed: {run_id}")
+        jobs = self._transport.list_run_jobs(str(run_id))
+        matched = {name: [job for job in jobs if job.get("name") == name]
+                   for name in _TECHNICAL_QA_JOBS}
+        if (any(len(rows) != 1 for rows in matched.values())
+                or any(row.get("status") != "completed"
+                       or row.get("conclusion") != "success"
+                       or row.get("run_attempt", run.get("run_attempt")) != run.get("run_attempt")
+                       for rows in matched.values() for row in rows)):
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, f"ckr6-qa-jobs-unverified: {run_id}")
+        # A head move or run rerun during observation invalidates this read.
+        if (self._transport.read_pull(pr_number)["head"]["sha"] != head
+                or self._latest_run(pull, TECHNICAL_QA_WORKFLOW_FILE) != run):
+            return ReconcileOutcome(pr_number, "technical-qa-pending", head, "ckr6-qa-evidence-changed")
+        return None
 
     def _current_binding(self, pr_number: int, head: str) -> VerifiedTaskHead:
         """Recheck the protected approval and exact-current issue, PR and scope."""

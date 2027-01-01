@@ -133,8 +133,12 @@ authorize a provider. Only the separately installed host owns that selection.
    its private receipt. Successful publication still posts a result and an
    automatic lesson proposal on the source PR.
 6. The publish job posts the new head and changed paths on the PR and
-   dispatches exact-head validation. That CI result is the QA evidence; an
-   Actions success or a chat-agent summary cannot merge code. If validation
+   dispatches exact-head validation. The protected writer separately consumes
+   the retained CKR6 full-suite comparison and focused independent Actions QA
+   before reporting governed merge handoff; missing, running, failed or
+   mismatched exact-head results remain pending or failed. These are technical
+   CI checks, **not** the signed independent QA verdict. A green Actions run
+   or chat-agent summary cannot create that verdict or authorize merge. If validation
    fails, prepare the existing CKR6 failed-repair request for the current
    authoritative Validation run/attempt and wait for its trusted result. Use
    `prepare_chat_writer_entry(..., repair_attempt_id=...)` to render the

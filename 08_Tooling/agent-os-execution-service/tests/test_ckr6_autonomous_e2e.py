@@ -52,6 +52,7 @@ WRITER_ID = 87000
 OWNER_ID = 32861845
 GATE_FILE = "agent-os-ckr6-mutation-gate.yml"
 HEAD_OBSERVER_FILE = "agent-os-ckr6-hosted-refresh.yml"
+TECHNICAL_QA_FILE = "agent-os-ckr6-mutation-gate.yml"
 VALIDATION_FILE = "agent-os-validation.yml"
 BASE, A, B, C, D = ("0" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40)
 MAIN = "e" * 40
@@ -125,6 +126,14 @@ class FakeGitHub:
         head = query.get("head_sha", self.head)
         if workflow == HEAD_OBSERVER_FILE:
             return [self.check(workflow, head)]  # GitHub observes the exact PR head without a gate
+        if workflow == TECHNICAL_QA_FILE and (workflow, head) not in self.checks:
+            # Simulated separate CI, not a protected signed QA verdict.
+            qa = self.check(workflow, head, "success")
+            self.jobs[qa["id"]] = [
+                {"name": name, "status": "completed", "conclusion": "success",
+                 "run_attempt": qa["run_attempt"]}
+                for name in service_mod._TECHNICAL_QA_JOBS
+            ]
         run = self.checks.get((workflow, head))
         return [] if run is None else [run]
 
