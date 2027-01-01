@@ -4173,3 +4173,38 @@ def test_automatic_proposal_digest_and_owner_approval_contract():
     assert "Approval after merge automatically publishes" in body
     assert "After approval and merge, publish by posting" not in body
     assert proposal.digest != _build(4564, "b" * 40, evidence, props).digest
+
+
+def test_owner_approval_on_source_pr_enters_existing_writer(monkeypatch):
+    from scripts.agent_os_notion_lessons_write import admission
+    from scripts.agent_os_notion_lessons_write.lesson_approval import _build
+    pr = 4564
+    digest = "d" * 64
+    head = "b" * 40
+    proposal = type("ProposalRef", (), {
+        "automatic": True, "head": head, "request_id": f"pr-lesson-{pr}-{digest}"})()
+    monkeypatch.setattr("scripts.agent_os_notion_lessons_write.lesson_approval._pages",
+                        lambda path: [])
+    monkeypatch.setattr("scripts.agent_os_notion_lessons_write.lesson_approval._find",
+                        lambda comments, number, expected: proposal
+                        if (number, expected) == (pr, digest) else None)
+    owner = {"id": admission.OWNER_ID, "login": "Blummer92", "type": "User"}
+    event = {"action": "created",
+             "repository": {"full_name": admission.REPOSITORY,
+                            "id": admission.REPOSITORY_ID},
+             "issue": {"number": pr, "pull_request": {}},
+             "comment": {"id": 1, "user": owner,
+                         "body": f"/agent-os lesson-approve {head} {digest}",
+                         "created_at": "now", "updated_at": "now"}}
+    context = dict(event_name="issue_comment", ref="refs/heads/main",
+                   workflow_ref=admission.WORKFLOW_REF, run_attempt="1")
+    admitted = admission.admit(event, **context)
+    assert admitted.request_id == proposal.request_id
+    assert admitted.issue_number == pr
+    event["comment"]["body"] = f"/agent-os lesson-approve {'c' * 40} {digest}"
+    with pytest.raises(admission.WriteBlocked):
+        admission.admit(event, **context)
+    event["comment"]["body"] = f"/agent-os lesson-approve {head} {digest}"
+    event["comment"]["user"] = {"id": 1, "login": "agent", "type": "User"}
+    with pytest.raises(admission.WriteBlocked):
+        admission.admit(event, **context)
