@@ -17,1051 +17,1055 @@
  "files": {
   "README.md": {
    "bytes": 2696,
-   "sha256": "c3e52a3b25f8b82c14b4911b624b1d7be932e868a0e79053a8f68362d69048ed"
+   "sha256": "38b361f993be3dcf51b206d42a90b73f6a52b464cb5f0139f5db0fbc1b04aaa4"
   },
   "architecture.c4": {
    "bytes": 123988,
-   "sha256": "bc073f3590b959ffd36ff2b230d1852765057b73bf6be233624c2508ca1a58ad"
+   "sha256": "028d90eec0e5defd494ad2b2bb6c1665d42e242dce546ad7574b938d49d93fe7"
   },
   "graph.json": {
-   "bytes": 15074510,
-   "sha256": "832840f614297398834f9fcba5cf9711b888b0ee2fd2029ec1abd0918967b6ca"
+   "bytes": 15111392,
+   "sha256": "6ff6ef7de5142ad68d09a76c33f1f8b1be99fd665911b8418d4d1dbe2bb70231"
   },
   "index.html": {
-   "bytes": 13249904,
-   "sha256": "040eeb94f8251bdd06b90891067e71cc98ff2b257d5af2de93929a7d1e521b99"
+   "bytes": 13282438,
+   "sha256": "81b3ebf2c4ffa077f291f98239fc47032cd72ad98ba7bab76207cbb02f284439"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__authorized_validation.py.json": {
    "bytes": 3724,
-   "sha256": "7086f6a11a38bb269bc606c948ab692308388ccd7157e232dcc2d9e8d088e0bb"
+   "sha256": "56b9ffbaf9faeb982ecccbe83d553a5a824ca7a8912c272e5703bdf7eb832c39"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__authorized_validation_entrypoint.py.json": {
    "bytes": 7522,
-   "sha256": "537a88e41bf311506b1a8461c7b978b2ad6b53b60c880059533f2f33b140c8d2"
+   "sha256": "3b6eeb176778181b6debf99adcb5938594a32ca85523095d9ea3f6fa4d47bb18"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__candidate_environment_provenance.py.json": {
    "bytes": 3696,
-   "sha256": "91821c2f0a2e07a20050996fbb9a4d844ab82ee88d7ddb4316eccea03dbf46cd"
+   "sha256": "a20027404ab5216e1c1cccd6e1a2108c09ddd74a92b119015f655f1509305966"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__canonical.py.json": {
    "bytes": 2755,
-   "sha256": "3d25188ad73bc27586b299aa9a5d4a0c5659e4aa4e7ba04b1cef63e664ec6dfa"
+   "sha256": "b59244a1c2be0bae5ae42d2568af9adc51e565423f8c2479a3fc9f0c313e81dc"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_agent_native_mcp.py.json": {
    "bytes": 3175,
-   "sha256": "2d021842a8bbec0e8b730d34d1ba378f6c8b712ae2948a53b08620a6fd0d1924"
+   "sha256": "a1326762e798f321356460853f67c45c4901f865c3c67a023dadde421e560cba"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_native_github_exchange.py.json": {
    "bytes": 41684,
-   "sha256": "382c93fe4b6a0daa5c01f29646fc613bf685c86010341fd043477536f5e517ab"
+   "sha256": "ef879f590733a9cb886135afd2ad4dc6acc218c02700aa1331c4c6ee6577bb90"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_hosted_writer.py.json": {
    "bytes": 550747,
-   "sha256": "57ba5caa435ed44581c74649d28f47e4e8395842f36f93feed1bbe8df2be18d4"
+   "sha256": "fa7dcea0f3ca4c6507c06e2f044c27b46b9aeeae48ac5d3b5735d6291ac4271c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite.py.json": {
-   "bytes": 74389,
-   "sha256": "621f8c037bd4a1bf1f18811299f588b19c9b97e0b68c7eb276c5a96463b06e9d"
+   "bytes": 75019,
+   "sha256": "ba3924243f3c96a11deb41b363731c8c99c8e15887fd94b1fa0ec7f2a7c54cd9"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite_summary.py.json": {
    "bytes": 10666,
-   "sha256": "f8d403a35ff36658b7b070c53f58a2a1d41b2ce16b27f7931bbefa76325e8079"
+   "sha256": "0c5708ccaf97aab7aadb0f9c03433936312ead51660d9757e2b951fce48dcdb9"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_protected_host.py.json": {
    "bytes": 55593,
-   "sha256": "66bfac68b0e51e1374759e5869725dc15c074b0a34955185986e22b16790f344"
+   "sha256": "da3d3632178047dff0e7bcf8dc9835dfcbb6778dcf7444a17dea9a135d3f96ab"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_receipt_guard.py.json": {
    "bytes": 23415,
-   "sha256": "3bf5f1c0c125bb5fccc58d20b2e34dc1f3dce0bee77f0293473759b940fdce11"
+   "sha256": "3b333d5b5235b9e94aefc392b5142a6b907ce589c4f08a21aa797f1fa7c4c8cb"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_agent_guidance_mcp.py.json": {
    "bytes": 20242,
-   "sha256": "d629fdbaa76820da68cba81a5f8a961b584f39df2023d765c4d1200129c643d7"
+   "sha256": "319691a8c8386dba84f07332ea3a0adc84cde112db2cff533606a5d426e12f76"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_application_observation.py.json": {
    "bytes": 37681,
-   "sha256": "8dbe252796cb0482845e8d47147cd31d9c276afc430efb159e085adf152477bc"
+   "sha256": "9f0de63794d6ef32be0bea6da0d7b292fff608c7fe0f722067448133e5ad1991"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_application_review.py.json": {
    "bytes": 52505,
-   "sha256": "93f7505ac552f423fecd95308d8e1b63b631e93410f3d0909a150017f4ede16c"
+   "sha256": "54d281aaf35cf61d3ea7368df3583c2a151119cf72a05dbf8979734cae147fd9"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_applied_evidence.py.json": {
    "bytes": 27775,
-   "sha256": "a74ccf03a897488a99965be5380510d9e2708e83c618d901f1dbe580c86f0502"
+   "sha256": "151faf9ee4c3762104f418a4870ddbf3c32819522b3922c3eecf1d25d73c97aa"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_card_evidence.py.json": {
    "bytes": 149188,
-   "sha256": "da14cb7f62143147e6cf6f24bca9cb72bcb2ddffb83c976648ffceb19765ebac"
+   "sha256": "14c3ff11300f4160a1d753c95c60b0df6af42c5b6a04c46ef551be8172a5aaad"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json": {
    "bytes": 10851,
-   "sha256": "d7e9d55dc9327023360682b8a44add29f8a2a0321fe8651735f746b9e83947b6"
+   "sha256": "e71cc8caadbe0043f6262ef786c34ebe0040e57bcd259c583ebc9ecba971d14e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_delivery_canary.py.json": {
    "bytes": 42493,
-   "sha256": "6e127d257c9f40459b0f040eadd2eeb767d2dd0c4298c8fb9a7608c683a52566"
+   "sha256": "a558a8c528de8bbf5a8bc8c4e0cce2731f25b89029e22dff82aa197356c31d28"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_fulfillment_ci.py.json": {
    "bytes": 224584,
-   "sha256": "7d8c7a74a6e25d79028f2d3fe0b35486f559df0f8f818487e2189f54b08cdeef"
+   "sha256": "5d0612f4b04775836754e2afe3e8c8ac625f59a17c6f4806c496017508588299"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json": {
    "bytes": 256855,
-   "sha256": "a22bd9ab8dc6921ea428e7e4d242b559b992b2901fa994d8d4791a6a785fba7e"
+   "sha256": "038eb5dac5159f7cda013615152484ae182b14247f6c5eace3405f903e1c064b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_reader.py.json": {
    "bytes": 68309,
-   "sha256": "56269c7f88e437a96f83f72e57f0a4a007068d4842b6d7191e07c837c3cfd08a"
+   "sha256": "1ce0432367baf17cba363d08bf0c9f23236d75d0b00fcbeb0dd01f16599ddd3c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_guidance_coding_session.py.json": {
    "bytes": 60281,
-   "sha256": "f08b5d58f2e4e0d9a917badf0f7300afbc41b1ee4c6c9acf398ae4b246245999"
+   "sha256": "1dac3eb4e313e79a6df6777b55f9c9a416b8b2b28c1865c465110fa4ecc160d6"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json": {
-   "bytes": 62926,
-   "sha256": "7bbbb3a38b6b83c4b539ba57c6bb312d68711b3a36f5bfe5eb57a9751f77cda5"
+   "bytes": 71451,
+   "sha256": "a47e3ca0b91935a53e6279495fbdabecb100a83f400145d2fb88f3a2b562d8e4"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_qa_handoff.py.json": {
-   "bytes": 12801,
-   "sha256": "c39b6be949f812de1aa6c95c2637849a2ca33fe02b00903a72d6519dfe5cfaba"
+   "bytes": 13407,
+   "sha256": "556f72f5d7fe8cdd44c043270326e66ea6c08aedfcd96562113498e3bc504b5e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_refresh.py.json": {
    "bytes": 34427,
-   "sha256": "80a808481af233a9d03e2950f27d36959d57cbd9024989cb94e58537e7ab918d"
+   "sha256": "d2dcee3ac1e49ef66e58c8ad03a5e0b952761381546d4732995c048dbbcf607d"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_lesson_fulfillment.py.json": {
    "bytes": 59828,
-   "sha256": "f8e37822286c766d6c7bea02f0e58da2e2d6211da6b71f9b4e5294dc445ce261"
+   "sha256": "54b53fd42e81a36ee03a711492f415de948906dace8eee68abbbccd5cf8a8c29"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway____init__.py.json": {
    "bytes": 9123,
-   "sha256": "bad2a24865a9b97badd8bd7e4933061052dcca3b9eb406e1c87c74c9f1f24f6f"
+   "sha256": "e5dbb483b062db5d7e91476d2cce904e4f5f3d761e4459c2afe27b2395a54407"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway___isolated_exec.py.json": {
    "bytes": 1087,
-   "sha256": "32a9a46db38791c927581508de9d2ba62b8e23b8673e3f90cad437eb47fa5a6c"
+   "sha256": "db8cb1f3730daaed424612558e350edf8e938a908f3b5169f234de2c12fd0a83"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__admission.py.json": {
    "bytes": 64278,
-   "sha256": "13078ad4aef4c88a7eb74a23869ca8755a800a6761e52568d918fbe78b00c0db"
+   "sha256": "c78dd4eac4e9e742fd4ebd0c4b09ce04f97020c68647c546016728f3221fd028"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__contract.py.json": {
    "bytes": 157681,
-   "sha256": "802c0dd0dac7ab81d930dbde7301f8079ea1b03324e2bcbb0dc24df8a837a6e3"
+   "sha256": "b869fe474fd0f72e4569e7c52eb195b0ba51ced76f6d1cfe7d802706cfbce423"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__gateway.py.json": {
    "bytes": 262683,
-   "sha256": "ac109b8977d2837145595513d1545526e7550bc42ebb5b1fb8b1ab06b63a371f"
+   "sha256": "1cb6901107801c41f3547b5cf9308b5cb45d26f742a1ac6493980ec0011ae8c6"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__provider.py.json": {
    "bytes": 78549,
-   "sha256": "a4135bbec87b2c0db44fadb86701546fec03148e4da789f095ebf76631586447"
+   "sha256": "87467391ab30b4b97268b28c1780e2c214695b19d183887d75aa9c21366f14b2"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__rpc.py.json": {
    "bytes": 35943,
-   "sha256": "dbe54949dcb2390a067e7006d63830f6c0138d581736d6bc3a9294ab13eb857c"
+   "sha256": "63be71d9b5610f7b575c32c7c41ea64b5e6be891092a922ab457d3b2b7155f5d"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__supervisor.py.json": {
    "bytes": 52763,
-   "sha256": "8dfd876415e58919de00a0e8b00b0def5550adc544cd1c6bf3800996aba634c5"
+   "sha256": "75b853aae1726db5683999d9851ab7319a03dff14134aad70137fe2949ed8d83"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__worker_client.py.json": {
    "bytes": 35168,
-   "sha256": "584961b74196cd881556900fd5127d1bf04faa1badbbf83f86f62bdeed1fb13a"
+   "sha256": "69fccd5c1a29dbc1c4fd27206fe51e5664d26bce9af0d7de21eefa7fc32f7967"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_mutation_gate.py.json": {
    "bytes": 123329,
-   "sha256": "f0a5b92ca83ceeec8ca60919465507b8e6afe57601143e4fb6501655d70485eb"
+   "sha256": "abdb94896e7b010195db3fc603ee971e296d9a950533a14ebb95a5efdb116296"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_ab_experiment.py.json": {
    "bytes": 29142,
-   "sha256": "2ae04309ba48bf06e5d24574ec39f345e592840c331c74dcc5585ffa1b28c7d6"
+   "sha256": "5fd1a35cafcc4f1dec79088aeb2d66b073d33516edab0749dd4743907b472a4c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json": {
    "bytes": 107424,
-   "sha256": "7adc666ed456b02bfe248cdaaa1588ac62970e280ede3a571171d1c284df293b"
+   "sha256": "c97f813cc8c62d385c0257c5c715e2ac2fc4c2f57561f9d4b24ce9ab8f29938f"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json": {
    "bytes": 153656,
-   "sha256": "b4008042ef4e2c3e28cbfa31b72c425d0cb3e2216b5bbd815e1ecac7088bdb27"
+   "sha256": "1bc66e021a909078c0533831f3263f58338321a677e58f0816ab44007383fafc"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_producer_attestation.py.json": {
    "bytes": 6314,
-   "sha256": "214641b68df539d136c995b3ce6073232964ca828e7959abb927369be26819a2"
+   "sha256": "895607db03ae9f100a9e201eca270deaa625ee095f551b2b50c180883a9b40a7"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_producer_verification.py.json": {
    "bytes": 17291,
-   "sha256": "4013633a65d526056b1f7f972aa2cf1abdb4474dd9d8c9ff0eaac736bce65f46"
+   "sha256": "d11093b8a4f8cd1203bb69c9575c795631fbbe1899dda33e0e85af8b55ab8139"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production____init__.py.json": {
    "bytes": 1034,
-   "sha256": "4a0411dc8bc713a2b6d51631fbbc58e79105006643559054d9738080277ad284"
+   "sha256": "af7a7466003fe6d8f5fdbc7c3a927692f9ef015293cb1882323c8e5bec4335f6"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__assignment_completion.py.json": {
    "bytes": 44812,
-   "sha256": "a3d878d099df8a584dfc074d84fae7fab207fed1c232f49366e75c3ab8a4ebd5"
+   "sha256": "c21db267e1a426b1c42bd51df130a7e12824f97dee99fd0bd3bd87bb60e9ff8f"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_aggregate.py.json": {
    "bytes": 67299,
-   "sha256": "5b499b966154c5e756f7f558a1736afbfedfa79363522e2be42fa0049e620146"
+   "sha256": "fa3c86049b02725a221e8e78f23630bb25789b245ac761090bfaa29dc31d6b21"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json": {
    "bytes": 268833,
-   "sha256": "a21422afc049de1328e73d7da527f4f65936ee270a21699e19c59e0499adac96"
+   "sha256": "6773c3708f67101c6f010f9a7d94963b474afa7cbdee001ff0075f77874d701e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_dispatch.py.json": {
    "bytes": 147532,
-   "sha256": "be1d543c2ea39220fc331af7e8b80640eba20b661be25b0f47136aa7a7aef329"
+   "sha256": "1437e13eadb23ce4fff1350c520ac6dff808a93d627500561b647e4eff01dd12"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_producer.py.json": {
    "bytes": 76045,
-   "sha256": "32a0fbadae80dc446549229a8d259546a9d58d6930b18ad3f0063eca93d4f50c"
+   "sha256": "210b6a1d585fb1ed1cc963280eebc224c648705ff434d79c9d21484509661346"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_run_evidence.py.json": {
    "bytes": 29594,
-   "sha256": "c17be653b1e1426326df837e297c9e626ab320cd6aecf44e2462366cf89adcc0"
+   "sha256": "184af1419bb1f67b608a8a33898b4ee1a1def311642c399b2e6e527568086bea"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_runner.py.json": {
    "bytes": 49639,
-   "sha256": "e03139f1ff955025454a41fda6745db9bad09e48483e251f0c8ba9cfec290b4e"
+   "sha256": "e2497fd74f180c30415024817c6ef63ff726b38f9e2d4f2165c953301132b979"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json": {
-   "bytes": 258360,
-   "sha256": "417d985f8f238fdb5b76d05dba8d8d52ec382ae4a448dafca94f0009a34f15f9"
+   "bytes": 258375,
+   "sha256": "51e75ca06609dbeb69682bcdc43b79d01fe165472503de0c15b06081f14402b8"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_wake.py.json": {
    "bytes": 17590,
-   "sha256": "f37b4943b0be970e7760f2a8998267ecaf6a5f6ae096d005b905101b5d4833bd"
+   "sha256": "810f607eaf5811802c0c29e037dcd5fee848943ee5463b4f39048eafa6104e68"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__challenge_wiring.py.json": {
    "bytes": 28482,
-   "sha256": "3b9d7faef8b234e47b92e9b7de800e17bd89ea636f481ecbdc45675a2a6754c3"
+   "sha256": "cb7470b7ffb6d30e4f05a7c3006ac4058e04ed9545026c341440427c7e63ac6e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__ci_failure_source.py.json": {
    "bytes": 50013,
-   "sha256": "263148c3d193d8d2d1705cfde39aa9605f9378e6ac26b2768d05a33e9c875c87"
+   "sha256": "9af91b97d78713f7a1608f25a9b23c3cb45f7871f0be26275736e44333ed09dd"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__config.py.json": {
    "bytes": 89698,
-   "sha256": "7da67a1f21065b1c510cf0f954c79655b4d20565de25775e6d23bc2650c3c9c8"
+   "sha256": "f5edd309ed17694ba5ed5d12ba9d4dfaabc433bf3ac2a288fb0c9c64d4e8b0bb"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json": {
-   "bytes": 107887,
-   "sha256": "5e0ae67cf41b04dd16179a2056ebc331af88c2e5c613e7741fa8308b4c664afd"
+   "bytes": 107902,
+   "sha256": "051f1b258217e9efdd00a98fc1991823310cf18c05107c24e2bd7f91fdf1e044"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__debugging.py.json": {
-   "bytes": 30211,
-   "sha256": "bcc202b789d49712d03032a099ff07377d5a580955667fda6ec62ec9c88e1a5c"
+   "bytes": 31510,
+   "sha256": "d38c01c337d1f717aa3137f6366e82f861b049f29e4286023a5657a364f3f6b7"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__factory.py.json": {
    "bytes": 67290,
-   "sha256": "b14c2a32496bddb1ed972104298319638e7cae9d704b2d7d82740454222082d1"
+   "sha256": "ef42212c274ff75f1fa572f4cea12504484e9888f2f5546b06bd9875561639c4"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__gate_evidence.py.json": {
    "bytes": 37733,
-   "sha256": "31c48a58fc68af4e85d0e64b403090f13594c89b2230d5315d1a44e6f6154c11"
+   "sha256": "f9fd759fc89dfc8d48f2e08c85baeb5cf9f9671694327795950a328cf38a666b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_app_minter.py.json": {
    "bytes": 88915,
-   "sha256": "b7c1e7a19b4e0d5bea05b8584801a79f1dafe48aa95d1f276a164ab6fab376c0"
+   "sha256": "10308da7a08454631eab268abffb97ce349132247b6463905a96521ede6009b4"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json": {
    "bytes": 251539,
-   "sha256": "4540bd2faa423538d9487249493d1ff9bc5bd015abccd55286ef693b89f893bb"
+   "sha256": "88f90bbfdee39ea4441961f0c8898288b8a9c7058cb4746ea3cbea54bda63611"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json": {
    "bytes": 253379,
-   "sha256": "e7e5559ce9b695b6bd257bf575ff649e1c82cfc2aaaf021d60b451f687c23913"
+   "sha256": "71cb012a29f41ccbf9188316494f6d2239ec9ae8cb33556ace2e524e886d0fbe"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json": {
    "bytes": 69226,
-   "sha256": "545367161358d29006ef4ff2257c1aed37f4cb7b712fcc401b4de65b31740cdf"
+   "sha256": "1cc28f6ff815f8af589e8603fae2b7054f1ac4d6e4827f751f4d31886ada9c05"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__http.py.json": {
    "bytes": 56315,
-   "sha256": "343803547944c844b815aab541533af84c6120b3fc880e3565bf2c7c359c110e"
+   "sha256": "8a2549ac438a97ee734dfda2731f65f020821f59338703fb54471597f5acb090"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json": {
    "bytes": 258858,
-   "sha256": "7440248b6219901a8ec2fb28e4b2f4509aa4c122b80ddb549f90934c7c7fac70"
+   "sha256": "95fc09706d15d56efe71eed7ab35cb3759a9fc9515ec548867a24c4fc3c1bac1"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json": {
    "bytes": 314171,
-   "sha256": "1d6d89d854698306c324fd2e3a0fc7619d7a18ed23e2f2d2d5335ba3e4aad518"
+   "sha256": "3b9611cfee0453963f1dacd1717876e383fd6a9192e8bb0336ed0aec0983e6c5"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__learning.py.json": {
    "bytes": 31973,
-   "sha256": "9269eec36afd61a8835c65b6a7136eac963e29f9d22388d996991d68d3fe5ffa"
+   "sha256": "f38913fa175dff2765337860cf7a6e8cec966801cb2b129439d26ebf6b5f1434"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__learning_acceptance.py.json": {
    "bytes": 26235,
-   "sha256": "84500ca8f5a76f7451e65b30d02c48b66b5eaf82d78096025c2b32b425d6882b"
+   "sha256": "3e65884f9a3db13734b51da2634cbca37c8bccb4656dc16ac6387459d91820c9"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__lesson_review.py.json": {
    "bytes": 64955,
-   "sha256": "b602e0bd64107252aee076c96cb750527e999e4783cc240519a45d7fbf4138e2"
+   "sha256": "0c9d2eb2a4e0cd1e2189bc12fbd926249ba5dab04062a99ede9e40de8c9e3840"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__observability.py.json": {
    "bytes": 118915,
-   "sha256": "bcf512dc0d62a7f1a8d1e9ed694d478bf6f6233558560f4bc34758c11a0b1d5c"
+   "sha256": "f9ebbb3476005d51cf8c7b7e50f12dd01138a870f9aef6f7f1211ef3ad825f83"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json": {
    "bytes": 89816,
-   "sha256": "28bf86205403f5b4795de359a69dc88414c795f2b188d6cfb7590ebd65005c10"
+   "sha256": "16b34e2a5347de502c7ed4f96a0c53001d4d73d916892cd2f6c3e84eadef69f7"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__protected_state.py.json": {
    "bytes": 201081,
-   "sha256": "f2e9c7a849b4e928211615be864b5b9614a5b0a581abba3f71ea0f3f13bcd42f"
+   "sha256": "4ded3747e01080e3c61d87772d61ae623199017298a13facb9717e68fc9b64f9"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_approver.py.json": {
    "bytes": 34900,
-   "sha256": "217a5e1db1fa612bc738790afdfb29e8b890b414472c7b2cc6c0b3c749b03d10"
+   "sha256": "daf3598e9fc16867ca350d74960ab97f78316637d774d2b63e8b1d942f082b65"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_attestation.py.json": {
-   "bytes": 38933,
-   "sha256": "d3de1cf1ffcd29d1c1c81d3a353138e042449182921ab0f6fba3dc15c351925e"
+   "bytes": 40227,
+   "sha256": "a6bf883328bf5e01cfc4294128a77814fbbaaf00f1c5ceddb73272426dfa3aa6"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_dispatch_provenance.py.json": {
    "bytes": 18177,
-   "sha256": "0df08c3bcb40e065bef34c64783aec3d573cf43f48956eae9a4a4a0ed6787085"
+   "sha256": "56577091b36651f4029d5c5ab6324546ed5aaa7284b4a6015a99e6ef514642ef"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_producer.py.json": {
-   "bytes": 47014,
-   "sha256": "a216fc92288d8d7991e0b049f55db30c492633f4e308f6d9f1d37293cde17400"
+   "bytes": 47660,
+   "sha256": "a506d2850be90fe2104d97a37fed58f7ea4a020db7424fca52ea8b9f9771a8d3"
+  },
+  "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json": {
+   "bytes": 16682,
+   "sha256": "ed91310e94f5cb1037caf077d43fb880eddc500d96cc4c1c5b7e432995ea6975"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_status_publisher.py.json": {
-   "bytes": 31093,
-   "sha256": "c8f6fe8bd204bcca999c57d583bb81a3a427546bfee181b53cfd230faf64782f"
+   "bytes": 31807,
+   "sha256": "436254056f211ae9b904c7980703cea4c6a6cc4714c8871044aa23ea3c9161f1"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__sandbox_local.py.json": {
    "bytes": 64321,
-   "sha256": "ebf71fab85de23a2326748dcd4a0b0a6ec7bed9c2b6b4d23215c1c480737c3be"
+   "sha256": "62f8072cd36713fd598b436d9b4ba121e384898020568e6026dbfb26794cff5f"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__task_approval.py.json": {
    "bytes": 145195,
-   "sha256": "ab49f09e2b38dca2081929e202579be5453df8d8c7e9b0b480d6bf90cc178517"
+   "sha256": "845c06ea89b346d9f10245393909e306a023adecf5f2b1ba0b6a199deddcc755"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__task_qa_acceptance.py.json": {
    "bytes": 12885,
-   "sha256": "b6d772ee2ed511468b27d94349db815227a8e60ecccdb155c0968a07a397e3bf"
+   "sha256": "1ae578d6f5f6095d25db062dc7def881e76157c2c3eae56b5e104bf8fffe946c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_refused.py.json": {
    "bytes": 12793,
-   "sha256": "fe4dbf895bf58bce3105bfec601ce43888b9f0aed77275512593817f3bb72a1b"
+   "sha256": "2ea9e45bcc696879613b2571c03b1c00b30165b6576765d124ad195db46c5b79"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_request_composer.py.json": {
    "bytes": 22480,
-   "sha256": "65909f36f66399e0dc1eb643c9897fa1744a0c517c1411a480271f733aa49f6d"
+   "sha256": "289ef58bfc112bbef49940951105d85e7c1616e7663bc6422c41b0a2db91f3e4"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json": {
    "bytes": 272354,
-   "sha256": "4e3bbedb32b8f450f21fd399a1ae77e9bcd55681ede79e4bb6098eefd2089eca"
+   "sha256": "3ccff4fd226915572d7d41d67728332e9d58c399a2ef4e757063483250f018f4"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scoped_publisher.py.json": {
    "bytes": 91185,
-   "sha256": "8e60c3dd8aaa0fae7d650ee669f4f0fd9f25e7dff0a46088b6acf8d10e5ec76f"
+   "sha256": "a83618717c5027b556d3dc6cbeb27291ae9070cf356bb7ff0ba9048b3a7b3566"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_session_diagnostics.py.json": {
    "bytes": 85791,
-   "sha256": "5392ef53f64563c9e614cd389b585f82c848876e31ebc4e9ce52119a4a4126b5"
+   "sha256": "3bf80f2dfcb867b65f49d342be163ec7633572ecbd7ae582bbe3b824bff2aed1"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json": {
    "bytes": 72654,
-   "sha256": "80fc159bc60c46c8afb99daa6e46c39f3091d47e2287d62fb937228b69ecce3a"
+   "sha256": "b6fd6530a102c3205ee29f7205e10aea7d5e13b09e18c64859fcd3b809cf887c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_startup_caller.py.json": {
    "bytes": 44314,
-   "sha256": "1cb2f1931ab696f590baa663e3526b8f8d8d32869d3afd610c4338c044cb1ef4"
+   "sha256": "50578fdf429e0130f3e234b3b98b74a1e9578ca17d2c97debed34cb829165366"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_task_start.py.json": {
    "bytes": 56413,
-   "sha256": "f9c5838695e7c1ca824147bafa21faaa490e97c7730aa07c95caefc483915a82"
+   "sha256": "ec1f664a9051771690f8f36fae0f6bf9f50d9595c0f46cd90eb7a4510c09a80c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_text_normalize.py.json": {
    "bytes": 7523,
-   "sha256": "4d4f960f52672ba1830417ac5c714337c73051b4e11ebd93c20569dcb6f8ca57"
+   "sha256": "31f81d9503d4e131a93aa45a61cc8fb5082eabf9cceeb3253c5b2a2d72f917c7"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json": {
    "bytes": 31154,
-   "sha256": "3cb99639ea56e52f8ed81c002c7bec028569255575aba9e44ad2b60a49823992"
+   "sha256": "83040848b557fe801c80b4dc7779f9730e8f0816cad53b1cdf6423ddf393b310"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr_guidance_delivery.py.json": {
    "bytes": 128416,
-   "sha256": "a034d127ae7d92a042ba93a60b84a415cbf6d0c4cd914d6d52d83b69d3686f2d"
+   "sha256": "4863f817b5e1a8b065527a9eb40cc20dddaf961c8334c3f25e4a1821bd33c762"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_adapter.py.json": {
    "bytes": 66393,
-   "sha256": "3d3273304d8bd3321377a533ae502b0d5511ef0a7976041a6278d1078dbfcbc1"
+   "sha256": "c400ff1061a86b0ce3cd368d297960b13be86e6e3f0b3533edeafe765fbedca3"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_scheduler_host.py.json": {
    "bytes": 98054,
-   "sha256": "7830d2d770ddb417be60175194a3122bc7039a7d6af31fe031ec613df2560f9e"
+   "sha256": "a3e7c3cf215d3e170f56f479a5579674ea418d0854ad69b08bfb7a20363c864d"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json": {
    "bytes": 176007,
-   "sha256": "094d881f1d339ce032546960f5b38544891df28264f946bfa75c910951da6d61"
+   "sha256": "45b0e2567988a8e791b4bc9ed90dfb936dec1a72e23abe6208e2aa27669b484c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json": {
    "bytes": 10664,
-   "sha256": "b382d57896f75731d7ce86bd0bfb536b0e7c95e78842cb99404ad170ad92265a"
+   "sha256": "887c17f2090004e998fba34dfa188b924872ce22573fac1009d69f2655c416a2"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_lesson_session.py.json": {
    "bytes": 88291,
-   "sha256": "9d8a0105a8db820712b0d5030acf254f36597d0924da5f5a545be1a5f1376c80"
+   "sha256": "94eba4aca2ca871d768b8800d8470827827243d8e7e431ec8d81dc0b2b7c87ac"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_sandbox.py.json": {
    "bytes": 43432,
-   "sha256": "d8a5ec108ac5515e9b6c7588f357a19f83b7beddba4a96f0f59afd6d4b3ff413"
+   "sha256": "b5656befb13052ee38835b52638b131f90abbd09b772227cd3206357c79a1c4c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_workspace.py.json": {
    "bytes": 61202,
-   "sha256": "14cdfe004426a5b7d85246b110dca5c58fc4f5d9cf6ac085b8f8dab96d8199d8"
+   "sha256": "c4cabe402e219a298fecd748e16d62f65254664169ea524ab3a1dce9a1a63f0c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__cohort_admission.py.json": {
    "bytes": 3565,
-   "sha256": "c7987f100c7d67cf35b96f2e9e776f62f26c37df9427a9aaf3a1c16124ff893d"
+   "sha256": "d7a8f1be880041e8c8e6d3c3a0a661df126e7e1c418b7a8a81636a78e84b326c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__current_invocation_resolver.py.json": {
    "bytes": 12664,
-   "sha256": "f4d17c80e111974f1b7d1760f75dac8bc6ea2ec9a4776117826fc71cd24660bf"
+   "sha256": "3eb607a8aa8d2ebfb95e92d5c90d9633050082fb3ccf496538f50efaf96378a3"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__evidence_ledger.py.json": {
    "bytes": 1628,
-   "sha256": "81ffd7957f5d62f6c79c7cf897aa450e0a714cf9d525fc23b5df9133ef7746bd"
+   "sha256": "23a2997f4e4f054c47425777ee601767015d09dcb296f55fafd365fc9df4e883"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__execution_authorization_source.py.json": {
    "bytes": 27492,
-   "sha256": "5b5a581b15e7652c6f933ffea38ebbf28dbbebb8978a37d2216160c532c07094"
+   "sha256": "2a9f1674124e5db922b53874fb0694f04c0a3cb7ae9fcbce58b36fe037f32fe3"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__execution_composition.py.json": {
    "bytes": 15696,
-   "sha256": "c0365e98573164fee68984e61af41f0ef9f3cbbb74e2c24d5a5fc1231b8b926c"
+   "sha256": "8c64d41f27199a3f9c2af4d6aaee9afac2e93c922eb02f8ba04db036e9d577a0"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__failed_repair_admission.py.json": {
    "bytes": 3928,
-   "sha256": "5a73b9cdb7d04a3e1074f76ab96775fcf59c0d09fb818099307142d0f76bb1e2"
+   "sha256": "d3acec1b02061cdb03be72e7f7e7ad5523a0218898f35a8e847484f8d8f3443a"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_host_observation.py.json": {
    "bytes": 2461,
-   "sha256": "72a108731ccb547d9c1e63bbfa79f65c26514eee94ce5be1f92efbddd1f25c6d"
+   "sha256": "4f9138b5cfb5152f79c7e4b9fe654019764b12b1b5429ae3885033cc234fbfff"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_producer.py.json": {
    "bytes": 1721,
-   "sha256": "9c3201891b3f0d659fd0851889210f7693fe41457f841c86aea3a088be138371"
+   "sha256": "fbb7a3e97d901357f1a8520174ee6fb1e624016f572a297afe71be5ea8efd98b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_source_capture.py.json": {
    "bytes": 8685,
-   "sha256": "d0a2e7cb4e0ef8cd4952900564510eab2476e29a4725b813d8c7a58478e4d3a2"
+   "sha256": "1cc3fef1a3bb7ae073461f96bbad6b73d34b0792a94d751d676066f68a29301b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__gate2_production_controller.py.json": {
    "bytes": 1730,
-   "sha256": "86dce8fb044cb26e083153568c5a2622e718c48dcd27500edaaae13bcb548a00"
+   "sha256": "ecdd3d847038acdee1937cca91b81b63133301a53f88d64d64d3bb4882079999"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__governed_resume_entrypoint.py.json": {
    "bytes": 1843,
-   "sha256": "931a945678d3d4a53247fcaca6ddaacbe80b861b746130ceb71cb541db7ed0b5"
+   "sha256": "1ae05e292355026e9de3f7136fc0feb992237615141ac7f937ca605988163764"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__governed_resume_restart_capsule.py.json": {
    "bytes": 3776,
-   "sha256": "0257ccb0980b9cf4991bf407a0bfc6ceb02dd5210e4cba72986eb8ce7c4041b0"
+   "sha256": "48fb45d4b25ab96727a9d8d63b0a024aee81faba78f8dbaea385b742bf1b9c35"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__handoff_publication.py.json": {
    "bytes": 8335,
-   "sha256": "8cebc113ca0884addb39ccf12c7fd99b8bccbeb9967d577cd39ff50fcfddec72"
+   "sha256": "e9801e53404c3a31fc1c7a7e8b5d1d963e572fa9b26fb78d7b1df77a177e6d30"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__host_github_read_transport.py.json": {
    "bytes": 3611,
-   "sha256": "a4cc31f0956f6f60a504a7a887ebc2b4627e665f7c5b8f826a9f7bba531bc848"
+   "sha256": "5c7918b0a05d689d9b6354ed5685adde6d784c153f284bc4ca9a106085bd5740"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__host_ingress.py.json": {
    "bytes": 16906,
-   "sha256": "8bf58701bec054a94961151c58343a9e22e17c4dd1948dfee28228c520695f5a"
+   "sha256": "e8b4e638e959a29bd79cc1a0d9a85c16062a693861900ae7d65f71efd55880ce"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__human_approval_custody.py.json": {
    "bytes": 3853,
-   "sha256": "c147cb3a9bdb2030ed2aedcf12e6369f1d78f90dfad8fb9b09836c75f02df063"
+   "sha256": "89f2ad6cbb18c6c5280cc530ba6b2af0f9800d03f7bfb14a36296a1e90508158"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__invocation_completion_receipt.py.json": {
    "bytes": 3098,
-   "sha256": "95972768acc6a9c18cb824c31c5c238fd8635a90e65b34b70d2b087d24e36159"
+   "sha256": "4ba5100c8255fbeefef263c5fce54060e4a8d51f79f0774d4c5e3c5af4d6b621"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__invocation_reconstruction.py.json": {
    "bytes": 31375,
-   "sha256": "f4e4f920ba5134f3b6bab091af818696929b4cd44d951e9737315123744e1869"
+   "sha256": "3f9b1d7746b7c98d3d86a929615602a7deb124e0b7f363eb55acef936e532877"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__issue_start_lesson_preflight.py.json": {
    "bytes": 31432,
-   "sha256": "6b622d588c473e81db43e5f05c6e6e9de8c9d200e66e91045778167057ced05c"
+   "sha256": "42cb938672a47b412bcef39990a3d47f385450ea027f516efba01d0e78cfe04b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_activation_barrier.py.json": {
    "bytes": 30825,
-   "sha256": "ed0f67a541dd0a06c3fc9547cb219f3ab39fa0c865a2ca08dd23008c737e522f"
+   "sha256": "26b13c1b7b9c805fe4dee088a440439901e51222e79ede10e7249c05e955d43c"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_loop.py.json": {
    "bytes": 116213,
-   "sha256": "26cb9a8c0d01ea9baf4b778cba5948aa2ad67a2e39d0c4ec3c7537e8898f005f"
+   "sha256": "e652e87bf34eb43dbf635d1118c2f57e9bb4d2f6dd419578551bc7a964eb065a"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_metrics.py.json": {
    "bytes": 66736,
-   "sha256": "7f0e69578f195154dda172fe571edc8dffb43fb6be20ca24c0546bdfdd9fdc99"
+   "sha256": "ca2b2323010df47a33d448021ce786e7b8f70837fe21c59be40c1e24a41f49cd"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_publication_review.py.json": {
    "bytes": 50305,
-   "sha256": "8efdea6c261bb166d37980b6a3def3ab6ce34144837ee52e0f56e53c1f3ba8a9"
+   "sha256": "989bcd0685ba5ef6ecd1ec1d5876c41cd9c465b1c3f3835296474aeb1d692b5b"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_reader_composition.py.json": {
    "bytes": 94658,
-   "sha256": "57cf389f9ec6d01a5ed911a3918f3218f67b82e36a35f7a30df8338ecc4d5e8d"
+   "sha256": "04606f2d83b71603693e7cb277cca0aef6622e68e423f9d240699b92b171dfd5"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_facade.py.json": {
    "bytes": 5979,
-   "sha256": "e0a1ab0d3b791f325328613dcc2b5a9aa1408958c013fc7fd230e04821080fa5"
+   "sha256": "6b6682435ef30cc98d3fdac24b1991ec68788bd3bf5878b654bd105f7e57eebb"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_server.py.json": {
    "bytes": 39634,
-   "sha256": "79a7c24b153914d3e1333faa0b7e19b552b5eed2eb32a5571ed95b929f76fd57"
+   "sha256": "c18d389612635477aa37cce71e7dfa740e87767a6674553259c1ab81be2b29aa"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__owner_file_inputs.py.json": {
    "bytes": 4687,
-   "sha256": "22edd4ddc59ecb40d6b33824013077cbaa6a16836e9745cb2866d0b516756692"
+   "sha256": "5d2489c88c837d60dd399e9404b3811cb0660c5a8300cb6465a2b5779efaa5ac"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__post_approval_dependency_identities.py.json": {
    "bytes": 4604,
-   "sha256": "0b4cca432298d6dc6926c6ab6d6153d17101d70ef64a87bed36407ae9f488e36"
+   "sha256": "ee59c38d3f33641c1eaeb6dcb45f8c894514b480710d42070dd65d6aeb289640"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ppux_projection_entrypoint.py.json": {
    "bytes": 3707,
-   "sha256": "5153d20a4aa49fd9b6de3f98267a59ed118206657ca68df7a353116717f9ee79"
+   "sha256": "20cdaebb91618417477e1650672b564e92aeb552d3116b4cd1f58484e25d89fd"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__pre_publication_evidence_capsule.py.json": {
    "bytes": 13930,
-   "sha256": "49e4254ea691ad34084723930e7a57f9e7490978138b20203a14efaa56370049"
+   "sha256": "f305750a77590910e6c586caa089e9063609b4a475cb723227a2e4ac5abf035e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_authorized_validation_caller.py.json": {
    "bytes": 5456,
-   "sha256": "a07102f2c0731da11631309bc43914acadddbf9869c4744e8d592fec3ffd94e9"
+   "sha256": "d13980e6ece3a4a4f57b8e382af6ffdb7f2d649b9dd7788493c9eafebf998487"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_handoff_publication.py.json": {
    "bytes": 2551,
-   "sha256": "654b80f084d3de90620ce51542285a2ddea143353b389fd683d4855e1804a4d5"
+   "sha256": "02247394fa30b282e9ef10d15684030ae7ce04e8fedbdb7abae6a33e8f0540c5"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_bootstrap.py.json": {
    "bytes": 4496,
-   "sha256": "583f4f10663c840b28b7816ba07b14c20a523408b6dbf4de55d50dd8269710a6"
+   "sha256": "1f33f991fbb7e15bcf8a9f8c66edc31fc24d46e2957a32e166d1ba3a352e58e3"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_composition.py.json": {
    "bytes": 20544,
-   "sha256": "a90c7d7d1ed3655762e2a16c7857c5a0dd88b34f9eaff90b56c430b7ed6c2296"
+   "sha256": "d9f7ddb0630d7f32ecf0fbf890861bd8a04baaffc2fd4ace6779a0803573dd85"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_state_sources.py.json": {
    "bytes": 5305,
-   "sha256": "ca0a63859e0f9d699281bc93ab21978072c4015e71618b02aa12fe25e10ee4d3"
+   "sha256": "150cbbf595b42ee57411d05c51abefa21c315d7d242d68915e6a58ce9a389d64"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__reasoning_profile.py.json": {
    "bytes": 15551,
-   "sha256": "cae4b92b6861881e330cc103bd6e6048015cc1b84e9c2ba46f213833d692a36d"
+   "sha256": "35fe6b133268a4a2293d8b1f30659760895e1af21496b462c8549829ce46738d"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__regression_test_synthesis.py.json": {
    "bytes": 3695,
-   "sha256": "15dbab5779f704dceb22a1c1eb8e70a205e61ba09f6190f4f334528231c41883"
+   "sha256": "29c27c387bba1140e060c195c93fad9f84d5bf4b69f44fedd8b9f7e01c77cbfd"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__request_validation.py.json": {
    "bytes": 1676,
-   "sha256": "580076def584591f41c0a2f6b9b6786f4d8d5bd303da63ec055be8a79530df91"
+   "sha256": "9846be2c4dd84a2fab634d53f0b290ccfa800802ac8679a1115a29bf1cfda955"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__scheduler_coding_worker_adapter.py.json": {
    "bytes": 69327,
-   "sha256": "55d500c58b15e9c00b231d2c03d85a0515c23dc73dab43f7a35ac25630de1852"
+   "sha256": "b1b026ffe2badde0178ed18ce53de4899f89b34aa560d4b8c84cef0c73f7812e"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__validation_lifecycle_evidence.py.json": {
    "bytes": 15868,
-   "sha256": "81b181d5f8ee54ebf8a212a4b47e8bb4a8b5ba188e12df6a43b12f980df9d221"
+   "sha256": "dafd2653a9cb391cfd73a2585e12d0e86cda74f1f96b2696ad2204e8f059fb44"
   },
   "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__work_reconciliation_facade.py.json": {
    "bytes": 3858,
-   "sha256": "723e92cc3ac2f59130c7590f89913eb512da596afed6fd45be40921f9d22d732"
+   "sha256": "635c679967fc330a2e09d9bb8a2695b87be2f7cb97e414f70f66e66631276ab3"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters____init__.py.json": {
    "bytes": 3506,
-   "sha256": "33aa77742c3a9c2f9e0f713e3c724eaab456319d1bb37e015c96c4d72b629687"
+   "sha256": "339f34fdd2e06826427153c35e928cc7b99046521259dd0f6f29a7d78d73150d"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__base_adapter.py.json": {
    "bytes": 19089,
-   "sha256": "a18776a173ada0e8f9d2eb969847cb9fbca7d23b87a69606994bc38c84fc07a5"
+   "sha256": "b87332a5a41579be5547cf5a64a81d98f898ef5b2e9ea22defb4b58ac664c00c"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__fake_adapters.py.json": {
    "bytes": 39165,
-   "sha256": "68247a6592923ad668a8007e31d0b300b9d25d95d41438b10999b406480dab6a"
+   "sha256": "ddad411b9611a04f02b02efd4d0c66cb4edae0f688c4fe85764af615fb64b087"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_pr_comment_adapter.py.json": {
    "bytes": 55324,
-   "sha256": "ad1b22761b05f4086ff92544840ecee0377e9476e1af3aa8b267db933ae13495"
+   "sha256": "b3aa0fb42d30278f4c2b43851286d47ec5a2a3f787f0f2f6fd56e40cb4725959"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_pr_label_adapter.py.json": {
    "bytes": 54481,
-   "sha256": "dcf44a4a95bc703c8c3a660060b4a4432171b1c7d9f2eb38ee2b3c42ac8fdc32"
+   "sha256": "10f2ac69d4d6e4aacd401f8cf7e3b684e2bc6d4ad842041bec07723577c95bc1"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_readonly_adapter.py.json": {
    "bytes": 87623,
-   "sha256": "7b56d47ea8ae934ddd1661bd08d8df8ea5b498e1568e8a3259f40cb3b74f7b3a"
+   "sha256": "f5a8f5428b3cc0b5335a66fd03d559cdfd03c4377618f7d309e72ed46cb17222"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_ruleset_admin_adapter.py.json": {
    "bytes": 76349,
-   "sha256": "1600063d156e63cdef5d74827135ea729bb7b72742472467e74356fe15cf0f25"
+   "sha256": "e8db4266445048c1dd09cabe1566ce3ae1bfd2ba27ffba074dc40c2c38f6f5d4"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_ruleset_enforcement_adapter.py.json": {
    "bytes": 49987,
-   "sha256": "d7860874b1c7e0324a77f580b1e99e15946baec3f4f245a2f89a8876a49fbe34"
+   "sha256": "4eebb5348c1672413b1c9a49ed9bea7a9430df28251366c313a155a9c358b55c"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_contract.py.json": {
    "bytes": 26415,
-   "sha256": "91ea5a33b582f2c214140d8fd7371f35e446241845fc8e584949cad15a529911"
+   "sha256": "19251323a8c00768c8e0771cc0d3745d07b9c06363b4d021c307b1e2b8e1288b"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_dry_run_adapter.py.json": {
    "bytes": 5755,
-   "sha256": "be246a6cccd6ade5f92550c284cd5d5375f17c16cc370c1998b8d4e06fe07343"
+   "sha256": "cb353b106d9a42f279cc9d541f73a5f9bd443654381bd84b72df4a0924e9112e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_live_adapter.py.json": {
    "bytes": 25585,
-   "sha256": "b81895590d35815124effaafd32312bd2db33dabefce4c597cef6a14c2ce3239"
+   "sha256": "4ecdf276252ed60d92a38c9dfac0e96d70969d17b0d53be49f7ef71990a41dea"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__noop_adapter.py.json": {
    "bytes": 9318,
-   "sha256": "ff057f18567e9c3d647b879675495c8a273aa8360cdb5f6d514385e4b16f2f33"
+   "sha256": "dcb41f69fe5136a530b87f9cc61c92d21d0cf5f14932abb8536d422356fdd88b"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__notion_readonly_adapter.py.json": {
    "bytes": 146415,
-   "sha256": "4a9359f927b162f974f6bce43b6947984b89f8f571e884349649034ac3f8ef4c"
+   "sha256": "9bb63c43a37941432225cb07a0b7b0fdf9258ce49f0edb1c098f01357ecafde5"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__notion_response.py.json": {
    "bytes": 6261,
-   "sha256": "37c3383055a4cf8fac4ea13290c90bc9fe220902776ad930fd68e662866da04e"
+   "sha256": "7bee9f57c34e71fafed044639935755888dbdd445a49d0fe9629a91068a8dabc"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__registry.py.json": {
    "bytes": 11714,
-   "sha256": "b39e6b9ff1b287c125b5ca0751dc5c1ea18d08dc6d6894ac7c59f8632aa188ac"
+   "sha256": "4584489290ae26afd090fe46773a3d2375a6fc85243f0b8d586014ad3184dfa3"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__audit____init__.py.json": {
    "bytes": 1910,
-   "sha256": "5204d3beb57b4b0a1b384389d121a9686b2a668bb1009186c7c2c42c2ed9cc00"
+   "sha256": "b0072f0d65ea27f230ab7fc15dd3f597d68601abf3a787d8c4514b0a31482641"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__audit__audit_logger.py.json": {
    "bytes": 110601,
-   "sha256": "51b72a5f6f4ecbbc7e5ebcb7ea0aeaf674b940f8bc37a4e3f1dae8dc5a0fb94c"
+   "sha256": "32cb742f05c0cc1dfbf78f6ede40a01d01057f3bc7631d253f244a6968e02e3d"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__canonical.py.json": {
    "bytes": 14785,
-   "sha256": "3ecfd839421cb0883ffbb2cb038c9fbdd06ec0335e58a7c923fd152ada63a6a8"
+   "sha256": "20649409020a4d5ced301345b398b9db04657fe0645e6e0aa894f6d4b00b06dc"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__cli.py.json": {
    "bytes": 141033,
-   "sha256": "e3620379b7065bb6c297656a87d89bcf96a556003a5a78132b943d97f122ddea"
+   "sha256": "6f594b5c281a7a050cf94ac9bdbef0624bcb9507e8e2c865693cbf223e764964"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__dependencies____init__.py.json": {
    "bytes": 1474,
-   "sha256": "67a018d83e34de83d743801d88f98cc670deeefa7ebf9984726dd85324d17fad"
+   "sha256": "b999431c5a7c5de946cd0c78beab21c5800dbc2e1e9df3df488d4cbad9f579c1"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__dependencies__resolver.py.json": {
    "bytes": 22581,
-   "sha256": "1bf671c1950f0f5b52a0f25f6c26421e0725f9b8b4572d79eee9f23b26f0d846"
+   "sha256": "90eae93abe7e9d914497e1251ee2662ffa1e42453e27e8b8e05b890df87a28de"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution____init__.py.json": {
    "bytes": 1983,
-   "sha256": "127ea39b685acf41526abda0ef4e89ccd983527a62c735693e936e48701af0d5"
+   "sha256": "84fe02b76d5a6e5c01360ac31270d3dcbc01944fc5b406b5d3a5be22b9955688"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution___posix_process_primitives.py.json": {
    "bytes": 18047,
-   "sha256": "db1c25183e038fe5c7c3fea7d03d524003019b993233c5b64e00eed5079229d9"
+   "sha256": "bdc7ff6ecde8a2329d661821002b76006ba4390fbbbeb04916b14393eeb204c7"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__claude_code_executor_adapter.py.json": {
    "bytes": 69564,
-   "sha256": "c0e25db79f16722176128e9daa70980418859e40b15406d06ff7b2b1e3d30035"
+   "sha256": "91e20f68667e2acfd0b73bafbe5a514c357d46278c1b273c61e40056b50bf77a"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__cloud_build_lease_lifecycle.py.json": {
    "bytes": 27396,
-   "sha256": "65790ba8a5fb1a51726d8f8cf6d87b50f1b53bab67016baefc773c87d06bf3b3"
+   "sha256": "5e1c13d2e62ca09de7d013c6a6f9d64b33f77d7aa49ab753e6a02192157422a1"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__concrete_runtime_adapters.py.json": {
    "bytes": 212487,
-   "sha256": "13e0bc6d92c5ad904f2bec7dfdb0f03cba50902cdc104e4ce497f01a3b0b97b3"
+   "sha256": "df6ce5a641cbeb2e3e5c1a8901e47282965a79fc7eb0b91a13d9c56297be5d78"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__continuation.py.json": {
    "bytes": 54929,
-   "sha256": "f6e5c57c1557738ba6e69fa496c52ac00ab17794d4f2668920bf6732d9710dd4"
+   "sha256": "1e2f3b35744f31a7a38eb1f4fb28debd61dcc8a5f79bc232eaab32387fde04f0"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__dependency_preparation.py.json": {
    "bytes": 115112,
-   "sha256": "e412ec4bd4c1d5197b94e8d6e041b111aabff89d65c39143b26a0e2ef59453c2"
+   "sha256": "2c1f8b5755f6d1e1c02cc02e9200b91ca2d851659b0e318b822915750bdb1df0"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__executor.py.json": {
    "bytes": 156768,
-   "sha256": "af13e9159c21b752628ced275720b5b9353de619f7da53e29ba18adb6e9a2bca"
+   "sha256": "e44fc6cfefe3389ab1e5663d5a9b2ceea767121ca1374b3413b4e94c8637b4c4"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__external_outcome.py.json": {
    "bytes": 7336,
-   "sha256": "7bb3e479fee10168d26396fa07dfbe01ca725cfd157942657c6052259fd2f321"
+   "sha256": "c5572efaf47e6d1d710ac4dd8acaea017821a37d154767e00513f2d2e36fdba0"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__frozen_test_validation_adapter.py.json": {
    "bytes": 156479,
-   "sha256": "93dc59d03d99597999548af4cde507e6bca11c119f98011621bd7f05ce85c096"
+   "sha256": "b8b8d8d0d6bc055678d51a2073b61e16ffb2c537637e422ea40cb39c5dfc17b3"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__git_worktree_adapter.py.json": {
    "bytes": 184191,
-   "sha256": "24c8c995c6f763d39193858de36ab8d385cc17b055ae49b152806798b71cd08f"
+   "sha256": "578267bf7c3e6d834dddf54d1dc0490f86fc848973ecef1d50cd74a318642d39"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__host_local_lease_adapter.py.json": {
    "bytes": 99215,
-   "sha256": "7f78d51522fc0c98ba267e84f20fb5c215530f4079f17d5aae7eab33d52ed86b"
+   "sha256": "ec52dacf7f811eb9a581ef0e19fc9198b3ce92572e19db3feeac4d39f34c3555"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__in_memory_lease_adapter.py.json": {
    "bytes": 24587,
-   "sha256": "e415ed0d0811163a94c68972fdcb74427eafa92543b3cf217176d1b34a254d41"
+   "sha256": "047cccd434058141df4f2ea5c6074d8ee930a8a07eb76001b8a9d89bd8422174"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__posix_process_adapter.py.json": {
    "bytes": 146030,
-   "sha256": "582dd9a487228afd3da4b49ae16dcc883af785d1f31f81dba1f0c5e78b5dd71f"
+   "sha256": "229c03d701bbd73f98d19ae0d0128f3b7b31665e1642af9d3fa0c922d09aa942"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__process_group_containment.py.json": {
    "bytes": 106805,
-   "sha256": "e31b41f4d2d429850c8d5105b9d289fe89d56a9af5a113223cd89cdc37d984c1"
+   "sha256": "9b95f9af5c7d66123744877a958c4a3702ff72a6a3473f00dc9d0f5487bcf1a1"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__quarantine_review.py.json": {
    "bytes": 104168,
-   "sha256": "d6ed833442e16cd9b6cdbc3b95b905dd58e6463778057be715b3a66f02d67721"
+   "sha256": "5c784ed93f1401f064fcdd067a7cf5ee3271f7f910ca7aa86d78cba842957a51"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__recovery_progress.py.json": {
    "bytes": 35089,
-   "sha256": "eba4a7e084d1d861a4178c6d002b40756fa5f26eae3df20aba090f253db832b8"
+   "sha256": "c00cb7b48c9120a469953ede8efba286910b19b6dcf828fc9970dcd8ec13c6fa"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__request_compat.py.json": {
    "bytes": 6284,
-   "sha256": "ff8c8d6d0014320935ed0a4f603a4b65493a9a48083881576093a69a87e6132d"
+   "sha256": "519021f7dbdfdd60a2b241db1559e20db2212a1b91b11fef03c9b01fd8e6f60e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__request_dispatch.py.json": {
    "bytes": 18026,
-   "sha256": "bd78e19864622f56a8da9cbd217553e5f60a3eff4cc7d03e31c85b8da7938105"
+   "sha256": "be6c2905d99925cf785277550a282c4d84dfbf37767edbef99a6bb52b36d7610"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__retry_manager.py.json": {
    "bytes": 10601,
-   "sha256": "57d6ede63f14b035fb221aa6131130a2594f5742b42625532bf6c91b146a01d8"
+   "sha256": "29aae6a4d1c8ff749a8db2cc417ee46f2c9cf02ea235bc602daf9c2ac4efb798"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__runtime_configuration.py.json": {
    "bytes": 166539,
-   "sha256": "bfc8361a2a0ed782fcfd42549451bd84b64b1da0d898f4a1c2dcdb106f697e5d"
+   "sha256": "e142ebb99087de94e21cff9e77d884b16d8f803128fc6050ad1d13e7604cb947"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_pilot.py.json": {
    "bytes": 432279,
-   "sha256": "f56400bbd4db8f4d906daa599b905644d2f521a94d5164831f35b858dd5e12d5"
+   "sha256": "371a2cb950266532855d5ba3f4db52b4aa16dbf7f028a75aa2a6ee985fdfb24d"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_runtime.py.json": {
    "bytes": 121898,
-   "sha256": "2fa29884cead28b699f5c685f57e7dd802ffaa54957fc52eb94b68b3ae883494"
+   "sha256": "3db33a0f1ac1735ada251d64450fb748251a97b658da43aeaae329f274e51b89"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__workspace_state_evidence.py.json": {
    "bytes": 102645,
-   "sha256": "86d8639637b6f3ba800f961419c814cb70c558c517e12dda82a6d2b8aa9fa1e5"
+   "sha256": "b4d066c3949f719b5a5d3c42ab319405db47f1822096e152279ff0a6462bc0c8"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance____init__.py.json": {
    "bytes": 1994,
-   "sha256": "bf0e948c86ece4c8c58e32499a132d612065208cac462a2b3f0f3cba53d31634"
+   "sha256": "fe70634d308af16d405a22b71a5023eb8e971500392bad6ccf27bfe60179f612"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance___stdout_frame.py.json": {
    "bytes": 4607,
-   "sha256": "1dc7d3c6793665f6a2f0e7ec912d62bde6a6495c00b55310ca3db090f17dd634"
+   "sha256": "adc1c0b87eabeb18b98a4368044575a67fc24b958f24f0368a275f4beb793de7"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__cloud_identity_inspection.py.json": {
    "bytes": 31297,
-   "sha256": "bf1792110a429d94af553daf60165ce0470f91f82f471b8945395d640451f696"
+   "sha256": "8dc366cc5caff84044086dc407b972ebfeefa5dc2e8d8a75fc07a2f8475904ce"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json": {
    "bytes": 45798,
-   "sha256": "36835ebce3eabc8ffa0b344ed1e3b5666681edd3360ff108b56a2b0fcc8c077e"
+   "sha256": "36a0f3292eb3406d70f3b55ecd0a8fa2ba2c93d759099c34cfed487b6f7528b4"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json": {
    "bytes": 6218,
-   "sha256": "ad5af7739551978bfcc7292787a2917aff2f75a523b09b2d763d2096900a5a31"
+   "sha256": "5c0a630e59ed5e4487e901d44cd068732a671d633ea02ba6c5a27bd5045e5416"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_lifecycle.py.json": {
    "bytes": 27507,
-   "sha256": "05ee074ecf6be9ff6b37038003078b0e9310e3e67235bb094d8b8b19f361aca6"
+   "sha256": "e9b1766a4a0bcc8df665070fddc5835d6f832737f77edb84993f1a4b97b95b5e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_remote_start.py.json": {
    "bytes": 17952,
-   "sha256": "7f26817902afa7dec0c2588295e63c362649b1d844d97c8d5a81d3ffdc66cf1f"
+   "sha256": "b7c94587d6b74b642002648db3000fefd0ce200e6337843a3410e4d33d98e29e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dependency_artifact_qualification.py.json": {
    "bytes": 33598,
-   "sha256": "1927754fbc5a4d1b67d3b4869298284ac65e9f9f2d513f9f73ba02adb3f7c651"
+   "sha256": "c9d1d992d3d67c3bccb1f17e4dd5796c05e4a629ddb6ecdb26fc228e4505bc85"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation.py.json": {
    "bytes": 23479,
-   "sha256": "1d6fdec1aef091e85fb4bb153a5b24cbb072e69cc85dbe7e5025cf4b06da5602"
+   "sha256": "9b2e08880f7e42746b60fcfd3f340e1c4daf1d62ebc8531c7be4fa42ed143e5e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json": {
    "bytes": 57029,
-   "sha256": "5126aa66ae83cacd1f9b752a313bc19d6375161e8ee0baca341ac4f0f6fd3708"
+   "sha256": "be0c80693fc9a25344c0cc04e2c46c3e6bc6cf8b2e98272fd92861f94a804141"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gate.py.json": {
    "bytes": 45633,
-   "sha256": "d8dec0a61adaa44f6ce2a5679227ee96c61609754707e3d9d2da748b5e53280f"
+   "sha256": "c79480dcdf1b12a3f9a8c11ff6d80b49a1da2b42dfa06f7acd835d642e6c443f"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gce.py.json": {
    "bytes": 45114,
-   "sha256": "4944bd050703c736b398915f53f365835158267ea18e51b8892aca57f2ce1003"
+   "sha256": "4b34a01f5b367957539a811be6ce74ca42a3ef8006d5cd0fd55745e35fbaf183"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_profiles.py.json": {
    "bytes": 43046,
-   "sha256": "f58b93b90d1f11c86a450d3bfe8b19177fb17857b0df15811c231cf3fb0e0e12"
+   "sha256": "7a1ee8f6d7d1af46f3d2a8567cb00ae2e588dcffed22756cbc5cacf55d7838d6"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__discovery_codespaces.py.json": {
    "bytes": 29087,
-   "sha256": "6b1020e04d690de3d0e707d53f2dca635cf218af2c59391f41a210a55856e78a"
+   "sha256": "d8d15e636f1f3f07fce30f2c60bc4397ea24fe084864d06e8d5bce7405be16d2"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__draft_validation_dispatch.py.json": {
    "bytes": 76406,
-   "sha256": "6652d9779d109a708c24b7a8826b8c115f5205718b28bea5253e25c85491cf9a"
+   "sha256": "c4120ca2e459cd549a3435982d7d61c6af78e5ce46f499226a78bcc0f49972bd"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__eia_paddleocr_runtime_qualification.py.json": {
    "bytes": 8567,
-   "sha256": "27182e487d4466893dc3c9ec70d53b4997e403b10f9dabaebe6fa76a96bf9b11"
+   "sha256": "b15fc1681ec7bba23e02d6661d805c85dd0dea101dbeb4a7138efcec5e76646d"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__first_run_validation_observation.py.json": {
    "bytes": 22065,
-   "sha256": "adb34795c93ecf5e79ef61c1b5049589fbf34d6a3bec6c8b373353ad0af5defb"
+   "sha256": "7fa0ad2037ae6fe8a8eb2280b619a7e608c49ca93cc73522677214473da64fe3"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_control_path.py.json": {
    "bytes": 103538,
-   "sha256": "a2f7bc78d110ed90d1fd133ded2d82a515df4d8ab6737ca1d72c51ae4e7d6dd3"
+   "sha256": "5156e2f9b3c95be6ec063c83c16e820df3941f0e18c17cd6d6df33e88b74f5c3"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_gcloud_adapter.py.json": {
    "bytes": 130776,
-   "sha256": "cd1ed113e55d2cf7636f0115d4677cbbf8ab3db3c66d81e3ebe6b9596c9017f1"
+   "sha256": "59d0a8bcc4f90f081f4d209462b52fdbfd0a97737daf781f5b9e22c323df9e71"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_issue_comment_ingress.py.json": {
    "bytes": 94551,
-   "sha256": "02160bba99db4ff6f9c8004cfb49cab75eef5e22e8cc5e6f180bcaa52ec7884d"
+   "sha256": "2f87e1d8817ffcbbb2187aed8e5f4510f219e320bd3b9167ff64fc13c2b387de"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_ruleset_admin_gce.py.json": {
    "bytes": 9908,
-   "sha256": "4457537c6210062bd99e653697f8bf86cbd823a863336f031ce16fbaedb6df80"
+   "sha256": "f7b36c2eb78f64e1c792e03d4f3e9f5e29d4146c47d6f5778dd4b9ee6c341b42"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__governed_invocation_binding.py.json": {
    "bytes": 19009,
-   "sha256": "9259cf3b3d5c15b95775e037ba08038b4939995258d22ab41cc35d1bcb435425"
+   "sha256": "87d6d508076f4f2b8dcbb4379dc98ecc7ea7176ddfa8e2f8a6ecf5901f4905fb"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__mobile_validation_commands.py.json": {
    "bytes": 13450,
-   "sha256": "df07f558ce5e11f35363fc96175538a6d5a1587ec2c38208b6a2e711ee0595d2"
+   "sha256": "57e97e00e0f3fb9bc566aec5cf8c5bf778418b1036ee6c37d59753bd1dd71236"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__ppux_projection_gce.py.json": {
    "bytes": 67467,
-   "sha256": "20d4a5f5177b0a78ba022a8fe6b70960a6bdbf864166b55a3dbecd2d1dd42ae5"
+   "sha256": "ab89175d3a98523205a5d334156aa928a65507d7f6067f4519a615a5020c05bd"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__pre_pr_dev_validation_evidence.py.json": {
    "bytes": 7598,
-   "sha256": "071bf139bc626d37a558683c499e22b2e83380e8c6f578d5dd6a1a61151d1b1f"
+   "sha256": "1b3aa7f68fe7f1feb50e5084b49c30c3a44106d73e57d382a12cf3397e378276"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__qa_risk.py.json": {
    "bytes": 25195,
-   "sha256": "d4ea7675075ac9d653f310ff7e69fa7c010831490b6040ef97ba5510cecc3fa5"
+   "sha256": "574139238e9c5c5f42b86e9801a14ccec82323da83f4a7679d19f7b8ade49e4e"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__ready_recovery_dispatch.py.json": {
    "bytes": 85487,
-   "sha256": "881d91f3e2dda55cdd23db1683b78e6707471e5ff626a230270aeca3bef89565"
+   "sha256": "cc9787554c93b89b20c815ed91222f716b59ecffb02f7976052be67893dfb055"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__retirement_inventory.py.json": {
    "bytes": 14805,
-   "sha256": "c1d4633e5b5bf0783f488e1de8adc0b3864a64f7fd9f39a9f77ed13ae401e3a6"
+   "sha256": "d8575f243d3dc2f430fb1aa8708bcc5c3bdbea0ce1632f523fcd963f6f80c90a"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__stop_conditions.py.json": {
    "bytes": 31543,
-   "sha256": "0ffd272b078547973b780c1e77a8c13cf7e857d9462ca9842404a215903e58b1"
+   "sha256": "ed4a8be336ca3c9ddfc52db11592ce5ef8db5ae7327b34a01333e68465b8a2c4"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__sudo_admission_inspection.py.json": {
    "bytes": 20095,
-   "sha256": "104edade59f5a872031afe008a6950842c8f1a7e7d59bb15e83cc428e93bd04f"
+   "sha256": "2096e4337eb4ad656f3a0a4682daaa76893860820b292c53309f5c833ff57c7b"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__visual_asset_sheets_smoke.py.json": {
    "bytes": 19314,
-   "sha256": "75fe511dd5fb9abcae33274d9126c8b77d401645d9fffce0e62c9b41a35c2261"
+   "sha256": "908561e4b09530097a99882802b4fcae8cab2d3e76e57622d4072c4b045e8c6c"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models____init__.py.json": {
    "bytes": 5950,
-   "sha256": "fc764bb7554b48f3a0c09275d39227672ca120ad1d1c446c1975d69351549823"
+   "sha256": "f6bbf4be1c508d34b581331abf5e579dfc7be3c744af6835d3f4c221272cbe08"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__approval.py.json": {
    "bytes": 19004,
-   "sha256": "bd1ee47a9019b0764e616f29670f5b7d164722af163d53162239d8a4a45c030a"
+   "sha256": "a6ed3860a362d7a41a4ff7181403013c6e1a3844949426a23d80ed9a21a92e72"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__execution_request.py.json": {
    "bytes": 12047,
-   "sha256": "27bd48b6248192006dfb480a576f0332878db3de4076f9fb6619f2ec1e8eb891"
+   "sha256": "8a1870a7b7a4eac3a47770df54954c94c01151e7a19835b532df1ac6654a4ca2"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__task.py.json": {
    "bytes": 106020,
-   "sha256": "19e1044a7d53e5e48961bd2013cd6f0fd9eb69bd7334f27c7beb2d6becf87eb8"
+   "sha256": "7f9291f27453d5c3899cb466ad81e599fc3909ce06bfa5bd1244d35ef25b747b"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__workflow.py.json": {
    "bytes": 96166,
-   "sha256": "d22036b1632897e5835c5a15d8a7d2faa5391010b68b897a3fbee3e6cd375e04"
+   "sha256": "6cec5b26dacffb412907a54ea51d5de78c7ea5221f6cdb099b686695907b049c"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning____init__.py.json": {
    "bytes": 4663,
-   "sha256": "b79ac638bbac5f501be1fb72f1fb205972a08ef65bba47cf78f79cfe6fa58c7c"
+   "sha256": "f5a664ba0a6d5eed4fb464a5dd495447c4328fdb1212779d23a4649d88779e0a"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning__draft_ingestion.py.json": {
    "bytes": 101796,
-   "sha256": "2887cf44af2f650f34d286d0ba906e1b2879d98f9295f9dadcd4d11eaf68a198"
+   "sha256": "e9e26016220aa9213294eb0619bfa97dddb2a55e7b99aaf9b8b7d2de6fb935f7"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning__projection_consumer.py.json": {
    "bytes": 14476,
-   "sha256": "6d3f47959214dae15d5d81b3fc90fc7094bbdd7dee01c31f049bc1eadb81e5ee"
+   "sha256": "ece4d8291f623820483c6d6ac904b1ac8487c7373a7eee764abe6bdcef236478"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__queue____init__.py.json": {
    "bytes": 1402,
-   "sha256": "c3f5c07b2577eb6db06369293aab674b3f9dbb57bcd43644fd18038d6e6d7721"
+   "sha256": "0e04241a4aa7da2fb0bdf0236da9a66adbd0e527ad484a4a86ab4413371e2179"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__queue__job_queue.py.json": {
    "bytes": 17923,
-   "sha256": "24f8f36458a6436e33411a6f15c27d425a13500cfc1325c08babeb010cbc9f22"
+   "sha256": "bef05e14bbde472910120841bdca0b50cc12b1414a0bb686eabd5feedd671841"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__repository____init__.py.json": {
    "bytes": 2536,
-   "sha256": "4eab32ca55b8b9c2398b2a29ed0adbc02d527f02d9908b337280c093b3d7f0eb"
+   "sha256": "b2c1fc980fc2b2d2ec03dbd75e6ae71b84cad7fea6ce6cc0f086cf8c3f7d0fe4"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__repository__sqlite_repository.py.json": {
    "bytes": 303633,
-   "sha256": "52a98228ac735e6812812946c50b640765f0006a2aeb27ce4797a712f736ad82"
+   "sha256": "46c21e9fc1a22943f98f761ad4db3821a9410b74b18b66584f809c06f2f6217a"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__status_cli.py.json": {
    "bytes": 19958,
-   "sha256": "68cb9b3411011f462b0acce9d58ed721cc67c70dc8df6b1099368de82c560b68"
+   "sha256": "c62c47c43f482b45e4fc4a226c05e60c244ace2c1ef8bf64beda63610d8d981a"
   },
   "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__time_utils.py.json": {
    "bytes": 49135,
-   "sha256": "4084b4a9505c285ac1d46883e9bf1d1ed52f357148d0cf55524a0839f11fd411"
+   "sha256": "882f800314a7d8f345221957f435500595b621b1ecda2f9d8a4151dd4ea2dde5"
   },
   "query/files/scripts__agent_os_issue_acceptance____init__.py.json": {
    "bytes": 22569,
-   "sha256": "ab82acc23903c13c8a0198061846727ba6dc7df9371a0314f865a031cf1ea0ab"
+   "sha256": "e1ea570a80d324a2c2cebad376f2492242423813a7565f35855cd12c73d7b982"
   },
   "query/files/scripts__agent_os_issue_acceptance__approval_records.py.json": {
    "bytes": 16933,
-   "sha256": "e965936ed291680f209d2aa286aea24742a2ffac11c655c765b775487d392f70"
+   "sha256": "c441ea15b2c7494a3ebbb1c3d9f75f0c36ca860e740d72e6b85e45c41a88224e"
   },
   "query/files/scripts__agent_os_issue_acceptance__approved_execution_projection.py.json": {
    "bytes": 7678,
-   "sha256": "9cea8a5aab8d0d631c2882fb44b0adb644f0f4e04c14638a59c572e481ff121b"
+   "sha256": "8c98968adcd4707db62a047e8f0caceac0f0b85ea6760def7950978e9d4fde76"
   },
   "query/files/scripts__agent_os_issue_acceptance__batch_graph.py.json": {
    "bytes": 11217,
-   "sha256": "976a6953ed444a797859a5a1722368b792d1357c25a5611516f3f9cea1f726ef"
+   "sha256": "970bd349551298810e394a3dc4fa4af122cbd3c5a6056706e11539f2844bd5c7"
   },
   "query/files/scripts__agent_os_issue_acceptance__batch_planning.py.json": {
    "bytes": 11948,
-   "sha256": "4ad3697ab61ed6916433cec01022d59c0cf695bbccdab91b391b166bd07260ac"
+   "sha256": "3007bb7d4b927934551094a39f3604f83aa72bb060b2037f6a06128e358d52f3"
   },
   "query/files/scripts__agent_os_issue_acceptance__canonical.py.json": {
    "bytes": 4230,
-   "sha256": "ebb9efe399a0b760c6179d85dacb784b57593472d658373c229dcbc85eeeb70e"
+   "sha256": "9ca35f09579634937560501cc50cbfc12cfb3a909e0ae454d860670e70438a6e"
   },
   "query/files/scripts__agent_os_issue_acceptance__criterion_preservation.py.json": {
    "bytes": 4001,
-   "sha256": "c2346941da5668b3607a43df128f0abe8ec8ce624e33026d8d33bc3c635ae451"
+   "sha256": "dcf60904cc1d88ff4c261e6424a96023250ccd6ad9806a640106dbedc49c7b2a"
   },
   "query/files/scripts__agent_os_issue_acceptance__criterion_satisfaction.py.json": {
    "bytes": 2201,
-   "sha256": "292e29ac4742dbe59b08b2b4e1d8aba9ba2ea4ee0752e566c0485bdbbff83ee8"
+   "sha256": "bc13366f9c0fa13b874818f016ef43c79c56b48c192a4ddb9b57ebb6da4a7dce"
   },
   "query/files/scripts__agent_os_issue_acceptance__exact_file_draft_route.py.json": {
    "bytes": 2752,
-   "sha256": "d1b3a8755d95339590e417125d576b3ed5ca0ba4d65df18f37215ae5ab4dfd45"
+   "sha256": "d0c5768017b00eb264974aac36c0fe22492688f647b7bc4dbb80f134e2c217a4"
   },
   "query/files/scripts__agent_os_issue_acceptance__issueplan_current_state.py.json": {
    "bytes": 37104,
-   "sha256": "d42a3d92b046a9c2f324eee9523db5d9ee581a8ba5f147d987bcbd61b05cdc20"
+   "sha256": "a9e99ed7f62bcc32dd35137867ac86b71c6e8e8bdb0d577b2b103dd2619a098a"
   },
   "query/files/scripts__agent_os_issue_acceptance__parse_issue.py.json": {
    "bytes": 6596,
-   "sha256": "79204ac57d88fdb0c6a3d1f80d607543924ccf8b7b5212b0f2638d7ed6b4c066"
+   "sha256": "21d2f23e4523d18886e71388a74788d48064e852ba4f71b208b65cc0d2e0d0e4"
   },
   "query/files/scripts__agent_os_issue_acceptance__parse_pr.py.json": {
    "bytes": 7285,
-   "sha256": "b841348d2acbe7fcb50fc9212ed961a7adb01b2847d7a08fa3a568c43be55e62"
+   "sha256": "738eded5de3eb150464cca6b63ac7e7857032491f9626a17aeae64315b636844"
   },
   "query/files/scripts__agent_os_issue_acceptance__planning_binding.py.json": {
    "bytes": 10221,
-   "sha256": "6652320d166b39f9b17d4a11e933b5ac4d5b46559151c9536abb6816f9509494"
+   "sha256": "546817355d902d9e45df4bb480fbc0ea5f21c165f20f28df88f0a23bc5e6ba2b"
   },
   "query/files/scripts__agent_os_issue_acceptance__pr_lineage_reader.py.json": {
    "bytes": 2119,
-   "sha256": "bc809f736e0ec8f16896d172ef51800c755866b8ab12396cac07526ebbe69865"
+   "sha256": "b9f1cc2ca631ab84f5b483bb1d1bf9871e8fa11a365e060b2fed8caa915e0950"
   },
   "query/files/scripts__agent_os_issue_acceptance__readiness.py.json": {
    "bytes": 2460,
-   "sha256": "fcb83e856cf76ce30dcb50525137b4ede633a860a53a515c304e266c40a0443c"
+   "sha256": "af246cbd03fde5e066ed3db6986213a77dea239b11208e23f39ffa862d77ebe6"
   },
   "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json": {
    "bytes": 151538,
-   "sha256": "051434023220d61937959fd61c79ba544c0e7271bb7189b6afad92dd28c51de1"
+   "sha256": "c2c52eece10a018fe7b447c522a8a5d012f638e31db448fdec52fb9826362940"
   },
   "query/files/scripts__agent_os_issue_acceptance__typed_subject_approval____init__.py.json": {
    "bytes": 4138,
-   "sha256": "350b828ba1a3600f7057e14892f56d60f692f9b666fbac294ce8ea2b20476598"
+   "sha256": "6a21e53ea510052545822e2ceb26c0e535a28dca88080db395fe1416cef628c6"
   },
   "query/index.json": {
-   "bytes": 66420,
-   "sha256": "987d8fd0a074d638adcb0cde6de9cd938ba3d2f2c6e66eaf2eae1579bb61f336"
+   "bytes": 66710,
+   "sha256": "736a4dfbf2078c59aafe82a98e4c2ef12f4690b4e3b0533d31ed4989a981e6d5"
   },
   "query/paths/ci-to-pr-update.json": {
    "bytes": 10305,
-   "sha256": "87cd8d69d6d38a5edca718789e7637d09105a6d903291b725895815c3692d4ba"
+   "sha256": "fbed3d9b3142a6e2673cf6cb411eeb4f1e6d576c44babd663ce396dc724ceafd"
   },
   "query/paths/ckr6-admission.json": {
    "bytes": 22967,
-   "sha256": "fe6d9c6f13cf935cadbb2e754276945879daf86fe0430571bf673e0a0cb1dfe8"
+   "sha256": "63ecf851180519d972ce3a0426c450e7a087b49286ffb508c89f2b65e4ca06ce"
   },
   "query/paths/ckr6-lesson-retrieval-and-delivery.json": {
-   "bytes": 10087,
-   "sha256": "ef3ee31af267401a105d1dc0fcc275775145c5d2b816dfa62066565cb1f5b3ee"
+   "bytes": 10083,
+   "sha256": "033df2ecd5649d2bff17f539effc1bb9c63e30d640c2ac8f461d99740f0d192b"
   },
   "query/paths/issue-to-coding-task.json": {
-   "bytes": 17251,
-   "sha256": "f04bb9b8ff2c0f32821a7856ee41e3318308b69c14429c46158957bebf9086e9"
+   "bytes": 17247,
+   "sha256": "5c630f48d797e4657554c3dba18b19832488a7688bca1c0599b919cb11a8ad5b"
   },
   "query/paths/lesson-publishing.json": {
    "bytes": 3079,
-   "sha256": "c65ca19e29ffabe982402047c0bcab8151409a4844e22201ff06854b476f099d"
+   "sha256": "65004ec467c457d15294cf53596803a376c278ad415d6ad6a841e204b94a0e4d"
   },
   "query/paths/scheduler-internals.json": {
    "bytes": 51217,
-   "sha256": "78fceffbe87ab8bdfe549589fdfe1c6d2a1c39893868ae2f503e14d6d095785a"
+   "sha256": "65026c9c3f51cd7c8797719bb34dc3a8b47293fa2bd1fe5596b6355fe64822c0"
   },
   "query/paths/scheduler-state-options.json": {
    "bytes": 7890,
-   "sha256": "124effadf8d3911c4d53615cea7551dc5847f1f200315bb399e2145947b1153b"
+   "sha256": "f71c834a3dec77c5b25c8856e311a7d3b8fa441f435efc7ad2e6448495c601ee"
   },
   "query/reachability.json": {
    "bytes": 268882,
-   "sha256": "dc5a57429b9aad6312e5c46e35ddff00b506061a76c9e829b9d4269ccedf8930"
+   "sha256": "494ca5c3745d0b7b1767ce581e81b193b0870f3ad2b8963556b26fa8dfcbb97b"
   },
   "query/runtime-receipts.json": {
-   "bytes": 55746,
-   "sha256": "20d7f1c811ae1d89cde19684bd20c2224a42b58d977465395b6bd1e977220e4c"
+   "bytes": 55739,
+   "sha256": "f19d561197f967d3d3b24ea17e2c9efe07e38a006032a27c037d3853ba0d2e43"
   },
   "query/symbols.json": {
-   "bytes": 875384,
-   "sha256": "d2d2eaf6d2ae27c3b8abfb0ba5d662e7a0d30bb899fc061e01d4b922be02c0cb"
+   "bytes": 877289,
+   "sha256": "53586a697c4456d12a0930028b9608b4c776bf55892b162e3202c5a44fcc1d3b"
   },
   "query/workflow-observations.json": {
    "bytes": 49651,
-   "sha256": "fc886fd2ab2592aa575371af1c074c6bce8c51a8002551182c25836adfddd7f2"
+   "sha256": "ce8120ca5ed4868571d06ef1496d8a8ca38af30852f482dcfdfd73ca327b5e0f"
   },
   "query/workflows.json": {
    "bytes": 84638,
-   "sha256": "581c819bb6147bbca625131d5dee66cb10964bde276b7455d57763d98d144e6e"
+   "sha256": "bd4660e86d09fa5fe4c12e8727dc21170209a3757831396ff4566d6bcff4c9ab"
   }
  },
  "freshness": {
@@ -1069,7 +1073,7 @@
   "current_when": "source_commit equals the current commit of refs/heads/main",
   "max_age_hours": 30
  },
- "generated_at": "2027-01-01T23:28:22Z",
+ "generated_at": "2027-01-01T23:45:45Z",
  "graph_schema": "agent-os-linked-architecture/v1",
  "likec4": {
   "compiler": "likec4@1.61.1",
@@ -1077,15 +1081,15 @@
  },
  "producer": {
   "run_attempt": 1,
-  "run_id": 53215982587,
-  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/53215982587",
+  "run_id": 53217933985,
+  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/53217933985",
   "workflow": ".github/workflows/agent-os-architecture-live.yml"
  },
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2027-01-01T23:26:51Z",
+  "latest_verified_at": "2027-01-01T23:44:07Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
@@ -1102,7 +1106,7 @@
   "status": "connected"
  },
  "schema": "agent-os-architecture-snapshot/v1",
- "source_commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+ "source_commit": "4423d37796815d9c2563df9fb249e51af447f388",
  "source_pull_request": 4571,
  "source_ref": "refs/pull/4571/head"
 }

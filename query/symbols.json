@@ -1,5 +1,5 @@
 {
- "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+ "commit": "4423d37796815d9c2563df9fb249e51af447f388",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -5034,6 +5034,13 @@
     "function"
    ]
   ],
+  "_build_cli": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._build_cli",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
+    "function"
+   ]
+  ],
   "_build_invocation": [
    [
     "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
@@ -5712,6 +5719,13 @@
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState._commit_approval_change",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__protected_state.py.json",
     "method"
+   ]
+  ],
+  "_commitment": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_repair_evidence._commitment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json",
+    "function"
    ]
   ],
   "_complete": [
@@ -8653,13 +8667,6 @@
     "function"
    ]
   ],
-  "_parse_cli": [
-   [
-    "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
-    "function"
-   ]
-  ],
   "_parse_comment_record": [
    [
     "agent_os_execution_service.ckr6_github_reader._parse_comment_record",
@@ -10245,6 +10252,13 @@
     "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._repair_packet",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_scheduler_host.py.json",
     "method"
+   ]
+  ],
+  "_repair_trigger": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
+    "function"
    ]
   ],
   "_repair_wake": [
@@ -12512,6 +12526,13 @@
    [
     "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__governed_resume_entrypoint.py.json",
+    "function"
+   ]
+  ],
+  "_validation_trigger": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
     "function"
    ]
   ],
@@ -19148,6 +19169,13 @@
     "module"
    ]
   ],
+  "qa_repair_evidence": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_repair_evidence",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json",
+    "module"
+   ]
+  ],
   "qa_risk": [
    [
     "workflow_scheduler.governance.qa_risk",
@@ -19403,6 +19431,13 @@
     "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.read_hosted_failure",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__ci_failure_source.py.json",
     "method"
+   ]
+  ],
+  "read_hosted_qa_failure": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_repair_evidence.read_hosted_qa_failure",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json",
+    "function"
    ]
   ],
   "read_intake_approval": [
@@ -21581,6 +21616,13 @@
     "function"
    ]
   ],
+  "signed_failure_description": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_repair_evidence.signed_failure_description",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json",
+    "function"
+   ]
+  ],
   "single_issue_pilot": [
    [
     "workflow_scheduler.execution.single_issue_pilot",
@@ -21870,6 +21912,13 @@
    [
     "agent_os_execution_service.ckr6_session_diagnostics.summarize_behavior",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_session_diagnostics.py.json",
+    "function"
+   ]
+  ],
+  "summarize_qa_findings": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_repair_evidence.summarize_qa_findings",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_repair_evidence.py.json",
     "function"
    ]
   ],

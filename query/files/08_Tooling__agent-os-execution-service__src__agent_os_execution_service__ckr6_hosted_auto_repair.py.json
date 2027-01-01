@@ -1,9 +1,9 @@
 {
- "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+ "commit": "4423d37796815d9c2563df9fb249e51af447f388",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
   },
   {
    "fields": [],
@@ -36,123 +36,145 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 174,
+     "line": 198,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L198"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 164,
+     "line": 188,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L188"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 87,
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L123"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L87"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L89"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 93,
+     "line": 95,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L95"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L93"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L135"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 183,
+     "line": 207,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L183"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L207"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 237,
+     "line": 261,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L237"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L261"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 241,
+     "line": 265,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L265"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 72,
+     "line": 74,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L72"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L74"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 201,
+     "line": 225,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L225"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "AutoRepairBlocked",
-   "line": 36,
+   "line": 38,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L36"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L38"
   },
   {
    "fields": [],
@@ -160,7 +182,7 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 3341,
@@ -168,40 +190,40 @@
      "source": "agent_os_execution_service.ckr6_actions_hosted_writer._cli_publish",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3341"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3341"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 119,
+     "line": 139,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L139"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "scope_digest",
-   "line": 40,
+   "line": 42,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "paths"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L40"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L42"
   },
   {
    "fields": [],
@@ -209,38 +231,38 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair._published_commit_evidence",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._published_commit_evidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 68,
+     "line": 70,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._published_commit_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L70"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_published_commit_evidence",
-   "line": 44,
+   "line": 46,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "head",
     "row"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L46"
   },
   {
    "fields": [],
@@ -248,7 +270,7 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 3343,
@@ -256,56 +278,56 @@
      "source": "agent_os_execution_service.ckr6_actions_hosted_writer._cli_publish",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3343"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py#L3343"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 113,
+     "line": 133,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L133"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "published_lineage",
-   "line": 64,
+   "line": 66,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 72,
+     "line": 74,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L72"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L74"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 68,
+     "line": 70,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._published_commit_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L70"
     }
    ],
    "outgoing_not_shown": 0,
@@ -314,7 +336,7 @@
     "pr",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L64"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L66"
   },
   {
    "fields": [],
@@ -322,42 +344,42 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 121,
+     "line": 141,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L121"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L141"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_root_owner_selector",
-   "line": 76,
+   "line": 78,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 87,
+     "line": 89,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L87"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L89"
     }
    ],
    "outgoing_not_shown": 0,
@@ -367,182 +389,72 @@
     "root",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L76"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L78"
   },
   {
    "fields": [],
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
-   "id": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+   "id": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 172,
+     "line": 126,
      "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L172"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 274,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L274"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L126"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
-   "label": "plan",
-   "line": 90,
+   "label": "_validation_trigger",
+   "line": 92,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 119,
+     "line": 95,
      "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_actions_hosted_writer._pr_files",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L119"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 112,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_actions_prewrite._pr_binding",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L112"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 93,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L93"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L95"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 121,
+     "line": 96,
      "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L121"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 113,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L113"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 119,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L119"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 94,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
      "target": "agent_os_execution_service.ckr6_production.autonomous_service.bind_ci_debugging_callback.wake",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L96"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 124,
+     "line": 96,
      "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L124"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 124,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L124"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 123,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L123"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 94,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
      "target": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection._repair_wake.wake",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L94"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 128,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
-     "target": "agent_os_execution_service.ckr6_request_composer.compose_request_comment",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L96"
     }
    ],
    "outgoing_not_shown": 0,
@@ -550,7 +462,263 @@
     "event",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L90"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L92"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
+   "id": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+   "incoming": [
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 131,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L131"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_repair_trigger",
+   "line": 119,
+   "outgoing": [
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L123"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 126,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._validation_trigger",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L126"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L121"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L119"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
+   "id": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+   "incoming": [
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 196,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L196"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 298,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L298"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "plan",
+   "line": 129,
+   "outgoing": [
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_actions_hosted_writer._pr_files",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L139"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 132,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite._pr_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L132"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L135"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 131,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L131"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 141,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._root_owner_selector",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L141"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.published_lineage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L133"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.scope_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L139"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L148"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.TrustedCIFailureSource.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L148"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 142,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_production.ci_failure_source.hosted_repair_metadata",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L142"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_production.qa_repair_evidence.read_hosted_qa_failure",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L144"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 152,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
+     "target": "agent_os_execution_service.ckr6_request_composer.compose_request_comment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L152"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L129"
   },
   {
    "fields": [],
@@ -558,91 +726,91 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 296,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L296"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_transport",
-   "line": 155,
+   "line": 179,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 156,
+     "line": 180,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L180"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 156,
+     "line": 180,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L180"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 158,
+     "line": 182,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "target": "agent_os_execution_service.ckr6_production.github_transport.env_token_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L182"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 157,
+     "line": 181,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L181"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 157,
+     "line": 181,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L181"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L155"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L179"
   },
   {
    "fields": [],
@@ -650,42 +818,42 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 296,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L296"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_read",
-   "line": 161,
+   "line": 185,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 164,
+     "line": 188,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L188"
     }
    ],
    "outgoing_not_shown": 0,
@@ -693,7 +861,7 @@
     "max_bytes",
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L161"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L185"
   },
   {
    "fields": [],
@@ -701,64 +869,64 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 179,
+     "line": 203,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L203"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 198,
+     "line": 222,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L222"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_current",
-   "line": 171,
+   "line": 195,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 174,
+     "line": 198,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L198"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 172,
+     "line": 196,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L196"
     }
    ],
    "outgoing_not_shown": 0,
@@ -767,7 +935,7 @@
     "receipt",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L171"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L195"
   },
   {
    "fields": [],
@@ -775,53 +943,53 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 281,
+     "line": 305,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L281"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L305"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "post_request",
-   "line": 178,
+   "line": 202,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 183,
+     "line": 207,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L183"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L207"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 179,
+     "line": 203,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L203"
     }
    ],
    "outgoing_not_shown": 0,
@@ -831,7 +999,7 @@
     "source_sha",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L178"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L202"
   },
   {
    "fields": [],
@@ -839,119 +1007,119 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 310,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L310"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 236,
+     "line": 260,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L260"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 240,
+     "line": 264,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L264"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "selector",
-   "line": 197,
+   "line": 221,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 213,
+     "line": 237,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "target": "agent_os_execution_service.ckr6_actions_prewrite._pr_binding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L213"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L237"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 250,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
+     "target": "agent_os_execution_service.ckr6_chat_writer_entry.prepare_chat_writer_entry",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L250"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 225,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L225"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 222,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L222"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 240,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
+     "target": "agent_os_execution_service.ckr6_mutation_gate.run_gate",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L240"
+    },
+    {
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 226,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
-     "target": "agent_os_execution_service.ckr6_chat_writer_entry.prepare_chat_writer_entry",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L226"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 201,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L201"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 198,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._current",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L198"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 216,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
-     "target": "agent_os_execution_service.ckr6_mutation_gate.run_gate",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L216"
-    },
-    {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 202,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "target": "agent_os_execution_service.ckr6_producer_verification.verify_producer",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L226"
     }
    ],
    "outgoing_not_shown": 0,
@@ -961,7 +1129,7 @@
     "request_id",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L197"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L221"
   },
   {
    "fields": [],
@@ -969,64 +1137,64 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 289,
+     "line": 313,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L289"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L313"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "post_selector",
-   "line": 234,
+   "line": 258,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 237,
+     "line": 261,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L237"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L261"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 244,
+     "line": 268,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L268"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 236,
+     "line": 260,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L260"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1037,7 +1205,7 @@
     "request_id",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L234"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L258"
   },
   {
    "fields": [],
@@ -1045,18 +1213,18 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 244,
+     "line": 268,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L268"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 568,
@@ -1064,78 +1232,76 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "current",
-   "line": 239,
+   "line": 263,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 241,
+     "line": 265,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.AutoRepairBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L265"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 240,
+     "line": 264,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector.current",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L264"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L239"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L263"
   },
   {
    "fields": [],
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py",
-   "id": "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
+   "id": "agent_os_execution_service.ckr6_hosted_auto_repair._build_cli",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._build_cli",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 270,
+     "line": 294,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._build_cli",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L294"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
-   "label": "_parse_cli",
-   "line": 259,
+   "label": "_build_cli",
+   "line": 283,
    "outgoing": [],
    "outgoing_not_shown": 0,
-   "parameters": [
-    "argv"
-   ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L259"
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L283"
   },
   {
    "fields": [],
@@ -1143,114 +1309,114 @@
    "id": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
    "incoming": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "main",
-   "line": 269,
+   "line": 293,
    "outgoing": [
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 270,
+     "line": 294,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
-     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._parse_cli",
+     "target": "agent_os_execution_service.ckr6_hosted_auto_repair._build_cli",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L294"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 296,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L296"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 296,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair._transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L296"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 274,
+     "line": 298,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.plan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L274"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L298"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 281,
+     "line": 305,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L281"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L305"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 289,
+     "line": 313,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.post_selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L289"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L313"
     },
     {
-     "commit": "d046416ca9098509499fd6eec8e53a0a6e1d0b2c",
+     "commit": "4423d37796815d9c2563df9fb249e51af447f388",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 310,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_hosted_auto_repair.main",
      "target": "agent_os_execution_service.ckr6_hosted_auto_repair.selector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L310"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/d046416ca9098509499fd6eec8e53a0a6e1d0b2c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L269"
+   "url": "https://github.com/Blummer92/agent-os/blob/4423d37796815d9c2563df9fb249e51af447f388/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L293"
   }
  ]
 }
