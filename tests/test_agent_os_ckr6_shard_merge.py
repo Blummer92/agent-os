@@ -115,3 +115,22 @@ def test_mutation_selectors_cover_moved_autonomy_cases():
                  "scripts/quality_ci/pr4470_refactor_mutmut.py"):
         data = (ROOT / path).read_text()
         assert all(name in data for name in expected), path
+
+
+def test_measured_heavy_files_are_isolated_by_shard(tmp_path):
+    """A slow file must not hide among lightweight files again."""
+    heavy = ("test_ckr6_production_connection.py",
+             "test_ckr6_installed_assignment.py")
+    for name in heavy:
+        (tmp_path / name).write_text("")
+    for i in range(40):
+        (tmp_path / f"test_small_{i:03d}.py").write_text("")
+    # These values come from real per-file JUnit timing, not test count guesses.
+    assert shard_mod.FILE_WEIGHTS["test_ckr6_production_connection"] >= 150
+    assert shard_mod.FILE_WEIGHTS["test_ckr6_installed_assignment"] >= 100
+    shards = [shard_mod.shard_files(tmp_path, i, 8) for i in range(8)]
+    assigned = [[p.name for p in paths] for paths in shards]
+    assert sum(name in shard for shard in assigned for name in heavy) == 2
+    assert not any(set(heavy) <= set(shard) for shard in assigned)
+    assert all(shards)
+    assert sum(map(len, shards)) == 42
