@@ -4048,3 +4048,49 @@ def test_confirmed_hosted_repair_runs_through_existing_scheduler(tmp_path, _admi
         repair_evidence=failure)
     assert outcome["status"] == "completed"
     assert len(launches) == 1 and "Validation tests failed" in launches[0]
+
+
+def test_capture_refuses_a_directory_before_staging(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    (ws / "nested").mkdir()
+    monkeypatch.setattr(hosted, "workspace_changed_paths", lambda _ws: ("nested",))
+    monkeypatch.setattr(hosted, "_git", lambda *_a, **_kw: pytest.fail("staging must not run"))
+    with pytest.raises(hosted.HostedWriterBlocked, match="^hosted-writer-patch-out-of-scope$"):
+        hosted.capture_patch(ws, ("nested",))
+
+
+@pytest.mark.parametrize("raw,reason", [
+    (b"", "hosted-writer-capture-staged-mismatch"),
+    (b":100644 100755 abc def M\0mod.py\0", "hosted-writer-patch-out-of-scope"),
+    (b":100644 100644 abc def M\0other.py\0", "hosted-writer-patch-out-of-scope"),
+])
+def test_capture_staged_paths_and_modes_must_match(tmp_path, monkeypatch, raw, reason):
+    ws = _workspace(tmp_path)
+    monkeypatch.setattr(hosted, "workspace_changed_paths", lambda _ws: ("mod.py",))
+
+    def git(_workspace, *args):
+        if args[0] == "add":
+            return b""
+        if "--raw" in args:
+            return raw
+        pytest.fail("patch must not reach export")
+
+    monkeypatch.setattr(hosted, "_git", git)
+    with pytest.raises(hosted.HostedWriterBlocked, match=f"^{reason}$"):
+        hosted.capture_patch(ws, ("mod.py",))
+
+
+@pytest.mark.parametrize("next_page", [[], [{"filename": "additional.py"}], None])
+def test_exact_scope_refuses_an_incomplete_first_full_page(next_page):
+    class Transport:
+        def read_json(self, path, params):
+            assert path.endswith("/4564/files")
+            if params.get("page") == "2":
+                return next_page
+            return [{"filename": f"module_{n}.py"} for n in range(100)]
+
+    if next_page == []:
+        assert len(hosted._pr_files(Transport(), 4564)) == 100
+    else:
+        with pytest.raises(hosted.HostedWriterBlocked, match="scope-unavailable"):
+            hosted._pr_files(Transport(), 4564)

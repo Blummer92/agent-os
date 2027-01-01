@@ -1075,7 +1075,7 @@ def test_hosted_dispatch_is_bound_to_current_exact_head_terminal_status(first_st
     source = TrustedCIFailureSource(Transport())
     metadata = TrustedTaskMetadata(
         task_id="hosted-pr-4281", repository=REPO, linked_issue_numbers=(ISSUE,),
-        task_reference=f"Hosted repair PR #{PR}", pr_number=PR, head_sha=HEAD)
+        task_reference="Confirmed hosted CI repair", pr_number=PR, head_sha=HEAD)
     failure = source.read_hosted_failure(metadata, PR, _REPAIR_ATTEMPT)
     if first_state == "failure":
         assert failure is not None

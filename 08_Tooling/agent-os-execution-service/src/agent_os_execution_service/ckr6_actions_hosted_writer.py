@@ -1071,23 +1071,24 @@ def capture_patch(workspace: Path, allowed_paths: tuple[str, ...]) -> tuple[byte
     _sanitize_workspace_git(workspace)
     changed = workspace_changed_paths(workspace)
     for path in changed:
-        if not _publishable_path(path, allowed_paths):
-            raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
         target = workspace / path
-        if target.is_symlink() or (target.is_dir()
-                                   and (target / ".git").exists()):
+        if (not _publishable_path(path, allowed_paths)
+                or target.is_symlink() or target.is_dir()):
             raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
     if not changed:
         return b"", ()
     _git(workspace, "add", "-A", "--", *changed)
     raw = _git(workspace, "diff", "--cached", "--raw", "-z", "--no-renames",
                "--no-ext-diff", "--no-textconv")
-    for entry in raw.split(b"\0"):
-        if entry:
-            modes = entry.split(b"\t", 1)[0].decode("ascii", "replace").split(" ")
-            if len(modes) >= 2 and (modes[0][1:] in ("120000", "160000")
-                                    or modes[1] in ("120000", "160000")):
-                raise HostedWriterBlocked("hosted-writer-patch-out-of-scope")
+    # Reuse the publisher's staged-entry decoder so capture and publish
+    # reject the same unsafe modes and parse failures. Scope roots have
+    # already been checked above; the staged set must match the exact paths.
+    try:
+        staged = parse_staged_raw(raw, changed)
+    except HostedWriterBlocked:
+        raise HostedWriterBlocked("hosted-writer-patch-out-of-scope") from None
+    if staged != changed:
+        raise HostedWriterBlocked("hosted-writer-capture-staged-mismatch")
     patch = _git(workspace, "diff", "--cached", "--binary", "--no-renames",
                  "--no-ext-diff", "--no-textconv")
     if len(patch) > _MAX_PATCH_BYTES:
@@ -1591,6 +1592,11 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
     files = transport.read_json(
         f"/repos/{GITHUB_REPOSITORY}/pulls/{pr_number}/files", {"per_page": "100"})
     if type(files) is not list or not files or len(files) > 100:
+        raise HostedWriterBlocked("hosted-writer-scope-unavailable")
+    if len(files) == 100 and transport.read_json(
+        f"/repos/{GITHUB_REPOSITORY}/pulls/{pr_number}/files",
+        {"per_page": "100", "page": "2"},
+    ) != []:
         raise HostedWriterBlocked("hosted-writer-scope-unavailable")
     paths = tuple(sorted({str(f.get("filename")) for f in files if type(f) is dict}))
     if len(paths) != len(files) or any(not p or p == "None" for p in paths):

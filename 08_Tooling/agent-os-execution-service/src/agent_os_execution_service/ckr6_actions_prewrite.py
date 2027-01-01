@@ -93,7 +93,7 @@ def confirmed_hosted_failure(event: object, transport: Any):
     pr, head, issue, _, _ = _event_identity(event)
     metadata = TrustedTaskMetadata(
         task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
-        linked_issue_numbers=(issue,), task_reference=f"Hosted CI repair for PR #{pr}",
+        linked_issue_numbers=(issue,), task_reference="Confirmed hosted CI repair",
         pr_number=pr, head_sha=head)
     failure = TrustedCIFailureSource(transport).read_hosted_failure(metadata, pr, attempt)
     if failure is None or failure.attempt_id != attempt or failure.head_sha != head:
