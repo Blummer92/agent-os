@@ -4,6 +4,8 @@ from __future__ import annotations
 import pytest
 
 from agent_os_execution_service import ckr6_gate_revalidate as r
+from agent_os_execution_service import ckr6_github_bridge as _bridge
+from agent_os_execution_service import ckr6_mutation_gate as _gate
 
 SHA = "a" * 40
 REPO = r.REPO
@@ -2012,7 +2014,7 @@ def test_3690_gate_job_name_matches_the_workflow():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[3]
     workflow = (root / ".github/workflows" / r.WORKFLOW).read_text(encoding="utf-8")
-    assert f"name: {r.GATE_JOB_NAME}\\n" not in workflow
+    assert f"name: {r.GATE_JOB_NAME}\n" not in workflow
     assert "  execution-service-baseline-diff:" in workflow
     assert "  ckr6-qa:" in workflow
 

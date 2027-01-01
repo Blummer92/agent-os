@@ -1,9 +1,8 @@
-"""Direct producer evidence at the existing mutation gate and Validation Gate.
+"""Offline legacy mutation-gate evidence and Validation Gate contracts.
 
-The real ``ckr6_mutation_gate.main`` entrypoint and the aggregate-gate script,
-invoked as the workflow invokes it, run here; only GitHub is simulated (see
-``test_ckr6_autonomous_e2e.FakeGitHub``). This is local acceptance, not hosted
-qualification. The mutation gate remains closed for artifact-only evidence.
+The retained ``ckr6_mutation_gate.main`` entrypoint and aggregate-gate script
+run here with simulated GitHub (see ``test_ckr6_autonomous_e2e.FakeGitHub``).
+This is offline compatibility coverage, not a deployed gate or hosted qualification.
 """
 from __future__ import annotations
 
@@ -36,7 +35,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 @pytest.fixture
 def run_gate(world, monkeypatch, tmp_path):
-    """Invoke the workflow's gate entrypoint exactly as the job does."""
+    """Exercise the retained legacy gate entrypoint without a workflow job."""
     def http_get(url, headers):
         response = world.gh.request("GET", url, headers=headers)
         return response.status, response.body
@@ -403,12 +402,11 @@ def test_producer_run_name_is_the_title_the_gate_selects():
     assert name.replace("${{ inputs.pr_number }}", str(PR)) == service_mod.producer_run_title(PR)
 
 
-def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_permissions():
+def test_mutation_gate_workflow_retired_but_independent_qa_kept():
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    (step,) = [item for item in workflow["jobs"]["mutation-gate"]["steps"]
-               if item["name"] == "Evaluate CKR6 mutation boundary"]
-    assert step["env"]["AGENT_OS_CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
+    assert "mutation-gate" not in workflow["jobs"]
+    assert {"execution-service-suite", "execution-service-baseline-diff", "ckr6-qa"} <= set(workflow["jobs"])
 
 
 # ---------------------------------------------------- unchanged prior behaviour

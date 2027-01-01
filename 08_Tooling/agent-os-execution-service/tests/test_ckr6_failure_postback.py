@@ -636,8 +636,7 @@ def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
     yaml = pytest.importorskip("yaml")
     document = yaml.safe_load(_workflow_text())
     assert set(document["jobs"]) == {
-        "classify", "execute", "report-failure", "revalidate-after-postback",
-        "native-assessment",
+        "classify", "execute", "report-failure", "native-assessment",
     }
     assert document["permissions"] == {"contents": "read"}
     assert "permissions" not in document["jobs"]["classify"]
@@ -650,17 +649,6 @@ def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
     job = document["jobs"]["report-failure"]
     assert job["needs"] == ["classify", "execute"]
     assert job["permissions"] == expected_postback_permissions
-    # The post-result revalidator is separate from the credential-bearing execute
-    # job: it alone may write Actions, and it reads issues and pull requests only.
-    revalidator = document["jobs"]["revalidate-after-postback"]
-    assert revalidator["needs"] == ["classify", "execute"]
-    assert revalidator["permissions"] == {
-        "actions": "write",
-        "contents": "read",
-        "issues": "read",
-        "pull-requests": "read",
-    }
-    assert "NOTION_TOKEN" not in str(revalidator)
     assert "actions" not in document["jobs"]["execute"]["permissions"]
     # The opt-in assessment is a separate owner-gated advisory readback.
     # It is not an authority extension of CKR6 failure postback.
