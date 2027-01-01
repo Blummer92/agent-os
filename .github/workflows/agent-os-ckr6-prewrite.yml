@@ -570,66 +570,26 @@ jobs:
             --patch "$RUNNER_TEMP/writer-out/writer.patch" \
             --workspace "$RUNNER_TEMP/publish-workspace" \
             | tee "$RUNNER_TEMP/publish-receipt.json"
-      # C2/J3: no continue-on-error. A failed lesson write fails this
-      # job (red run) and the follow-up step below posts the concrete
-      # reason on the PR. This step still holds only the Notion token.
-      - name: Write agent-authored lesson into Notion after publish (provider never holds this token)
-        id: lesson-write
+      - name: Automatically propose the agent-authored lesson for owner approval
+        id: lesson-propose
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-write \
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer lesson-propose \
             --event "$GITHUB_EVENT_PATH" \
             --result "$RUNNER_TEMP/writer-out/writer-result.json" \
             --patch "$RUNNER_TEMP/writer-out/writer.patch" \
             --receipt "$RUNNER_TEMP/ckr6-host/ckr6-prewrite-receipt.json" \
             --publish-result "$RUNNER_TEMP/publish-receipt.json" \
-            | tee "$RUNNER_TEMP/lesson-receipt.json"
-      # J3: state WHY the run is red on the PR itself. Only bounded
-      # reason/status codes and the publish state are read from the
-      # receipt files; anything outside the bounded charset is replaced,
-      # never echoed. Wording avoids workflow trigger phrases and
-      # closing keywords. This step does not mask the failure: the job
-      # is already red from the lesson step.
-      - name: Comment lesson-write failure reason on the PR
-        if: ${{ failure() && steps.lesson-write.outcome == 'failure' }}
+            | tee "$RUNNER_TEMP/lesson-proposal-receipt.json"
+      - name: Report failed automatic lesson proposal
+        if: ${{ failure() && steps.lesson-propose.outcome == 'failure' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          python - <<'PY' > "$RUNNER_TEMP/lesson-failure-comment.md"
-          import json, os, re
-          temp = os.environ["RUNNER_TEMP"]
-          def load(name):
-              try:
-                  with open(os.path.join(temp, name)) as handle:
-                      value = json.load(handle)
-              except Exception:
-                  return {}
-              return value if isinstance(value, dict) else {}
-          def bounded(value, pattern):
-              if isinstance(value, str) and re.fullmatch(pattern, value):
-                  return value
-              return "unavailable"
-          lesson = load("lesson-receipt.json")
-          publish = load("publish-receipt.json")
-          reason = bounded(lesson.get("reason"), r"[a-z0-9][a-z0-9-]{0,127}")
-          status = bounded(lesson.get("status"), r"[a-z][a-z-]{0,63}")
-          published = publish.get("published") is True
-          new_head = bounded(publish.get("new_head"), r"[0-9a-f]{40}")
-          print(
-              "Hosted writer lesson step **failed** after the publish step, "
-              "so this run is red and the lesson is not confirmed written. "
-              f"Concrete reason code: `{reason}` (lesson status: `{status}`). "
-              f"Publish state: published={str(published).lower()}, "
-              f"new head: `{new_head}`. "
-              "See the hosted-publish job log for the bounded receipt."
-          )
-          PY
           gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
-            -F body=@"$RUNNER_TEMP/lesson-failure-comment.md"
+            -f body="Hosted writer published a patch but automatic lesson proposal staging failed. No lesson was approved or written. See hosted-publish job logs."
       # F46: a pushed-but-unvalidated commit fails this job honestly,
       # after the lesson step above has had its chance to run. always()
       # so publish incompleteness is still reported when the lesson
