@@ -3102,7 +3102,7 @@ def _cli_lesson_propose(args: argparse.Namespace) -> dict:
     published = verify_lesson_binding(
         receipt, _read_json(args.publish_result), result,
         hashlib.sha256(raw).hexdigest(), hashlib.sha256(patch).hexdigest())
-    from scripts.agent_os_notion_lessons_write.lesson_approval import _build, _checked
+    from scripts.agent_os_notion_lessons_write.lesson_approval import _build
     proposal_lesson = dict(lesson)
     proposal_lesson.pop("_diff_objective_mismatch", None)
     if isinstance(proposal_lesson.get("Applies To"), list):
@@ -3124,7 +3124,8 @@ def _cli_lesson_propose(args: argparse.Namespace) -> dict:
         "verification_url": url,
     }
     proposal = _build(pr, new_head, evidence, proposal_lesson, automatic=True)
-    body = _checked(proposal)
+    from scripts.agent_os_notion_lessons_write.lesson_approval import render, _sorted
+    body = render(_sorted(proposal))
     token = os.getenv("GITHUB_TOKEN", "")
     if not token:
         raise HostedWriterBlocked("hosted-writer-lesson-proposal-token-missing")
