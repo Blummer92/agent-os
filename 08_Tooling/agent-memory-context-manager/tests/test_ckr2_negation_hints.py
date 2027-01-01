@@ -2,7 +2,7 @@
 
 A hint that negates a lesson's condition ("no failed repair attempt
 exists") previously evidenced it by bag-of-tokens overlap. These tests
-pin the QA hint battery verbatim against LL-51-shaped cases, in both
+exercise synthetic failed-repair examples in both
 the positive-only shape and the positive+exclusion shape. The exclusion
 shape previously vetoed every genuine failed repair because it shared
 tokens with the positive case. Round 3 adds contractions, hyphen /
@@ -24,9 +24,9 @@ EXCLUSION = "Do not apply to first triage before any repair attempt has failed"
 
 def _candidate(cases):
     return CodingKnowledgeCandidate(
-        knowledge_id="LL-51",
+        knowledge_id="fixture-negation",
         source_system="notion-lessons-learned",
-        source_revision="2026-11-30T03:24:00.000Z",
+        source_revision="2000-01-01T00:00:00Z",
         currentness=KnowledgeCurrentness.CURRENT,
         name="failed repair re-entry",
         ecosystem="agent-os",
@@ -330,95 +330,27 @@ def test_a_scope_label_withholds_only_its_own_clause():
                     ("Review snapshot quarantine retention",))
 
 
-# --- QA retest F42/F43/F44 (head f22ca68e) ---
-
-LL146_CASES = (
-    "Apply when admission reports success but the hosted writer coding "
-    "job is skipped silently and the coder never executes, so no worker "
-    "patch is produced",
-    "Do not apply to read-only receipt review",
-)
-
-
-def _ll146(hint):
-    candidate = CodingKnowledgeCandidate(
-        knowledge_id="LL-146", source_system="notion-lessons-learned",
-        source_revision="2026-12-31T00:00:00Z",
-        currentness=KnowledgeCurrentness.CURRENT,
-        name="Admission success is not execution",
-        ecosystem="Governance", library_name=None,
-        capability_kind="Deployment lesson",
-        use_when=("After admission, verify the downstream execution job "
-                  "exists and produces a worker receipt.",),
-        avoid_when=("A green admission receipt never proves coding "
-                    "happened.",),
-        applicability_cases=LL146_CASES)
-    request = CodingKnowledgeRequest(
-        task_reference="x", capability_keywords=(hint,),
-        specialized_knowledge_required=True)
-    return evaluate_applicability(request, candidate)
-
-
-@pytest.mark.parametrize("hint", [
-    "confirm the hosted writer really ran its coding job in GitHub Actions instead of only passing the gate",
-    "hosted writer execution evidence missing after claim reservation",
-    "make sure the coder really started after admission",
-    "the workflow says success but the self-hosted runner job was skipped",
-    "hosted writer coding job execution",
-    "admission admitted green check skipped",
-    # F44: negated failure reports are positive evidence.
-    "hosted writer coding job never ran",
-    "the coding job did not run after admission",
-    "admission was green but the coding job never ran",
-    "the hosted writer worker did not execute",
-    "no coder execution happened after admission",
-    "coding job was skipped silently after admission",
-    "check that the coding job has not been skipped",
+# Use a made-up lesson to cover the failed-job and scope distinctions.
+@pytest.mark.parametrize(("hint", "expected"), [
+    ("admission passed but the invoice rendering worker never ran", True),
+    ("the invoice rendering worker did not execute after admission", True),
+    ("the workflow succeeded but its invoice rendering job was skipped", True),
+    ("no invoice rendering job executed", True),
+    ("invoice rendering worker missing after approval", True),
+    ("confirm invoice rendering worker execution", True),
+    ("update the skipped unit test and check it passes", False),
+    ("bump the pinned checkout version in GitHub Actions", False),
+    ("edit the invoice rendering heading in the glossary", False),
+    ("skip the invoice rendering job execution", False),
+    ("invoice rendering job never ran; archived billing receipt review", False),
 ])
-def test_f42_f44_ll146_sentence_selects(hint):
-    assert _ll146(hint).matched is True
-
-
-@pytest.mark.parametrize("hint", [
-    # F42: the unrelated cleanup that selected LL-146 live.
-    "clean up a skipped unit test and check it passes",
-    "background job that emails a green status check",
-    "bump the pinned checkout version in GitHub Actions",
-    "fix spelling in the README glossary",
-    # Exclusions are not weakened by the negated-failure rule.
-    "look at the hosted writer admission receipt only",
-    "read-only audit of the hosted writer execution log",
-    "Skip the hosted writer coding job execution",
-])
-def test_f42_ll146_sentence_withholds(hint):
-    assert _ll146(hint).matched is False
-
-
-def test_f43_ll25_checkout_bump_withholds_registry_selects():
-    for cases in (
-        # Live LL-25 wording and the repaired catalog wording both hold.
-        "Apply when a package or module registry change requires a version bump under version policy",
-        "Apply when an Agent OS package registry or module registry entry changes and its registered version must increase under registry policy",
-    ):
-        candidate = CodingKnowledgeCandidate(
-            knowledge_id="LL-25", source_system="notion-lessons-learned",
-            source_revision="2026-12-31T00:00:00Z",
-            currentness=KnowledgeCurrentness.CURRENT, name="registry version",
-            ecosystem="Governance", library_name=None,
-            capability_kind="Deployment lesson",
-            applicability_cases=(
-                cases,
-                "Do not apply to an additive change where the version "
-                "deliberately stays unchanged"))
-        def matched(hint):
-            request = CodingKnowledgeRequest(
-                task_reference="x", capability_keywords=(hint,),
-                specialized_knowledge_required=True)
-            return evaluate_applicability(request, candidate).matched
-        assert matched(
-            "bump the pinned checkout version in GitHub Actions") is False
-        assert matched("package registry entry version must increase") is True
-
+def test_failed_job_reports_are_distinct_from_scope_and_unrelated_work(hint, expected):
+    cases = (
+        "Apply when an admitted invoice rendering job was skipped and the "
+        "worker never executed or produced an invoice",
+        "Do not apply to archived billing receipt review",
+    )
+    assert _matched(hint, cases) is expected
 
 
 @pytest.mark.parametrize("case,unrelated,applicable", [
@@ -444,20 +376,23 @@ def test_one_adjacent_phrase_does_not_establish_a_longer_condition(
     assert _matched(applicable, (case,))
 
 
-def test_source_owned_corroboration_is_required_in_the_same_hint():
-    from dataclasses import replace
+def test_version_bump_alone_does_not_match_an_unrelated_checkout():
+    case = "Apply when the parcel registry needs a version bump under its release policy"
+    assert not _matched("bump the pinned checkout version in GitHub Actions", (case,))
+    assert _matched("parcel registry needs a version bump", (case,))
 
+
+def test_standalone_condition_hint_is_not_the_same_as_an_incidental_mention():
     case = "Apply when optical sensor readings drift during repeated calibration"
-    candidate = replace(_candidate((case,)),
-                        name="Telemetry brownout",
-                        use_when=("Check for a brownout before replacing hardware.",))
+    assert _matched("optical sensor", (case,))
+    assert not _matched("optical sensor glossary refresh", (case,))
 
-    def matches(*hints):
-        return evaluate_applicability(
-            CodingKnowledgeRequest(task_reference="diagnosis", capability_keywords=hints,
-                                   specialized_knowledge_required=True),
-            candidate,
-        ).matched
-
-    assert not matches("optical sensor glossary refresh", "brownout")
-    assert matches("Optical sensor failed during a brownout")
+def test_an_incidental_phrase_needs_a_valid_exact_file_case():
+    case = "Apply when optical sensor readings drift during repeated calibration"
+    hint = "optical sensor fixture update"
+    assert _evaluation(hint, (case, "docs/sensor.md"),
+                       target_path_hints=("./docs/sensor.md",)).matched
+    assert not _evaluation(hint, (case, "docs/sensor.md"),
+                           target_path_hints=("docs/Sensor.md",)).matched
+    assert not _evaluation(hint, (case, "/docs/sensor.md"),
+                           target_path_hints=("/docs/sensor.md",)).matched

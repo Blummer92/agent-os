@@ -1330,24 +1330,25 @@ def _strongest_case_evidence(
 
 def _positive_case_evidence(
     case: str, case_tokens: frozenset[str], signals: tuple[frozenset[str], ...],
-    supporting_tokens: frozenset[str],
+    *, path_matches: bool,
 ) -> tuple[str, ...]:
     """Count an isolated phrase as one signal in a longer source case.
 
     Do not enumerate words from observed false positives. When the only
     overlap is a single adjacent pair covering less than half the case,
-    require separate context from its own title or guidance. Short cases and matches
-    with distinct condition words keep the ordinary two-token threshold.
+    count it only when the hint is itself the phrase or a reviewed
+    repository-relative file case independently matches.
     """
+    if path_matches:
+        return _strongest_case_evidence(case_tokens, signals)
     ordered = _CONTEXT_TOKEN.findall(case.casefold())
     source_pairs = {frozenset((a, b)) for a, b in zip(ordered, ordered[1:])}
-    corroborating = supporting_tokens - case_tokens
     candidates = []
     for signal in signals:
         shared = case_tokens & signal
         if (len(shared) == 2 and 2 * len(shared) < len(case_tokens)
                 and shared in source_pairs
-                and not signal & corroborating):
+                and shared != signal):
             continue
         candidates.append(tuple(sorted(shared)))
     return max(candidates, key=lambda match: (len(match), match), default=())
@@ -1475,8 +1476,7 @@ def evaluate_applicability(
 def _approved_criterion_evidence(
     request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
     evidence_signals: tuple[frozenset[str], ...],
-    cases: tuple[str, ...], positive_indexes: list[int],
-    supporting_tokens: frozenset[str],
+    cases: tuple[str, ...], positive_indexes: list[int], *, path_matches: bool,
 ) -> list[tuple[int, tuple[str, ...]]]:
     """Accept only a complete positive match within one approved criterion."""
     groups = request.approved_criterion_groups
@@ -1487,15 +1487,15 @@ def _approved_criterion_evidence(
         usable = evidence_signals[offset:offset + len(group)]
         offset += len(group)
         matches = [
-            (index, _positive_case_evidence(cases[index], tokens, usable, supporting_tokens))
+            (index, _positive_case_evidence(cases[index], tokens, usable, path_matches=path_matches))
             for index, tokens in case_tokens
         ]
         if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
             continue
         aggregate = frozenset().union(*scoped)
         positive = {
-            token for index, tokens in case_tokens
-            for token in _positive_case_evidence(cases[index], tokens, scoped, supporting_tokens)
+            token for _, tokens in case_tokens
+            for token in _strongest_case_evidence(tokens, scoped)
         }
         if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
             return matches
@@ -1550,6 +1550,8 @@ def _evaluate_applicability_with_signals(
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
     kinds = [_applicability_case_kind(case) for case in cases]
+    matching_paths = {index for index, (case, kind) in enumerate(zip(cases, kinds, strict=True))
+                      if kind == "path" and _path_case_satisfied(case, request)}
     # As for positives, one coherent task hint is required for a veto.
     task_signals, exclusion_signals = signals
     # The named-matcher phrase is withheld as positive evidence only; vetoes
@@ -1566,7 +1568,6 @@ def _evaluate_applicability_with_signals(
     # counting them lets the exclusion veto every genuine match whose
     # wording overlaps (finding C, shape A). An exclusion with fewer
     # than two distinctive tokens restates the positive and cannot fire.
-    supporting_tokens = _applicability_tokens(" ".join((candidate.name, *candidate.use_when)))
     positive_tokens = frozenset().union(*(
         _applicability_tokens(case)
         for case, kind in zip(cases, kinds, strict=True) if kind == "positive"
@@ -1611,19 +1612,21 @@ def _evaluate_applicability_with_signals(
                 unsatisfied.append(index)
             continue
         if kind == "path":
-            if _path_case_satisfied(case, request):
+            if index in matching_paths:
                 satisfied.append(index)
                 evidence.append((index, (case.strip(),)))
             else:
                 unsatisfied.append(index)
             continue
         case_tokens = _applicability_tokens(case)
-        shared = _positive_case_evidence(case, case_tokens, evidence_signals, supporting_tokens)
+        shared = _positive_case_evidence(
+            case, case_tokens, evidence_signals, path_matches=bool(matching_paths),
+        )
         if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
             satisfied.append(index)
             evidence.append((index, shared))
             specificity_credit.update(
-                _positive_case_evidence(case, case_tokens, task_signals, supporting_tokens)
+                _strongest_case_evidence(case_tokens, task_signals)
             )
         else:
             unsatisfied.append(index)
@@ -1640,7 +1643,7 @@ def _evaluate_applicability_with_signals(
                     and all(kinds[index] != "positive" for index in unsatisfied)):
                 scoped_evidence = _approved_criterion_evidence(
                     request, task_signals, evidence_signals, cases, positive_indexes,
-                    supporting_tokens,
+                    path_matches=bool(matching_paths),
                 )
             if scoped_evidence:
                 evidence = sorted([
@@ -2086,3 +2089,4 @@ def _validate_text_tuple(
 
 def _norm(value: str) -> str:
     return value.strip().casefold()
+
