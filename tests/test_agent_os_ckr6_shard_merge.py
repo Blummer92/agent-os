@@ -126,7 +126,9 @@ def test_measured_heavy_files_are_isolated_by_shard(tmp_path):
     for i in range(40):
         (tmp_path / f"test_small_{i:03d}.py").write_text("")
     # These values come from real per-file JUnit timing, not test count guesses.
-    assert shard_mod.FILE_WEIGHTS["test_ckr6_production_connection"] >= 150
+    assert sum(shard_mod.FILE_WEIGHTS["test_ckr6_production_" + family] for family in (
+        "worker", "publication", "qa", "lesson_selection",
+        "lesson_worker", "connection", "repair")) >= 150
     assert shard_mod.FILE_WEIGHTS["test_ckr6_installed_assignment"] >= 100
     shards = [shard_mod.shard_files(tmp_path, i, 8) for i in range(8)]
     assigned = [[p.name for p in paths] for paths in shards]
