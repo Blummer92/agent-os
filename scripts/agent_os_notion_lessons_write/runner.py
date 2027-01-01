@@ -113,12 +113,6 @@ def main(argv: list[str] | None = None) -> int:
                        ref=os.environ.get("GITHUB_REF", ""),
                        workflow_ref=os.environ.get("GITHUB_WORKFLOW_REF", ""),
                        run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT", ""))
-        if (context["event_name"] == "issue_comment"
-                and event.get("issue", {}).get("pull_request") is not None
-                and args.phase == "execute"):
-            from .lesson_approval import _pull
-            if _pull(event["issue"]["number"]).get("merged") is not True:
-                raise WriteBlocked("lesson-pr-not-merged")
         request = admit(event, **context)
         admitted_request_id = request.request_id
         result["request_id"] = request.request_id
