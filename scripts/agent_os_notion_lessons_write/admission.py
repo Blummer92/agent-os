@@ -50,6 +50,32 @@ class AdmittedRequest:
 def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
           run_attempt: str) -> AdmittedRequest:
     """Reject replay, edits, PRs, foreign targets, actors and expanded commands."""
+    if (event_name == "pull_request" and ref == "refs/heads/main"
+            and workflow_ref == WORKFLOW_REF and run_attempt == "1"):
+        from .lesson_approval import _pull, latest_approved_automatic
+        if (type(event) is not dict or event.get("action") != "closed"
+                or type(event.get("repository")) is not dict
+                or (event["repository"].get("full_name"), event["repository"].get("id"))
+                != (REPOSITORY, REPOSITORY_ID)):
+            raise WriteBlocked("untrusted-execution-context")
+        pull = event.get("pull_request")
+        if (type(pull) is not dict or pull.get("merged") is not True
+                or type(pull.get("number")) is not int or pull["number"] < 1
+                or type(pull.get("head")) is not dict
+                or type(pull["head"].get("sha")) is not str
+                or re.fullmatch(r"[a-f0-9]{40}", pull["head"]["sha"]) is None):
+            raise WriteBlocked("untrusted-execution-context")
+        current = _pull(pull["number"])
+        if (current.get("merged") is not True
+                or current.get("head", {}).get("sha") != pull["head"]["sha"]
+                or current.get("base", {}).get("ref") != "main"):
+            raise WriteBlocked("lesson-approval-stale")
+        selected = latest_approved_automatic(pull["number"], pull["head"]["sha"])
+        if selected is None:
+            raise WriteBlocked("lesson-approval-missing")
+        comment_id, proposal = selected
+        return AdmittedRequest(comment_id, request_id=proposal.request_id,
+                               issue_number=pull["number"])
     if (event_name, ref, workflow_ref, run_attempt) != (
         "issue_comment", "refs/heads/main", WORKFLOW_REF, "1"
     ):
@@ -157,6 +183,10 @@ def _get(path: str, *, qa_read_token: str | None = None,
 
 
 def verify_current_request(event: dict, request: AdmittedRequest, *, context: dict) -> None:
+    if context["event_name"] == "pull_request":
+        if admit(event, **context) != request:
+            raise WriteBlocked("canonical-owner-request-changed")
+        return
     try:
         issue = _get(f"/issues/{request.issue_number}")
         comment = _get(f"/issues/comments/{request.comment_id}")
