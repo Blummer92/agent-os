@@ -1253,6 +1253,7 @@ def test_survivor_targeting_partitions_exact_mutants(tmp_path):
     ("selection", "Survivor merge: shard selection mismatch"),
     ("head-mismatch", "Survivor merge: head/lane/campaign mismatch"),
     ("unverified-row", "Survivor merge: unverified or duplicate kill row"),
+    ("within-shard-duplicate-row", "Survivor merge: unverified or duplicate kill row"),
 ])
 def test_survivor_merge_fails_closed_with_exact_refusal(tmp_path, damage, expected):
     inventory, directories, _names = _survivor_inventory(tmp_path)
@@ -1270,7 +1271,10 @@ def test_survivor_merge_fails_closed_with_exact_refusal(tmp_path, damage, expect
         (directories[0] / "summary.json").write_text(json.dumps(summary))
     else:
         replay = json.loads((directories[0] / "direct-survivor-replay.json").read_text())
-        replay["results"][0]["status"] = "DIRECT_SURVIVED"
+        if damage == "within-shard-duplicate-row":
+            replay["results"][1] = dict(replay["results"][0])
+        else:
+            replay["results"][0]["status"] = "DIRECT_SURVIVED"
         (directories[0] / "direct-survivor-replay.json").write_text(json.dumps(replay))
     with pytest.raises(ValueError) as refused:
         c.merge_survivors(

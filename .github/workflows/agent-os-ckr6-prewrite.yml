@@ -215,7 +215,10 @@ jobs:
     needs: [prewrite-admission]
     if: >-
       ${{ needs.prewrite-admission.result == 'success' &&
-          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' }}
+          vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' &&
+          vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' }}
+    outputs:
+      anthropic_present: ${{ steps.credential.outputs.anthropic_present }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -394,7 +397,7 @@ jobs:
 
   hosted-coding:
     name: Run existing writer under the reserved claim
-    needs: [prewrite-admission, hosted-claim]
+    needs: [prewrite-admission, hosted-preflight, hosted-claim]
     if: >-
       ${{ needs.hosted-claim.result == 'success' }}
     runs-on: ubuntu-latest
@@ -442,6 +445,7 @@ jobs:
       # the coding version cannot drift from the validated version.
       # No secret in this step's env.
       - name: Install pinned provider CLI (secret-free)
+        if: ${{ needs.hosted-preflight.outputs.anthropic_present == 'true' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/claude-code-pin"

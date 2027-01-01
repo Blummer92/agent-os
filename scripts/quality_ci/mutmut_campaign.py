@@ -2066,19 +2066,17 @@ def _require_merge_binding(summary, replay, expected_head, lane, campaign, prefi
         raise ValueError(f"{prefix}: head/lane/campaign mismatch")
 
 
-def _verified_kill_names(rows, seen_names, prefix, *, strict):
-    """Kill-row names, or refuse. Strict (shard merge) also refuses non-kill rows,
-    empty names and within-shard repeats; survivor rows arrive prefiltered to
-    kills, where only repeats of an earlier shard's names refuse."""
-    names = []
+def _verified_kill_names(rows, seen_names, prefix):
+    """Validate direct kill rows and reject duplicate names in or across shards."""
+    names = set()
     for row in rows:
         name = row.get("name") if type(row) is dict else None
         if (type(row) is not dict or row.get("classification") != "kill"
                 or row.get("status") != "DIRECT_TEST_FAILURE" or row.get("exit_code") != 1
-                or type(name) is not str or (strict and (not name or name in names))
-                or name in seen_names):
+                or type(name) is not str or not name
+                or name in names or name in seen_names):
             raise ValueError(f"{prefix}: unverified or duplicate kill row")
-        names.append(name)
+        names.add(name)
     return names
 
 
@@ -2121,7 +2119,7 @@ def merge_shards(directories, *, expected_head: str, lane: str,
                 or summary.get("independent_kill_replay_total") != killed
                 or type(rows) is not list or len(rows) != killed):
             raise ValueError("Mutation shard merge: incomplete kill evidence")
-        names.update(_verified_kill_names(rows, names, "Mutation shard merge", strict=True))
+        names.update(_verified_kill_names(rows, names, "Mutation shard merge"))
         totals["killed"] += killed
         totals["reported_target_results"] += summary["reported_target_results"]
     if (seen_shards != set(range(shards))
@@ -2234,7 +2232,7 @@ def merge_survivors(directories, *, expected_head: str, lane: str,
             raise ValueError("Survivor merge: incomplete targeted evidence")
         rows = [row for row in replay.get("results", [])
                 if type(row) is dict and row.get("classification") == "kill"]
-        verified = _verified_kill_names(rows, kill_names, "Survivor merge", strict=False)
+        verified = _verified_kill_names(rows, kill_names, "Survivor merge")
         if len(rows) != killed:
             raise ValueError("Survivor merge: unverified or duplicate kill row")
         kill_names.update(verified)

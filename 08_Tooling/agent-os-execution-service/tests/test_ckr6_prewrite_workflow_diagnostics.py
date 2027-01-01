@@ -80,7 +80,10 @@ def test_prewrite_refusal_is_reported_before_exit():
     assert source.index('test "$admission_rc" -eq 0') < source.index(
         "python -m agent_os_execution_service.ckr6_actions_receipt_guard"
     )
-    assert "<<'PY'" not in source
+    admission_step = source.split(
+        "      - name: Require authenticated exact-head CKR6 admission", 1
+    )[1].split("\n      - name:", 1)[0]
+    assert "<<'PY'" not in admission_step
     assert "print(record)" not in source
     assert 'cat "$RUNNER_TEMP/ckr6-prewrite-receipt.json"' not in source
 

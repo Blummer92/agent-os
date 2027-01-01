@@ -14,9 +14,9 @@ relaunches) → existing Scheduler claim + coding provider in-job at the exact
 admitted PR head (provider holds no GitHub write token; scope is the PR's
 existing files, `.github` refused) → separate publish job applying the bounded
 patch only if the PR head is unchanged, then dispatching exact-head validation.
-CI failure repair re-enters through a fresh CKR6 request and begin-coding
-selector at the new head, which binds a new claim. The self-hosted protected
-host job remains intact as the alternative route.
+A red head does not authorize hosted repair. Use the existing confirmed
+failed-attempt route; a fresh begin-coding selector cannot substitute for it.
+When both lanes are enabled, only the protected host is eligible.
 
 **Provider selection is explicit, never silent:** if the
 `AGENT_OS_CKR6_PROVIDER_CREDENTIAL` secret (Anthropic API key) exists, the
@@ -123,8 +123,8 @@ authorize a provider. Only the separately installed host owns that selection.
 6. The publish job posts the new head and changed paths on the PR and
    dispatches exact-head validation. That CI result is the QA evidence; an
    Actions success or a chat-agent summary cannot merge code. If validation
-   fails, repair is a fresh CKR6 request plus begin-coding selector at the new
-   head from any calling agent.
+   fails, the hosted lane refuses rather than launching an unconfirmed repair.
+   Continue through the existing confirmed failed-attempt route.
 
 ## Verified and unverified boundaries
 
@@ -175,8 +175,8 @@ enforcement; it retires as the default once the canonical route activates.
 this change (Ready-mark and merge are the owner's per-PR calls; merging
 alone activates nothing without steps 1–2); (4) dispatch the canary
 workflow, then one real begin-coding task to prove live coding,
-publication, CI repair, agent-authored Notion lesson, and retrieval by
-another agent end to end.
+publication, agent-authored Notion lesson, and retrieval by another agent.
+Verify confirmed CI repair separately through its existing route.
 
 ### Paste-ready chatbot instruction block
 

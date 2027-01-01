@@ -1013,7 +1013,7 @@ def test_f27_sufficient_guidance_reaches_claude_coder(tmp_path, _admitted, monke
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "timed_out", "cancelled"])
-def test_f25_f26_repair_runs_with_check_and_status_evidence(
+def test_f25_f26_red_ci_requires_confirmed_repair_route(
         tmp_path, _admitted, conclusion):
     class Transport:
         def read_json(self, path, params):
@@ -1037,39 +1037,8 @@ def test_f25_f26_repair_runs_with_check_and_status_evidence(
         _admitted, {"title": "t", "body": "b"}, ("mod.py",),
         ci_failure=context)
     assert packet["operation"] == "repair"
-    ws = _workspace(tmp_path)
-    request = hosted.build_worker_request(
-        _admitted, ("mod.py",),
-        operation=hosted.CodingWorkerOperation.REPAIR)
-    prompts = []
-    store = {}
-    provider = hosted.OpenAIResponsesCodingProvider(
-        request=request, packet=packet, workspace=ws, credential="k",
-        model="gpt-test",
-        receipt_writer=lambda _r, r: store.update(result=r),
-        receipt_reader=lambda _r: store.get("result"),
-        complete=lambda p: prompts.append(p) or _DIFF)
-    outcome = hosted.run_coding_stage(
-        event(), _admitted, transport=object(), reader=object(), workspace=ws,
-        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
-        provider_invoke=provider.invoke, verify_result=provider.verify,
-        request=request, repair_evidence=evidence)
-    assert outcome["status"] == "completed"
-    assert "authoritative-aggregate" in prompts[0]
-    # Repair without exact-head evidence still refuses before the coder.
-    (tmp_path / "b").mkdir(); ws2 = _workspace(tmp_path / "b")
-    request2 = hosted.build_worker_request(
-        _admitted, ("mod.py",),
-        operation=hosted.CodingWorkerOperation.REPAIR)
-    with pytest.raises(Exception, match="failed-repair-reentry-unconnected"):
-        hosted.run_coding_stage(
-            event(), _admitted, transport=object(), reader=object(),
-            workspace=ws2, state_dir=tmp_path / "state2",
-            allowed_paths=("mod.py",),
-            provider_invoke=lambda _r: pytest.fail("coder ran"),
-            verify_result=lambda *_: True, request=request2,
-            repair_evidence={"head_sha": "b" * 40,
-                             "failures": evidence["failures"]})
+    with pytest.raises(hosted.HostedWriterBlocked, match="failed-repair-reentry-unconnected"):
+        hosted._require_hosted_implementation(Transport(), _admitted["head_sha"])
 
 
 def test_f26_status_only_failure_selects_repair(_admitted):
@@ -1315,6 +1284,9 @@ def test_f27_f29_f30_f51_workflow_job_separation_and_order():
     assert wf.index("hosted-preflight:") < wf.index("hosted-claim:")
     assert wf.index("hosted-guidance:") < wf.index("hosted-claim:")
     assert "hosted-guidance" in claim and "hosted-preflight" in claim
+    assert "vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true'" in preflight
+    assert "anthropic_present: ${{ steps.credential.outputs.anthropic_present }}" in preflight
+    assert "needs.hosted-preflight.outputs.anthropic_present == 'true'" in coding
     # F29/F51: CLI install+validation and credential comment in preflight.
     # H2: pinned, integrity-verified install (never floating latest).
     assert "AGENT_OS_CLAUDE_CODE_VERSION" in preflight
@@ -1348,7 +1320,7 @@ def test_f27_f29_f30_f51_workflow_job_separation_and_order():
         "Fail job if publish was incomplete")
 
 
-def test_f25_f27_repair_with_sufficient_guidance_runs(
+def test_f27_implementation_with_sufficient_guidance_runs(
         tmp_path, _admitted, monkeypatch):
     row, result = _sufficient_result()
     bundle = hosted.build_guidance_bundle(
@@ -1356,17 +1328,10 @@ def test_f25_f27_repair_with_sufficient_guidance_runs(
     reader = hosted.guidance_reader_from_bundle(bundle, _admitted)
     monkeypatch.setattr(dispatch, "_authenticated_result",
                         lambda *_a, **_k: result)
-    evidence = {"head_sha": _admitted["head_sha"], "failures": [
-        {"name": "unit", "conclusion": "cancelled", "source": "check-run"}]}
-    context = hosted.ci_failure_context(object(), _admitted["head_sha"],
-                                        evidence=evidence)
     packet = hosted.implementation_packet(
-        _admitted, {"title": "t", "body": "b"}, ("mod.py",),
-        ci_failure=context)
+        _admitted, {"title": "t", "body": "b"}, ("mod.py",))
     ws = _workspace(tmp_path)
-    request = hosted.build_worker_request(
-        _admitted, ("mod.py",),
-        operation=hosted.CodingWorkerOperation.REPAIR)
+    request = hosted.build_worker_request(_admitted, ("mod.py",))
     prompts, store = [], {}
     provider = hosted.OpenAIResponsesCodingProvider(
         request=request, packet=packet, workspace=ws, credential="k",
@@ -1379,9 +1344,8 @@ def test_f25_f27_repair_with_sufficient_guidance_runs(
         state_dir=tmp_path / "state", allowed_paths=("mod.py",),
         provider_invoke=provider.invoke, verify_result=provider.verify,
         guidance_reader=reader, guided_launcher=provider.guided_launcher,
-        request=request, repair_evidence=evidence)
+        request=request)
     assert outcome["status"] == "completed"
-    assert "unit: cancelled" in prompts[0]
     assert "verify the downstream execution job" in prompts[0]
 
 
@@ -2229,7 +2193,7 @@ def test_f48_mismatch_in_publish_pr_comment(_admitted, tmp_path, monkeypatch):
 # HM14/HM15/HM17 lesson write, HM24 exclusion reuse, HM27 .github scope,
 # HM28 event trust. HM04/HM16/HM19 are pinned by F29/F34-F36/F32 tests.
 
-def test_f52_code_command_same_request_object_and_repair_operation(
+def test_f52_code_command_refuses_unconfirmed_repair(
         tmp_path, _admitted, monkeypatch):
     import argparse, json as _json
     ws = _workspace(tmp_path)
@@ -2256,30 +2220,6 @@ def test_f52_code_command_same_request_object_and_repair_operation(
         def read_issue(self, _n):
             return {"title": "t", "body": "b"}
 
-    captured = {}
-
-    class FakeProvider:
-        def __init__(self, *, request, **_kw):
-            captured["provider_request"] = request
-            self.model = "gpt-test"
-
-        def invoke(self, request):  # pragma: no cover - stage is stubbed
-            raise AssertionError("stubbed stage must not invoke")
-
-        def verify(self, *_a):  # pragma: no cover
-            return True
-
-        def guided_launcher(self, *_a):  # pragma: no cover
-            raise AssertionError("no guidance expected")
-
-    def fake_stage(_event, _receipt, **kwargs):
-        captured["stage_request"] = kwargs["request"]
-        captured["repair_evidence"] = kwargs["repair_evidence"]
-        return {"status": "no-change-needed", "request_id": "r",
-                "task_id": "t", "changed_paths": [], "patch": b"",
-                "worker_executed": True, "merge_authorized": False,
-                "publication_authorized": False}
-
     monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
@@ -2287,22 +2227,16 @@ def test_f52_code_command_same_request_object_and_repair_operation(
     monkeypatch.setattr(hosted, "_transport_and_reader",
                         lambda: (Transport(), object()))
     monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
-    monkeypatch.setattr(hosted, "OpenAIResponsesCodingProvider", FakeProvider)
-    monkeypatch.setattr(hosted, "run_coding_stage", fake_stage)
+    def unexpected_provider(**_kwargs):
+        pytest.fail("unconfirmed repair reached provider construction")
+
+    monkeypatch.setattr(hosted, "OpenAIResponsesCodingProvider", unexpected_provider)
     args = argparse.Namespace(
         event=str(event_path), receipt=str(receipt_path),
         workspace=str(ws), state=str(tmp_path / "state"),
         out=str(out_dir), guidance=str(guidance_path))
-    outcome = hosted._cli_code(args)
-    assert outcome["status"] == "no-change-needed"
-    # HM01: the ONE request bound into the provider reaches the stage.
-    assert captured["stage_request"] is captured["provider_request"]
-    # HM06: failing CI evidence selects REPAIR, never IMPLEMENT.
-    assert captured["stage_request"].operation.value == "repair"
-    # HM05: cancelled and timed_out conclusions are repair evidence.
-    conclusions = {f["conclusion"]
-                   for f in captured["repair_evidence"]["failures"]}
-    assert conclusions == {"cancelled", "timed_out"}
+    with pytest.raises(hosted.HostedWriterBlocked, match="failed-repair-reentry-unconnected"):
+        hosted._cli_code(args)
 
 
 def _f52_publish_setup(tmp_path, _admitted, monkeypatch, *, head=None,
@@ -4043,3 +3977,21 @@ def test_refactor_parse_staged_raw_non_utf8_path_exact_reason():
         hosted.parse_staged_raw(
             b":100644 100644 abc def M\0\xff\xfe.py\0", ("mod.py",))
     assert str(exc.value) == "hosted-writer-publish-staged-mismatch"
+
+
+
+def test_hosted_assignment_uses_the_canonical_claim_shape(_admitted):
+    request = hosted.build_worker_request(_admitted, ("mod.py",))
+    claim = hosted.scheduler_claim(_admitted, request)
+    assert set(claim) == dispatch.SCHEDULER_CLAIM_KEYS
+    assert claim["assignment_id"] == request.task_id
+
+
+def test_provider_file_scan_requires_full_in_scope_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(hosted, "_MAX_PATCH_BYTES", 32)
+    target = tmp_path / "mod.py"
+    target.write_bytes(b"x" * 32)
+    hosted._refuse_secret_in_scope_files(tmp_path, ("mod.py",))
+    target.write_bytes(b"x" * 33)
+    with pytest.raises(hosted.HostedWriterBlocked, match="hosted-writer-file-scan-limit"):
+        hosted._refuse_secret_in_scope_files(tmp_path, ("mod.py",))

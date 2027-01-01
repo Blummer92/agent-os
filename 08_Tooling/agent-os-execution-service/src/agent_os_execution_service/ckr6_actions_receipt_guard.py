@@ -123,10 +123,8 @@ def require_claim_bound_worker(
         raise ValueError("ckr6-worker-prewrite-refused")
     if not callable(provider_invoke) or not callable(verify_result):
         raise ValueError("ckr6-worker-provider-unavailable")
-    if type(scheduler_claim) is not dict or set(scheduler_claim) != {
-        "workflow_id", "task_id", "owner", "request_id", "repository",
-        "pr_number", "head_sha", "issue_number",
-    }:
+    from .ckr6_scheduler_dispatch import SCHEDULER_CLAIM_KEYS
+    if type(scheduler_claim) is not dict or set(scheduler_claim) != SCHEDULER_CLAIM_KEYS:
         raise ValueError("ckr6-worker-claim-unbound")
     from .coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
 
@@ -149,6 +147,7 @@ def require_claim_bound_worker(
         or scheduler_claim["issue_number"] != receipt["linked_issue_number"]
         or scheduler_claim["request_id"] != worker_request.request_id
         or scheduler_claim["task_id"] != worker_request.task_id
+        or scheduler_claim["assignment_id"] != worker_request.task_id
         or worker_request.repository != scheduler_claim["repository"]
         # CodingWorkerRequest.base_sha is the checked-out PR HEAD at the
         # initial worker edit, NOT the PR's base-branch commit. The original

@@ -494,6 +494,15 @@ def _valid_patch_path(path: str, allowed_paths: tuple[str, ...]) -> bool:
     return path in allowed_paths and _publishable_path(path, allowed_paths)
 
 
+def _add_publish_path(paths: set[str], path: str, allowed_paths: tuple[str, ...],
+                      invalid: str, out_of_scope: str) -> None:
+    if not _valid_patch_path(path, allowed_paths):
+        raise HostedWriterBlocked(out_of_scope)
+    if path in paths:
+        raise HostedWriterBlocked(invalid)
+    paths.add(path)
+
+
 def parse_patch_scope(patch: bytes,
                       allowed_paths: tuple[str, ...]) -> tuple[str, ...]:
     """Derived in-scope paths of a patch, or refuse (QA C1, J1/J2).
@@ -518,7 +527,7 @@ def parse_patch_scope(patch: bytes,
             raise HostedWriterBlocked(invalid)
     if not entries:
         raise HostedWriterBlocked(invalid)
-    paths: list[str] = []
+    paths: set[str] = set()
     for entry in entries:
         header = re.fullmatch(
             rb"diff --git a/([!-~\x01-\x08\x0e-\x1f\x7f]+)"
@@ -615,11 +624,8 @@ def parse_patch_scope(patch: bytes,
         if old_path != new_path:
             raise HostedWriterBlocked(invalid)  # rename/copy by header
         path = new_path.decode()
-        if not _valid_patch_path(path, allowed_paths):
-            raise HostedWriterBlocked("hosted-writer-publish-patch-out-of-scope")
-        if path in paths:
-            raise HostedWriterBlocked(invalid)
-        paths.append(path)
+        _add_publish_path(paths, path, allowed_paths, invalid,
+                          "hosted-writer-publish-patch-out-of-scope")
     return tuple(sorted(paths))
 
 
@@ -631,7 +637,7 @@ def parse_staged_raw(raw: bytes,
     pass; rename/copy/typechange and any other mode refuse.
     """
     invalid = "hosted-writer-publish-staged-mismatch"
-    paths: list[str] = []
+    paths: set[str] = set()
     tokens = iter(token for token in raw.split(b"\0") if token)
     for meta in tokens:
         path_raw = next(tokens, None)
@@ -657,11 +663,7 @@ def parse_staged_raw(raw: bytes,
             path = path_raw.decode()
         except UnicodeDecodeError:
             raise HostedWriterBlocked(invalid) from None
-        if not _valid_patch_path(path, allowed_paths):
-            raise HostedWriterBlocked(invalid)
-        if path in paths:
-            raise HostedWriterBlocked(invalid)
-        paths.append(path)
+        _add_publish_path(paths, path, allowed_paths, invalid, invalid)
     return tuple(sorted(paths))
 
 
@@ -686,16 +688,21 @@ def _refuse_secret_in_scope_files(workspace: Path,
 
     The OpenAI prompt embeds them; the Claude host reads the workspace
     itself. Either way a secret-looking in-scope file refuses the run
-    before any provider call. Bounded per file; larger files are not
-    embedded by the OpenAI prompt either.
+    before any provider call. Refuse files beyond the scan budget.
     """
     for path in allowed_paths:
         _refuse_secret_paths((path,))
         target = workspace / path
-        if target.is_file() and target.stat().st_size <= _MAX_PATCH_BYTES:
-            if contains_secret(target.read_text(errors="replace")):
-                raise HostedWriterBlocked(
-                    "hosted-writer-file-content-contains-secret")
+        if target.is_symlink() or not target.resolve().is_relative_to(workspace.resolve()):
+            raise HostedWriterBlocked("hosted-writer-file-scan-unavailable")
+        if not target.is_file():
+            continue
+        with target.open("rb") as source:
+            content = source.read(_MAX_PATCH_BYTES + 1)
+        if len(content) > _MAX_PATCH_BYTES:
+            raise HostedWriterBlocked("hosted-writer-file-scan-limit")
+        if contains_secret(content.decode(errors="replace")):
+            raise HostedWriterBlocked("hosted-writer-file-content-contains-secret")
 
 
 class HostedWriterBlocked(ValueError):
@@ -897,6 +904,7 @@ def scheduler_claim(receipt: dict, request: CodingWorkerRequest) -> dict[str, ob
     return {
         "workflow_id": ident["workflow_id"],
         "task_id": request.task_id,
+        "assignment_id": request.task_id,
         "owner": ident["owner"],
         "request_id": request.request_id,
         "repository": GITHUB_REPOSITORY,
@@ -1147,6 +1155,13 @@ def ci_failure_evidence(transport: Any, head_sha: str) -> dict | None:
     if not failures:
         return None
     return {"head_sha": head_sha, "failures": failures[:20]}
+
+
+def _require_hosted_implementation(transport: Any, head_sha: str) -> None:
+    # A begin-coding selector does not confirm a particular failed attempt.
+    # Use the existing confirmed repair route; this hosted lane cannot bind it yet.
+    if ci_failure_evidence(transport, head_sha):
+        raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
 
 
 def ci_failure_context(transport: Any, head_sha: str,
@@ -1480,6 +1495,8 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
         request = build_worker_request(receipt, allowed_paths)
     elif tuple(request.allowed_paths) != tuple(sorted(set(allowed_paths))):
         raise HostedWriterBlocked("hosted-writer-request-scope-mismatch")
+    if request.operation is CodingWorkerOperation.REPAIR:
+        raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
     repository = prepare_scheduler(state_dir, receipt, request)
     try:
         outcome = run_admitted_coding_stage(
@@ -1552,7 +1569,8 @@ def _require_trusted_event() -> None:
 
 def _cli_reserve(args: argparse.Namespace) -> dict:
     _require_trusted_event()
-    event, receipt, _transport, _reader = _revalidated(args)
+    event, receipt, transport, _reader = _revalidated(args)
+    _require_hosted_implementation(transport, receipt["head_sha"])
     client = GitHubRefClient(os.getenv("GITHUB_TOKEN", ""))
     return reserve_claim(
         event, receipt, source_sha=os.getenv("GITHUB_SHA", ""),
@@ -1711,15 +1729,10 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     event, receipt, transport, reader = _revalidated(args)
     workspace = Path(args.workspace).resolve()
     allowed = _pr_files(transport, receipt["pr_number"])
-    repair_evidence = ci_failure_evidence(transport, receipt["head_sha"])
-    ci_failure = ci_failure_context(transport, receipt["head_sha"],
-                                    evidence=repair_evidence)
-    request = build_worker_request(
-        receipt, allowed,
-        operation=(CodingWorkerOperation.REPAIR if repair_evidence
-                   else CodingWorkerOperation.IMPLEMENT))
+    _require_hosted_implementation(transport, receipt["head_sha"])
+    request = build_worker_request(receipt, allowed)
     issue = transport.read_issue(receipt["linked_issue_number"])
-    packet = implementation_packet(receipt, issue, allowed, ci_failure=ci_failure)
+    packet = implementation_packet(receipt, issue, allowed)
     _refuse_secret_in_scope_files(workspace, allowed)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1803,7 +1816,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             read_result=receipt_reader,
             guidance_reader=guidance_reader,
             guided_launcher=guided if guidance_reader else None,
-            request=request, repair_evidence=repair_evidence,
+            request=request,
         )
     except HostedWriterBlocked as exc:
         if str(exc) != "hosted-writer-patch-contains-secret":

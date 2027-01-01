@@ -52,6 +52,7 @@ def setup(tmp_path, *, approved=True):
         "owner": task.owner, "request_id": request.request_id,
         "repository": request.repository, "pr_number": 4281,
         "head_sha": request.base_sha, "issue_number": 2425,
+        "assignment_id": task.id,
     }
     return repository, request, claim
 
