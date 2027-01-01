@@ -1315,9 +1315,11 @@ def test_f27_f29_f30_f51_workflow_job_separation_and_order():
     assert "if: ${{ always() }}" in coding
     assert "always()" in publish
     assert "needs.hosted-coding.result == 'failure'" in publish
-    # F46: incomplete publish fails the job after the lesson step.
-    assert publish.index("lesson-write") < publish.index(
+    # F46: incomplete publish fails after automatic lesson proposal staging.
+    assert publish.index("lesson-propose") < publish.index(
         "Fail job if publish was incomplete")
+    assert "lesson-write" not in publish
+    assert "secrets.NOTION_TOKEN" not in publish
 
 
 def test_f27_implementation_with_sufficient_guidance_runs(
