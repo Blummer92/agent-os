@@ -180,6 +180,28 @@ def _latest_decision(comments: list, proposal: Proposal) -> tuple[str, str] | No
     return latest
 
 
+def latest_approved_automatic(pr: int, head: str) -> tuple[int, Proposal] | None:
+    """Find the latest exact-head automatic proposal with a live owner approval."""
+    comments = _pages(f"/issues/{pr}/comments")
+    proposals = []
+    for comment in comments:
+        proposal = read_proposal(comment.get("body"))
+        if proposal is not None and proposal.automatic and proposal.pr == pr and proposal.head == head:
+            proposals.append((comment["id"], proposal))
+    if not proposals:
+        return None
+    _, proposal = max(proposals, key=lambda item: item[0])
+    if _latest_decision(comments, proposal) != ("approve", ""):
+        return None
+    command = f"/agent-os lesson-approve {head} {proposal.digest}"
+    for comment in sorted(comments, key=lambda row: row["id"], reverse=True):
+        if (is_owner(comment.get("user") or {})
+                and comment.get("body") == command
+                and comment.get("created_at") == comment.get("updated_at")):
+            return comment["id"], proposal
+    return None
+
+
 def approved_lesson(request_id: str) -> dict | None:
     """Exact approved text for a PR lesson request, None for a catalog request, or refuse."""
     match = PR_LESSON_REQUEST.fullmatch(request_id)
