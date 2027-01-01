@@ -21,7 +21,15 @@ from pathlib import Path
 # test_ckr6_installed_assignment (125.3s of JUnit work on baseline).
 # Every test file is still assigned exactly once; unlisted files use 0.2.
 FILE_WEIGHTS = {
-    "test_ckr6_production_connection": 183.2,
+    # Measured by domain from exact-head JUnit run 53212079112; old file now a
+    # fixture-only compatibility shim. Cases execute in seven independent legs.
+    "test_ckr6_production_worker": 10.0,
+    "test_ckr6_production_publication": 59.0,
+    "test_ckr6_production_qa": 28.0,
+    "test_ckr6_production_lesson_selection": 45.0,
+    "test_ckr6_production_lesson_worker": 41.0,
+    "test_ckr6_production_connection": 3.0,
+    "test_ckr6_production_repair": 2.0,
     "test_ckr6_installed_assignment": 125.3,
     "test_ckr6_focused_mutation_replay": 40.8,
     "test_ckr6_provider_delivery_receipt": 34.0,

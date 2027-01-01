@@ -135,6 +135,42 @@ REVIEWED_TEST_MIGRATIONS = {
     for old, new in REVIEWED_TEST_MIGRATIONS.items()
 }
 
+# PR #4573: the production-connection suite is split into focused files.
+# Only source-declared, exact function names can migrate. Parametrized suffixes
+# must still match and the replacement must be present and passing.
+def _production_connection_moves() -> dict[str, str]:
+    import ast
+    source = (Path(__file__).resolve().parents[1] /
+              "08_Tooling/agent-os-execution-service/tests/ckr6_production_connection_cases")
+    moved: dict[str, str] = {}
+    for family in ("worker", "publication", "qa", "lesson_selection",
+                   "lesson_worker", "connection", "repair"):
+        tree = ast.parse((source / (family + ".py")).read_text(encoding="utf-8"))
+        definitions = {node.name for node in tree.body
+                       if isinstance(node, ast.FunctionDef)
+                       and node.name.startswith("test_")}
+        exported = next((node.value for node in tree.body
+                         if isinstance(node, ast.Assign)
+                         and any(isinstance(t, ast.Name) and t.id == "__all__"
+                                 for t in node.targets)), None)
+        if not isinstance(exported, (ast.List, ast.Tuple)):
+            raise ValueError("production-connection-migration-exports-missing")
+        names = [node.value for node in exported.elts
+                 if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+        if len(names) != len(exported.elts) or len(names) != len(set(names)) or set(names) != definitions:
+            raise ValueError("production-connection-migration-coverage-mismatch")
+        for name in names:
+            old = _T + "test_ckr6_production_connection::" + name
+            if old in moved:
+                raise ValueError("production-connection-migration-duplicate")
+            moved[old] = _T + "test_ckr6_production_" + family + "::" + name
+    if len(moved) != 74:
+        raise ValueError("production-connection-migration-test-count-changed")
+    return moved
+
+
+_PRODUCTION_CONNECTION_MOVES = _production_connection_moves()
+
 REVIEWED_TEST_RETIREMENTS = frozenset({
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[False]",
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[True]",
@@ -180,7 +216,8 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
             migrations.append({"baseline_test_id": previous, "candidate_test_id": replacement})
     # Exact source-name moves preserve parametrized IDs (e.g. [restart]).
     # Only a present, passing replacement of the same test is accepted.
-    for previous, replacement in _AUTONOMY_MOVES.items():
+    for previous, replacement in (*_AUTONOMY_MOVES.items(),
+                                  *_PRODUCTION_CONNECTION_MOVES.items()):
         for old_id in tuple(missing):
             if old_id != previous and not old_id.startswith(previous + "["):
                 continue

@@ -136,6 +136,12 @@ def test_every_reviewed_replacement_names_a_test_that_exists():
         bare = name.split("[", 1)[0]
         if bare in names:
             return True
+        if path.name.startswith("test_ckr6_production_"):
+            family = path.stem.removeprefix("test_ckr6_production_")
+            source = path.parent / "ckr6_production_connection_cases" / (family + ".py")
+            if source.is_file():
+                return bare in {n.name for n in ast.walk(ast.parse(source.read_text()))
+                                if isinstance(n, ast.FunctionDef)}
         if path.name.startswith("test_ckr6_autonomy_"):
             family = path.stem.removeprefix("test_ckr6_autonomy_")
             source = path.parent / "ckr6_autonomy_cases" / (family + ".py")
@@ -168,3 +174,25 @@ def test_autonomy_migration_handles_parameters_and_rejects_failure(tmp_path):
         report = mod.compare(str(old), str(new))
         assert not report["comparison_passed"]
         assert report["missing_baseline_tests"] == [before + suffix]
+
+
+def test_production_connection_moves_preserve_all_74_exact_tests():
+    moves = mod._PRODUCTION_CONNECTION_MOVES
+    assert len(moves) == len(set(moves.values())) == 74
+    assert all(a.split("::", 1)[1] == b.split("::", 1)[1]
+               for a, b in moves.items())
+
+
+@pytest.mark.parametrize("suffix", ["", "[lesson-exists]", "[False]"])
+def test_production_connection_moves_preserve_parameters_and_reject_missing_or_failed(tmp_path, suffix):
+    before, after = next(iter(mod._PRODUCTION_CONNECTION_MOVES.items()))
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    _junit_exact_ids(old, [(before + suffix, None)])
+    _junit_exact_ids(new, [(after + suffix, None)])
+    assert mod.compare(str(old), str(new))["comparison_passed"]
+    for candidate in [(after + suffix, "failure"), (after + suffix + "-wrong", None)]:
+        _junit_exact_ids(new, [candidate])
+        result = mod.compare(str(old), str(new))
+        assert not result["comparison_passed"]
+        assert result["missing_baseline_tests"] == [before + suffix]
+

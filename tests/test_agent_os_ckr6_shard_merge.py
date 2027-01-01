@@ -134,3 +134,36 @@ def test_measured_heavy_files_are_isolated_by_shard(tmp_path):
     assert not any(set(heavy) <= set(shard) for shard in assigned)
     assert all(shards)
     assert sum(map(len, shards)) == 42
+
+
+def test_production_connection_seven_modules_partition_once_and_separate_slow_lanes():
+    suite = ROOT / "08_Tooling/agent-os-execution-service/tests"
+    family_names = ["test_ckr6_production_" + family + ".py" for family in (
+        "worker", "publication", "qa", "lesson_selection",
+        "lesson_worker", "connection", "repair")]
+    shards = [shard_mod.shard_files(suite, i, 8) for i in range(8)]
+    names = [p.name for shard in shards for p in shard]
+    assert all(names.count(name) == 1 for name in family_names)
+    # The former slow 183-second module is now only a fixture compatibility shim.
+    legacy = suite / "test_ckr6_production_connection.py"
+    import ast
+    tree = ast.parse(legacy.read_text())
+    assert not any(isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+                   for node in tree.body)
+    assert all(shard_mod.FILE_WEIGHTS["test_ckr6_production_" + family] > 0
+               for family in ("lesson_selection", "lesson_worker", "publication"))
+    assert len({i for i, shard in enumerate(shards)
+                if any(p.name in family_names for p in shard)}) > 1
+
+
+def test_production_connection_shard_migrations_are_complete():
+    import ast
+    source = ROOT / "08_Tooling/agent-os-execution-service/tests/ckr6_production_connection_cases"
+    count = 0
+    for family in ("worker", "publication", "qa", "lesson_selection",
+                   "lesson_worker", "connection", "repair"):
+        tree = ast.parse((source / (family + ".py")).read_text())
+        count += sum(isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
+                     for n in tree.body)
+    assert count == 74
+
