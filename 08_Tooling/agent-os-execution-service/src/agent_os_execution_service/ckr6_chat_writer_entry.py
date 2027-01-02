@@ -21,10 +21,12 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from time import sleep
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, NotRequired, Sequence, TypedDict, Unpack
 
 from .ckr6_actions_prewrite import (
     _COMMAND, GITHUB_REPOSITORY,
@@ -104,8 +106,27 @@ class VerifiedRetrieval:
         ).hexdigest()
 
 
-@dataclass(frozen=True, slots=True)
-class ChatWriterEntry:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _NonAuthorizingResult:
+    """Shared tail of every result this entry returns.
+
+    Neither result grants authority: the four authorization flags are
+    always ``False`` and ``next_step`` only names the owner's next manual
+    step. Defined once so the selector and the handoff cannot drift.
+    """
+
+    next_step: str = ""
+    execution_authorized: bool = False
+    worker_executed: bool = False
+    publication_authorized: bool = False
+    merge_authorized: bool = False
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChatWriterEntry(_NonAuthorizingResult):
     """Non-authorizing selector plus its verified retrieval binding."""
 
     schema: str
@@ -124,17 +145,10 @@ class ChatWriterEntry:
     verified_at: str = ""
     expires_at: str = ""
     next_step: str = "post-owner-comment-on-pr"
-    execution_authorized: bool = False
-    worker_executed: bool = False
-    publication_authorized: bool = False
-    merge_authorized: bool = False
-
-    def to_dict(self) -> dict[str, object]:
-        return asdict(self)
 
 
-@dataclass(frozen=True, slots=True)
-class ChatCodingHandoff:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChatCodingHandoff(_NonAuthorizingResult):
     """What a chat host gets back before implementation begins.
 
     ``state`` is ``ready`` only when canonical retrieval was verified and a
@@ -157,14 +171,6 @@ class ChatCodingHandoff:
     entry: ChatWriterEntry | None = None
     guidance: tuple[SelectedLesson, ...] = ()
     resolved_guidance: tuple[ResolvedGuidance, ...] = ()
-    next_step: str = ""
-    execution_authorized: bool = False
-    worker_executed: bool = False
-    publication_authorized: bool = False
-    merge_authorized: bool = False
-
-    def to_dict(self) -> dict[str, object]:
-        return asdict(self)
 
 
 def _validate_identity(calling_agent: object, pr_number: object,
@@ -209,11 +215,92 @@ def _read_request(transport: Any, request_comment_id: int) -> tuple[dict, str, s
     return request, body, hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+class _RetrievalCall(TypedDict):
+    """The one call shape shared by verification and selector issuance."""
+
+    calling_agent: str
+    pr_number: int
+    linked_issue_number: int
+    head_sha: str
+    request_comment_id: int
+    transport: Any
+    reader: NotRequired[Any]
+    repair_attempt_id: NotRequired[str | None]
+    now: NotRequired[datetime | None]
+
+
+def _retrieval_args(call: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a retrieval call exactly as the explicit signature did."""
+    required = ("calling_agent", "pr_number", "linked_issue_number",
+                "head_sha", "request_comment_id", "transport")
+    optional = ("reader", "repair_attempt_id", "now")
+    unknown = sorted(set(call) - set(required) - set(optional))
+    missing = [name for name in required if name not in call]
+    if unknown or missing:
+        raise TypeError(
+            f"retrieval call missing={missing} unexpected={unknown}")
+    return {**{name: None for name in optional}, **call}
+
+
+@contextmanager
+def _entry_errors(unavailable: str, *, compose: bool = False,
+                  producer: bool = False,
+                  delivery: bool = False) -> Iterator[None]:
+    """Translate boundary failures to bounded entry refusals, once.
+
+    ``PrewriteBlocked`` reasons always pass through; compose/producer/
+    delivery reasons pass through only where the caller opts in, exactly
+    as the per-site ``except`` ladders did. Everything else collapses to
+    the caller's ``unavailable`` reason with no raw detail.
+    """
+    try:
+        yield
+    except ChatWriterEntryBlocked:
+        raise
+    except ComposeBlocked as exc:
+        if not compose:
+            raise ChatWriterEntryBlocked(unavailable) from None
+        raise ChatWriterEntryBlocked(f"chat-writer-request-{exc}") from None
+    except PrewriteBlocked as exc:
+        raise ChatWriterEntryBlocked(str(exc)) from None
+    except ProducerUnproven as exc:
+        if not producer:
+            raise ChatWriterEntryBlocked(unavailable) from None
+        raise ChatWriterEntryBlocked(str(exc)) from None
+    except DeliveryRefused as exc:
+        if not delivery:
+            raise ChatWriterEntryBlocked(unavailable) from None
+        raise ChatWriterEntryBlocked(
+            f"chat-writer-guidance-{exc.reason}") from None
+    except Exception:
+        raise ChatWriterEntryBlocked(unavailable) from None
+
+
+def _bound_request(call: Mapping[str, Any]) -> tuple[int, str, dict, str, str]:
+    """Live PR/issue/head binding plus the owner request, read once."""
+    issue, branch = _pr_binding(
+        call["transport"].read_pull(call["pr_number"]),
+        call["pr_number"], call["head_sha"])
+    if issue != call["linked_issue_number"]:
+        raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
+    request, body, digest = _read_request(
+        call["transport"], call["request_comment_id"])
+    return issue, branch, request, body, digest
+
+
+def _assert_unchanged(transport: Any, *, pr_number: int, head_sha: str,
+                      request_comment_id: int, binding: tuple[int, str],
+                      request: Mapping[str, Any], body: str) -> None:
+    """Refuse if the head or request moved during a proof."""
+    if _pr_binding(transport.read_pull(pr_number), pr_number, head_sha) != binding:
+        raise ChatWriterEntryBlocked("chat-writer-head-changed")
+    final, final_body, _ = _read_request(transport, request_comment_id)
+    if final_body != body or final.get("created_at") != request.get("created_at"):
+        raise ChatWriterEntryBlocked("chat-writer-request-changed")
+
+
 def verify_retrieval_canonical(
-    *, calling_agent: str, pr_number: int, linked_issue_number: int,
-    head_sha: str, request_comment_id: int, transport: Any,
-    reader: Any = None, repair_attempt_id: str | None = None,
-    now: datetime | None = None,
+    **call: Unpack[_RetrievalCall],
 ) -> VerifiedRetrieval:
     """Prove the producer result for an existing request; never trust a caller.
 
@@ -223,6 +310,12 @@ def verify_retrieval_canonical(
     PR, issue, head, request, task digest, and calling agent. Head and
     request are re-read after verification so a move during proof refuses.
     """
+    args = _retrieval_args(call)
+    calling_agent, pr_number = args["calling_agent"], args["pr_number"]
+    linked_issue_number, head_sha = args["linked_issue_number"], args["head_sha"]
+    request_comment_id, transport = args["request_comment_id"], args["transport"]
+    reader, repair_attempt_id, now = (
+        args["reader"], args["repair_attempt_id"], args["now"])
     _validate_identity(calling_agent, pr_number, linked_issue_number,
                        head_sha, request_comment_id)
     if repair_attempt_id is not None and type(repair_attempt_id) is not str:
@@ -231,11 +324,9 @@ def verify_retrieval_canonical(
     if not isinstance(moment, datetime) or moment.utcoffset() is None:
         raise ChatWriterEntryBlocked("chat-writer-time-invalid")
     operation = "failed-repair" if repair_attempt_id else "issue-start"
-    try:
-        issue, branch = _pr_binding(transport.read_pull(pr_number), pr_number, head_sha)
-        if issue != linked_issue_number:
-            raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
-        request, body, digest = _read_request(transport, request_comment_id)
+    with _entry_errors("chat-writer-retrieval-unavailable",
+                       producer=True, delivery=True):
+        issue, branch, request, body, digest = _bound_request(args)
         thread, kind, request_at, scoped_body = _request_scope(
             transport, pr=pr_number, head=head_sha, issue=linked_issue_number,
             request_id=request_comment_id, task_hash=digest,
@@ -273,21 +364,10 @@ def verify_retrieval_canonical(
             guidance = selection_from_verified_result(payload)
         # A head or request that moved during the (paginated) proof cannot
         # produce an apparently current handoff.
-        if _pr_binding(transport.read_pull(pr_number), pr_number, head_sha) != (issue, branch):
-            raise ChatWriterEntryBlocked("chat-writer-head-changed")
-        final, final_body, _ = _read_request(transport, request_comment_id)
-        if final_body != body or final.get("created_at") != request.get("created_at"):
-            raise ChatWriterEntryBlocked("chat-writer-request-changed")
-    except ChatWriterEntryBlocked:
-        raise
-    except PrewriteBlocked as exc:
-        raise ChatWriterEntryBlocked(str(exc)) from None
-    except ProducerUnproven as exc:
-        raise ChatWriterEntryBlocked(str(exc)) from None
-    except DeliveryRefused as exc:
-        raise ChatWriterEntryBlocked(f"chat-writer-guidance-{exc.reason}") from None
-    except Exception:
-        raise ChatWriterEntryBlocked("chat-writer-retrieval-unavailable") from None
+        _assert_unchanged(
+            transport, pr_number=pr_number, head_sha=head_sha,
+            request_comment_id=request_comment_id, binding=(issue, branch),
+            request=request, body=body)
     return VerifiedRetrieval(
         calling_agent=calling_agent, pr_number=pr_number,
         linked_issue_number=linked_issue_number, head_sha=head_sha,
@@ -328,11 +408,11 @@ def prepare_chat_writer_entry(
     if moment > utc_time(verified.expires_at):
         raise ChatWriterEntryBlocked("chat-writer-retrieval-stale")
 
-    try:
-        issue, branch = _pr_binding(transport.read_pull(pr_number), pr_number, head_sha)
-        if issue != linked_issue_number:
-            raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
-        request, body, digest = _read_request(transport, request_comment_id)
+    with _entry_errors("chat-writer-readback-unavailable"):
+        issue, branch, request, body, digest = _bound_request({
+            "transport": transport, "pr_number": pr_number,
+            "linked_issue_number": linked_issue_number, "head_sha": head_sha,
+            "request_comment_id": request_comment_id})
         if digest != verified.task_digest:
             raise ChatWriterEntryBlocked("prewrite-task-mismatch")
         _request_scope(
@@ -341,18 +421,10 @@ def prepare_chat_writer_entry(
             selector_at=request.get("created_at", ""),
             **({"expected_attempt_id": repair_attempt_id} if repair_attempt_id else {}),
         )
-        if _pr_binding(transport.read_pull(pr_number), pr_number, head_sha) != (issue, branch):
-            raise ChatWriterEntryBlocked("chat-writer-head-changed")
-        final, final_body, _ = _read_request(transport, request_comment_id)
-        if (final_body != body
-                or final.get("created_at") != request.get("created_at")):
-            raise ChatWriterEntryBlocked("chat-writer-request-changed")
-    except ChatWriterEntryBlocked:
-        raise
-    except PrewriteBlocked as exc:
-        raise ChatWriterEntryBlocked(str(exc)) from None
-    except Exception:
-        raise ChatWriterEntryBlocked("chat-writer-readback-unavailable") from None
+        _assert_unchanged(
+            transport, pr_number=pr_number, head_sha=head_sha,
+            request_comment_id=request_comment_id, binding=(issue, branch),
+            request=request, body=body)
 
     selector = (
         f"/agent-os begin-coding {head_sha} issue={linked_issue_number} "
@@ -380,27 +452,22 @@ def prepare_chat_writer_entry(
 
 
 def prepare_after_retrieval(
-    *, calling_agent: str, pr_number: int, linked_issue_number: int,
-    head_sha: str, request_comment_id: int, transport: Any,
-    reader: Any = None, repair_attempt_id: str | None = None,
-    now: datetime | None = None,
+    **call: Unpack[_RetrievalCall],
 ) -> ChatWriterEntry:
     """Verify canonical retrieval for an existing request, then select.
 
     There is deliberately no verifier parameter: the canonical
     ``verify_producer`` path is the only proof this entry accepts.
     """
-    verified = verify_retrieval_canonical(
-        calling_agent=calling_agent, pr_number=pr_number,
-        linked_issue_number=linked_issue_number, head_sha=head_sha,
-        request_comment_id=request_comment_id, transport=transport,
-        reader=reader, repair_attempt_id=repair_attempt_id, now=now,
-    )
+    args = _retrieval_args(call)
+    verified = verify_retrieval_canonical(**args)
     return prepare_chat_writer_entry(
-        calling_agent=calling_agent, pr_number=pr_number,
-        linked_issue_number=linked_issue_number, head_sha=head_sha,
-        request_comment_id=request_comment_id, transport=transport,
-        verified=verified, repair_attempt_id=repair_attempt_id, now=now,
+        calling_agent=args["calling_agent"], pr_number=args["pr_number"],
+        linked_issue_number=args["linked_issue_number"],
+        head_sha=args["head_sha"],
+        request_comment_id=args["request_comment_id"],
+        transport=args["transport"], verified=verified,
+        repair_attempt_id=args["repair_attempt_id"], now=args["now"],
     )
 
 
@@ -448,7 +515,7 @@ def start_chat_coding_task(
         if type(values) is str or not isinstance(values, Sequence):
             raise ChatWriterEntryBlocked("chat-writer-hints-invalid")
         payload[name] = list(values)
-    try:
+    with _entry_errors("chat-writer-readback-unavailable", compose=True):
         # Validate the exact PR/head/issue binding before any write; the
         # task-start observer recomposes the identical body deterministically.
         compose_request_comment(
@@ -459,14 +526,6 @@ def start_chat_coding_task(
             transport.read_pull(pr_number), pr_number, head_sha)
         if issue != linked_issue_number:
             raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
-    except ChatWriterEntryBlocked:
-        raise
-    except ComposeBlocked as exc:
-        raise ChatWriterEntryBlocked(f"chat-writer-request-{exc}") from None
-    except PrewriteBlocked as exc:
-        raise ChatWriterEntryBlocked(str(exc)) from None
-    except Exception:
-        raise ChatWriterEntryBlocked("chat-writer-readback-unavailable") from None
 
     proof_reader = _reader_for(transport, reader)
 
