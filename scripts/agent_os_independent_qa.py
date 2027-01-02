@@ -17,6 +17,7 @@ import os
 import re
 from pathlib import Path
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -35,6 +36,7 @@ from agent_os_execution_service.execution_authorization_source import (  # noqa:
     _parse_trusted_comment, _read_authorization_snapshot,
 )
 from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport  # noqa: E402
+from agent_os_execution_service.ckr6_production.qa_repair_evidence import summarize_qa_findings  # noqa: E402
 from scripts.agent_os_ci_junit_diff import _testcases  # noqa: E402
 from scripts.agent_os_issue_labels.pr_branch_refresh_provider import (  # noqa: E402
     project_github_changed_paths,
@@ -183,13 +185,46 @@ def judge(base: Path, head: Path, *, base_exit: int, head_exit: int) -> tuple[st
     return ("pass" if head_exit == 0 and green and lost == 0 else "fail"), counts
 
 
+def repair_findings(base: Path, head: Path) -> list[dict[str, str]]:
+    """Return only a complete bounded batch of actionable test identities."""
+    before, _ = _executed(base)
+    after, _ = _executed(head)
+    findings = [{"kind": "missing-test", "suite": suite, "test_id": test}
+                for suite, tests in before.items() for test in tests - after.get(suite, set())]
+    with (head / "manifest.tsv").open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            suite = row["suite_name"]
+            if suite not in after or row["status"] == "PASS":
+                continue
+            report = head / row["junit_file"]
+            if not report.is_file():
+                return []
+            data = report.read_bytes()
+            if (len(data) > _MAX_REPORT_BYTES or b"<!DOCTYPE" in data or b"<!ENTITY" in data):
+                return []
+            failures = []
+            for case in ET.fromstring(data).iter("testcase"):
+                if (case.find("skipped") is not None
+                        or not any(e.tag in ("failure", "error") for e in case)):
+                    continue
+                classname = case.get("classname") or case.get("file") or ""
+                identity = f"{classname}::{case.get('name')}"
+                if identity in after[suite]:
+                    failures.append({"kind": "failed-test", "suite": suite, "test_id": identity})
+            if not failures:
+                return []
+            findings.extend(failures)
+    if summarize_qa_findings(findings) is None:
+        return []
+    return sorted(findings, key=lambda item: (item["suite"], item["test_id"], item["kind"]))
+
+
 def assessment(admission: Mapping[str, object], verdict: str, counts: Mapping[str, int], *,
-               run_id: int, job_id: int) -> dict[str, object]:
+               run_id: int, job_id: int, findings: list[dict[str, str]] | None = None) -> dict[str, object]:
     """The exact object ``qa_attestation.sign_independent_qa_result`` accepts.
 
-    The finding holds numbers only. Test names and messages come from the pull
-    request and are never copied. Running tests cannot prove a reusable rule,
-    so this lane never claims one.
+    The repair batch carries only bounded test identities, never failure
+    messages or instructions. It does not claim a reusable lesson.
     """
     pr, head = admission["pr_number"], admission["head_sha"]
     ref = f"https://github.com/{GITHUB_REPOSITORY}/pull/{pr}/commits/{head}"
@@ -198,6 +233,7 @@ def assessment(admission: Mapping[str, object], verdict: str, counts: Mapping[st
         "assignment_id": admission["assignment_id"], "repository": GITHUB_REPOSITORY,
         "issue_number": admission["issue_number"], "pr_number": pr, "head_sha": head,
         "qa_run_id": run_id, "qa_job_id": job_id, "qualified": True, "verdict": verdict,
+        **({"repair_findings": findings} if verdict == "fail" and findings else {}),
         "finding_candidate": {
             "source_reference": ref, "evidence_refs": [ref],
             "signal": "ordinary-pass" if passed else "substantive-review-finding",
@@ -265,7 +301,8 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None,
         raise ValueError("qa-job-not-unique")
     verdict, counts = judge(args.base, args.head, base_exit=_exit_code(args.base),
                             head_exit=_exit_code(args.head))
-    result = assessment(admission, verdict, counts, run_id=run_id, job_id=jobs[0])
+    findings = repair_findings(args.base, args.head) if verdict == "fail" else []
+    result = assessment(admission, verdict, counts, run_id=run_id, job_id=jobs[0], findings=findings)
     args.output.write_text(json.dumps(result, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"verdict": verdict, **counts}, sort_keys=True))
     return 0

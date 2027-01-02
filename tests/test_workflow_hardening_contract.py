@@ -52,8 +52,8 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
     """
     document = _workflow("agent-os-ckr6-mutation-gate.yml")
     jobs = document["jobs"]
-    assert {"mutation-gate", "ckr6-qa", "execution-service-suite",
-            "execution-service-baseline-diff"} <= set(jobs)
+    assert {"ckr6-qa", "execution-service-suite", "execution-service-baseline-diff"} <= set(jobs)
+    assert "mutation-gate" not in jobs
     suite = jobs["execution-service-suite"]
     comparison = jobs["execution-service-baseline-diff"]
     assert suite["permissions"] == {"contents": "read"}

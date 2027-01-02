@@ -2146,7 +2146,7 @@ def test_private_handoff_failure_cannot_preempt_canonical_producer_attestation()
     root = Path(__file__).resolve().parents[3]
     text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
     execute = text.split("name: Execute finite CKR6 request", 1)[1].split(
-        "\n  revalidate-after-postback:", 1
+        "\n  report-failure:", 1
     )[0]
     operations = (
         "Post bounded CKR6 result to issue",

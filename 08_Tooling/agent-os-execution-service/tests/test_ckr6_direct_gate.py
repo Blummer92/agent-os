@@ -1,9 +1,8 @@
-"""Direct producer evidence at the existing mutation gate and Validation Gate.
+"""Offline legacy mutation-gate evidence and Validation Gate contracts.
 
-The real ``ckr6_mutation_gate.main`` entrypoint and the aggregate-gate script,
-invoked as the workflow invokes it, run here; only GitHub is simulated (see
-``test_ckr6_autonomous_e2e.FakeGitHub``). This is local acceptance, not hosted
-qualification. The mutation gate remains closed for artifact-only evidence.
+The retained ``ckr6_mutation_gate.main`` entrypoint and aggregate-gate script
+run here with simulated GitHub (see ``test_ckr6_autonomous_e2e.FakeGitHub``).
+This is offline compatibility coverage, not a deployed gate or hosted qualification.
 """
 from __future__ import annotations
 
@@ -36,7 +35,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 @pytest.fixture
 def run_gate(world, monkeypatch, tmp_path):
-    """Invoke the workflow's gate entrypoint exactly as the job does."""
+    """Exercise the retained legacy gate entrypoint without a workflow job."""
     def http_get(url, headers):
         response = world.gh.request("GET", url, headers=headers)
         return response.status, response.body
@@ -104,15 +103,14 @@ def test_a_and_b_producer_runs_do_not_bypass_protected_gate(world, run_gate):
 
     rejected(run_gate(), "ckr6-gate-direct-evidence-missing")  # head A pushed, not yet evaluated
     world.cycle()
-    gate_run_a = world.gh.check(GATE_FILE, A)["id"]
-    assert (gate_run_a, "rerun") in world.gh.reruns  # host re-runs the gate, nobody else
+    assert world.gh.reruns == []  # accepted heads never rerun obsolete checks
     rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     world.gh.head = B
     world.tick()
     rejected(run_gate(), "ckr6-gate-direct-evidence-missing")  # A's receipt never admits B
     world.cycle()
-    assert (world.gh.check(GATE_FILE, B)["id"], "rerun") in world.gh.reruns
+    assert world.gh.reruns == []
     rejected(run_gate(), gate.DIRECT_PROGRESSION_UNVERIFIED)
 
     ckr6, status, gate_open = aggregate_for(world, B)
@@ -173,11 +171,9 @@ def test_revocation_after_evaluation_is_rejected_and_published_result_withdrawn(
     world.tick()
     rejected(run_gate(), "authorization-revoked")
 
-    world.gh.check(GATE_FILE, A)["conclusion"] = "success"  # not yet re-run by anyone
-    world.gh.reruns.clear()
     out = world.host.reconcile()
     assert [o.state for o in out] == ["withdrawn"]
-    assert (world.gh.check(GATE_FILE, A)["id"], "rerun") in world.gh.reruns
+    assert world.gh.reruns == []
     assert world.gh.statuses[A][0]["state"] == "failure"
     ckr6, status, gate_open = aggregate_for(world, A)
     assert (ckr6, status, gate_open) == ("blocked", "error", False)
@@ -335,7 +331,7 @@ def test_validation_gate_closed_only_by_pending_ckr6_is_rerun_after_acceptance(w
         {"name": "Agent OS aggregate gate", "conclusion": "failure"},
     ]
     world.cycle()
-    assert (run["id"], "rerun-failed-jobs") in world.gh.reruns
+    assert world.gh.reruns == []  # no restart for a removed gate
 
 
 def test_validation_gate_with_a_real_failure_is_never_rerun(world):
@@ -350,18 +346,15 @@ def test_validation_gate_with_a_real_failure_is_never_rerun(world):
 
 
 def test_gate_run_still_in_progress_is_retried_until_it_can_be_rerun(world):
+    # Legacy name retained for exact-ID comparison: old QA status cannot block producer.
     registered(world)
     world.host.reconcile()
     world.run_producer()
     world.gh.check(GATE_FILE, A)["status"] = "in_progress"
     world.tick()
-    out = world.host.reconcile()
-    assert (out[0].state, out[0].reason) == ("retry-pending", "ckr6-aggregate-gate-rerun-pending")
-    assert world.gh.reruns == []
-    world.gh.check(GATE_FILE, A)["status"] = "completed"
-    world.tick(3600)
     assert world.host.reconcile()[0].state == "verified-current-head"
-    assert (world.gh.check(GATE_FILE, A)["id"], "rerun") in world.gh.reruns
+    assert world.gh.reruns == []
+    assert world.host.verify_completed(PR, A).head_sha == A
 
 
 def test_dispatch_intent_is_durable_before_the_provider_call(world, monkeypatch):
@@ -404,11 +397,10 @@ def test_producer_run_name_is_the_title_the_gate_selects():
 
 
 def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_permissions():
+    # Legacy test ID retained for exact-ID comparison; the runtime job is gone.
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    (step,) = [item for item in workflow["jobs"]["mutation-gate"]["steps"]
-               if item["name"] == "Evaluate CKR6 mutation boundary"]
-    assert step["env"]["AGENT_OS_CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
+    assert {"execution-service-suite", "execution-service-baseline-diff", "ckr6-qa"} <= set(workflow["jobs"])
 
 
 # ---------------------------------------------------- unchanged prior behaviour

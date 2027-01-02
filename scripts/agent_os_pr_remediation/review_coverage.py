@@ -9,7 +9,7 @@ from typing import Iterable
 from .models import EvidenceValidationError, deterministic_id
 from .review_attack_plan import ReviewAttackPlan, RequiredAttack
 from .review_evidence import review_invalidation_scope
-from .review_findings import FindingState, SubstantiveReviewFinding
+from .review_findings import FindingState, SubstantiveReviewFinding, _text, _sha, _items as _finding_items
 
 MAX_ITEMS = 256
 MAX_TEXT = 10_000
@@ -110,26 +110,8 @@ class TestAdequacyRecord:
         return deterministic_id(payload)
 
 
-def _text(value: object, field: str) -> str:
-    if type(value) is not str or not value.strip() or len(value) > MAX_TEXT:
-        raise EvidenceValidationError(f"{field} must be a bounded non-empty string")
-    return value.strip()
-
-
-def _sha(value: object, field: str) -> str:
-    text = _text(value, field)
-    if len(text) != 40 or any(char not in "0123456789abcdef" for char in text):
-        raise EvidenceValidationError(f"{field} must be a 40-character hexadecimal SHA")
-    return text
-
-
 def _items(values: Iterable[str], field: str, *, required: bool = False) -> tuple[str, ...]:
-    if type(values) not in {tuple, list} or len(values) > MAX_ITEMS:
-        raise EvidenceValidationError(f"{field} must be a bounded list or tuple")
-    result = tuple(sorted({_text(value, f"{field} item") for value in values}))
-    if required and not result:
-        raise EvidenceValidationError(f"{field} must not be empty")
-    return result
+    return _finding_items(values, field, required=required)
 
 
 def _attack_map(plan: ReviewAttackPlan) -> dict[str, RequiredAttack]:

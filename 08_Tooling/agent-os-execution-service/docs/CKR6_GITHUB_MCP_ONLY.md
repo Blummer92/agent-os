@@ -70,7 +70,7 @@ only checks configuration.
    (`ckr6_github_bridge.select_ckr6_result_comment`). The consumer itself does **not** verify the current
    PR head: independently re-fetch the live PR head and match the complete
    SHA in the original request task_reference before proceeding. The
-   mutation gate separately checks the landing head. Verify the successful
+   authoritative aggregate independently checks the landing head. Verify the successful
    default-branch producer run and execute job, the posted comment ID and
    the exact request and result digests in its proof and result artifacts
    (`ckr6_producer_verification.verify_producer`). A comment can arrive
@@ -79,10 +79,10 @@ only checks configuration.
 5. Only an admitting result permits the **orchestrator to proceed** to
    subsequent, separately authorized coding operations. Missing, blocked,
    ambiguous, stale, untrusted or unavailable evidence is STOP. A new head
-   invalidates the previous head's admission; repeat the exact-head check.
+   invalidates the previous head-bound CI/QA evidence; revalidate the new head.
    A failed poll never authorizes a duplicate command.
-6. Keep the existing CKR6 mutation gate separate: it checks landing
-   eligibility, **not** that every earlier ChatGPT edit had preflight.
+6. The redundant post-commit CKR6 mutation gate was retired under #4570.
+   Task-start/failed-repair preflights remain separate from exact-head QA and authorization.
 
 ## No applicable lesson
 
@@ -111,7 +111,7 @@ are separate from ChatGPT's GitHub-only *knowledge preflight*.
 
 The task digest is SHA-256 of the exact UTF-8 CKR6 request comment, including
 its prefix. No receipt grants repository write, merge, execution or Notion
-authority. The post-commit mutation gate independently checks the new head.
+authority. Exact-head validation and independent QA check the new head.
 
 This Actions route is the deployed-path candidate: `prewrite_decision` →
 receipt guard → protected host re-running `prewrite_decision` to exact

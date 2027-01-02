@@ -298,6 +298,9 @@ def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> 
     host inventory can enroll it without a second operator register
     command; the existing durable sweep follows.
     """
+    auto = env.get("AGENT_OS_CKR6_AUTO_REPAIR", "")
+    if auto not in ("", "disabled", "enabled"):
+        raise ConfigError("ckr6-auto-repair-mode-invalid")
     for intake in _reconcile_owner_intake(service, env):
         _emit(intake)
     incomplete = None
@@ -305,12 +308,43 @@ def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> 
         outcomes = service.reconcile()
     except ReconcileInventoryIncomplete as exc:
         outcomes, incomplete = exc.outcomes, exc.reason
+    auto_blocked = False
     for outcome in outcomes:
-        _emit(asdict(outcome))
+        response = asdict(outcome)
+        if auto == "enabled" and outcome.state == "validation-failed":
+            from .installed_assignment import (
+                AssignmentRefused, prepare_repair, read_assignment,
+            )
+            try:
+                assignment = read_assignment()
+                prefix = "ckr6-validation-run-failed: "
+                if (service._on_verified_head is None
+                        or assignment is None
+                        or assignment.scheduler_claim["pr_number"] != outcome.pr_number
+                        or not isinstance(outcome.reason, str)
+                        or not outcome.reason.startswith(prefix)):
+                    raise AssignmentRefused("ckr6-auto-repair-host-or-claim-unavailable")
+                result = prepare_repair(
+                    service, run_id=outcome.reason.removeprefix(prefix),
+                    confirm=None, automatic=True)
+                response.update(state=result["state"], reason="ckr6-auto-repair-staged",
+                                head_sha=result["failed_head_sha"],
+                                failed_attempt=result["failed_attempt"],
+                                merge_authorized=False)
+            except AssignmentRefused as exc:
+                auto_blocked = True
+                response.update(state="auto-repair-pending",
+                                reason=str(exc), merge_authorized=False)
+            except Exception:
+                auto_blocked = True
+                response.update(state="auto-repair-pending",
+                                reason="ckr6-auto-repair-verification-unavailable",
+                                merge_authorized=False)
+        _emit(response)
     if incomplete is not None:
         _emit({"state": "inventory-incomplete", "reason": incomplete})
         return _EXIT_BLOCKED
-    return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+    return _EXIT_BLOCKED if auto_blocked or any(o.state == "blocked" for o in outcomes) else 0
 
 
 def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:

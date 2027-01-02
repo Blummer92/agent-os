@@ -1400,10 +1400,7 @@ def test_repair_connection_refuses_missing_owner_installed_runner(monkeypatch):
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
     from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
 
-    conn = object.__new__(AssignmentConnection)
-    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
-    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
-    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn = _install_connection_subject(CodingWorkerOperation.REPAIR)
     monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
     host = object.__new__(TrustedCoderHost)
     host._trusted_repair_runner = None
@@ -1419,10 +1416,7 @@ def test_repair_connection_rejects_coder_host_for_other_service(monkeypatch):
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
     from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
 
-    conn = object.__new__(AssignmentConnection)
-    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
-    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
-    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn = _install_connection_subject(CodingWorkerOperation.REPAIR)
     monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
     host = object.__new__(TrustedCoderHost)
     host._trusted_repair_runner = lambda *_: "pass"

@@ -534,3 +534,30 @@ def test_a_grant_for_another_repository_plan_or_issue_is_not_current(monkeypatch
                                            execution_authorized=True)
     with pytest.raises(qa.NotEligible, match="^no-current-owner-record$"):
         qa.admit(EVENT, GitHub(body), now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+def test_actionable_junit_findings_are_separate_from_lesson_candidate(tmp_path):
+    base = results(tmp_path / "base", ["test_broken", "test_missing"])
+    head = results(tmp_path / "head", ["test_broken"], status="FAIL", code="1")
+    report = head / "root.xml"
+    report.write_text(report.read_text().replace(
+        "</testcase>", '<failure message="untrusted detail"/></testcase>'))
+    findings = qa.repair_findings(base, head)
+    assert findings == [
+        {"kind": "failed-test", "suite": "root", "test_id": "t::test_broken"},
+        {"kind": "missing-test", "suite": "root", "test_id": "t::test_missing"},
+    ]
+    verdict, counts = qa.judge(base, head, base_exit=0, head_exit=1)
+    assessment = qa.assessment(
+        {"assignment_id": TASK, "pr_number": PR, "head_sha": HEAD, "issue_number": ISSUE},
+        verdict, counts, run_id=RUN, job_id=JOB, findings=findings)
+    assert assessment["repair_findings"] == findings
+    assert "repair_findings" not in assessment["finding_candidate"]
+    assert assessment["finding_candidate"]["reusable_rule_proven"] is False
+    assert "untrusted detail" not in json.dumps(assessment)
+
+
+def test_non_test_failure_does_not_emit_an_actionable_batch(tmp_path):
+    base = results(tmp_path / "base", ["test_same"])
+    head = results(tmp_path / "head", ["test_same"], status="FAIL", code="1")
+    assert qa.repair_findings(base, head) == []

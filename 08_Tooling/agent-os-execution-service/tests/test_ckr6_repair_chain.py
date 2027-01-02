@@ -343,3 +343,65 @@ def test_duplication_failure_is_repairable_and_a_crashed_confirm_resumes(host, m
         db.execute("UPDATE tasks SET status='failed' WHERE id=?", (offered["task_id"],))
     code, outcome = run.prepare_repair(failed_run)
     assert code != 0 and outcome["reason"] == "ckr6-repair-already-used", outcome
+
+
+def test_trusted_reconcile_stages_current_red_ci_repair_without_another_owner_selector(
+        host, monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+
+    run = host(Repairing)
+    run.publish_b()
+    run.reconcile()
+    original_approval = run.installed_assignment().task_approval_id
+    failed_run = run.red_validation(B)
+    run.checkout_published_head()
+    run.world.tick()
+    code, (outcome,) = run.command(
+        "reconcile", AGENT_OS_CKR6_AUTO_REPAIR="enabled")
+    assert code == 0, outcome
+    assert outcome["state"] == "auto-repair-prepared", outcome
+    assert outcome["failed_attempt"] == f"ci-{failed_run}-attempt-1"
+    prepared = run.installed_assignment()
+    assert prepared.worker_request.operation is CodingWorkerOperation.REPAIR
+    assert prepared.worker_request.normalized_failure_evidence_id_or_none == outcome["failed_attempt"]
+    assert prepared.task_approval_id == original_approval
+    assert len(run.launches()) == 1  # provisioning never runs the worker
+    assert run.world.gh.head == B
+    run.use_repair_request()
+    run.repair_edit()
+    run.world.tick()
+    assert run.reconcile() == ("ci-repair-output-awaiting-publication", None)
+    assert len(run.launches()) == 2  # next protected cycle actually repaired
+
+
+def test_trusted_reconcile_never_auto_retries_without_opt_in(host):
+    run = host(Repairing)
+    run.publish_b()
+    run.reconcile()
+    failed_run = run.red_validation(B)
+    run.checkout_published_head()
+    run.world.tick()
+    code, (outcome,) = run.command("reconcile")
+    assert code == 0 and outcome["state"] == "validation-failed"
+    assert run.installed_assignment().worker_request == run.first_request
+    assert len(run.launches()) == 1
+
+
+def test_automatic_repair_refuses_dirty_or_unsynchronized_checkout_without_a_new_claim(host):
+    run = host(Repairing)
+    run.publish_b()
+    run.reconcile()
+    run.red_validation(B)
+    run.world.tick()
+    code, (outcome,) = run.command("reconcile", AGENT_OS_CKR6_AUTO_REPAIR="enabled")
+    assert code == 1 and outcome["state"] == "auto-repair-pending", outcome
+    assert outcome["reason"] == "ckr6-repair-checkout-not-at-failed-head"
+    assert run.installed_assignment().worker_request == run.first_request
+    assert len(run.launches()) == 1
+
+
+def test_invalid_automatic_repair_configuration_is_rejected_before_reconcile(host):
+    run = host(Repairing)
+    code, (outcome,) = run.command("reconcile", AGENT_OS_CKR6_AUTO_REPAIR="maybe")
+    assert code != 0 and outcome["reason"] == "ckr6-auto-repair-mode-invalid"
+    assert len(run.launches()) == 0

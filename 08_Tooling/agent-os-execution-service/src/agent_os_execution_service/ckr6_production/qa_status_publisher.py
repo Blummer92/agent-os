@@ -38,8 +38,9 @@ from dataclasses import dataclass
 import hashlib
 import re
 
+from .qa_repair_evidence import QA_DESCRIPTION_PREFIX as _DESCRIPTION_PREFIX, signed_failure_description
+
 QA_STATUS_CONTEXT = "agent-os/independent-qa-v2"
-_DESCRIPTION_PREFIX = "independent QA (report-only): "
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"sha256:([0-9a-f]{16})\Z")
 _STATES = frozenset({"success", "failure", "error", "pending"})
@@ -70,7 +71,7 @@ def _description(reason: str, digest: str) -> str:
 def decide_qa_verdict(
         resolve_assignment: Callable[[int], str | None],
         read_outcome: Callable[[str], object],
-        pr_number: int, head: str) -> tuple[str, str, str]:
+        pr_number: int, head: str, *, on_actionable=None) -> tuple[str, str, str]:
     """Shared fail-closed decision: (state, reason, binding digest).
 
     The status publisher and the approver (slice 2) consume this one
@@ -111,6 +112,8 @@ def decide_qa_verdict(
         getattr(outcome, "qa_evidence_id", ""))
     if verdict == "pass":
         return "success", "signed QA pass", digest
+    if on_actionable is not None:
+        on_actionable(outcome)
     return "failure", "signed QA fail", digest
 
 
@@ -150,9 +153,10 @@ class IndependentQAStatusPublisher:
 
     # -- decision ---------------------------------------------------------
 
-    def _decide(self, pr_number: int, head: str) -> tuple[str, str, str]:
+    def _decide(self, pr_number: int, head: str, *, on_actionable=None) -> tuple[str, str, str]:
         return decide_qa_verdict(
-            self._resolve_assignment, self._read_outcome, pr_number, head)
+            self._resolve_assignment, self._read_outcome, pr_number, head,
+            on_actionable=on_actionable)
 
     # -- existing-status inspection ---------------------------------------
 
@@ -201,11 +205,15 @@ class IndependentQAStatusPublisher:
         if type(head) is not str or _SHA.fullmatch(head) is None:
             return PublishResult(pr_number, None, None, "live-head-malformed",
                                  False, dry_run)
-        state, reason, digest = self._decide(pr_number, head)
+        actionable = []
+        state, reason, digest = self._decide(
+            pr_number, head, on_actionable=lambda outcome: actionable.append(signed_failure_description(outcome)))
+        repair_description = actionable[0] if actionable else None
         existing = self._newest_own_status(head)
         if existing is not None:
             same = (existing.get("state") == state
-                    and self._status_digest(existing) == digest)
+                    and (existing.get("description") == repair_description if repair_description
+                         else self._status_digest(existing) == digest))
             if same:
                 return PublishResult(pr_number, head, state, "already-published",
                                      False, dry_run)
@@ -214,6 +222,7 @@ class IndependentQAStatusPublisher:
                 # and must not flip it silently either: post an explicit
                 # conflict failure and report the conflict.
                 state, reason = "failure", "conflicting QA verdicts"
+                repair_description = None
                 digest = _binding_digest(pr_number, head, "conflict", digest)
         if dry_run:
             return PublishResult(pr_number, head, state, reason, False, True)
@@ -228,14 +237,15 @@ class IndependentQAStatusPublisher:
         except Exception:
             return PublishResult(pr_number, head, None, "live-head-unavailable",
                                  False, dry_run)
-        description = _description(reason, digest)
+        description = repair_description or _description(reason, digest)
         try:
             self._post_status(head, state, QA_STATUS_CONTEXT, description)
         except Exception:
             # Unknown outcome: reconcile by readback, never blind-retry.
             landed = self._newest_own_status(head)
             if (landed is not None and landed.get("state") == state
-                    and self._status_digest(landed) == digest):
+                    and (landed.get("description") == description if repair_description
+                         else self._status_digest(landed) == digest)):
                 return PublishResult(pr_number, head, state,
                                      "post-reconciled-by-readback", True, dry_run)
             return PublishResult(pr_number, head, state, "post-outcome-unknown",

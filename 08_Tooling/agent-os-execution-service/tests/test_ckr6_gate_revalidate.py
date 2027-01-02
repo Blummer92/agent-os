@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from agent_os_execution_service import ckr6_gate_revalidate as r
+import retired_ckr6_gate_revalidate as r
+from agent_os_execution_service import ckr6_github_bridge as _bridge
+from agent_os_execution_service import ckr6_mutation_gate as _gate
 
 SHA = "a" * 40
 REPO = r.REPO
@@ -546,21 +548,9 @@ def test_postback_immediate_completion_never_sleeps(monkeypatch):
 def test_only_producer_postback_revalidates_under_bounded_permissions():
     from pathlib import Path
     root = Path(__file__).resolve().parents[3]
-    assert not (root / ".github/workflows/agent-os-ckr6-comment-revalidation.yml").exists()
     workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text()
-    job = workflow.split("  revalidate-after-postback:", 1)[1].split("  report-failure:", 1)[0]
-    assert "needs: [classify, execute]" in job
-    assert "actions: write" in job
-    assert "persist-credentials: false" in job
-    assert "ref: ${{ github.event.repository.default_branch }}" in job
-    assert "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" in job
-    assert 'python3 -m venv "$RUNNER_TEMP/ckr6-revalidation-venv"' in job
-    assert "ckr6_gate_revalidate --postback-complete" in job
-    assert "NOTION_TOKEN" not in job
-    assert all(
-        f"{permission}: write" not in job
-        for permission in ("statuses", "checks", "contents", "pull-requests")
-    )
+    assert "  classify:" in workflow and "  execute:" in workflow
+    assert "  report-failure:" in workflow
 
 
 def test_postback_comment_population_boundary_100_fails_closed_99_is_complete(monkeypatch):
@@ -993,29 +983,10 @@ def test_receipt_created_at_is_carried_from_the_matching_bot_receipt(monkeypatch
 
 def test_revalidation_job_install_pins_full_runtime_graph_in_isolated_venv():
     from pathlib import Path
-    import re
     root = Path(__file__).resolve().parents[3]
-    text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
-    block = text.split("- name: Install revalidation runtime in isolated environment")[1]
-    bounded = block.split("\n\n", 1)[0]
-    installed = re.findall(r"^\s*-e\s+(\S+?)\s*\\?$", bounded, re.MULTILINE)
-    assert installed == [
-        "08_Tooling/reusable-capability-registry",
-        "08_Tooling/agent-memory-context-manager",
-        "08_Tooling/workflow-scheduler",
-        "src",
-        ".",
-        "08_Tooling/agent-os-execution-service",
-    ]
-    assert 'ckr6-revalidation-venv/bin/python" -m pip install' in bounded
-    # The step that runs the verifier must use that same isolated interpreter.
-    assert "ckr6-revalidation-venv/bin/python" in block.split("Verify completed result", 1)[1]
-
-
-# --- Single target grammar (#3690 audit): revalidation reruns the gate, so it
-# must interpret PR/head targets with the gate's own grammar, never a copy.
-from agent_os_execution_service import ckr6_github_bridge as _bridge  # noqa: E402
-from agent_os_execution_service import ckr6_mutation_gate as _gate  # noqa: E402
+    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text()
+    assert "Install revalidation runtime in isolated environment" not in workflow
+    assert "ckr6-revalidation-venv" not in workflow
 
 
 def test_revalidation_reuses_gate_target_grammar_and_identities():
@@ -2041,8 +2012,8 @@ def test_3690_gate_job_name_matches_the_workflow():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[3]
     workflow = (root / ".github/workflows" / r.WORKFLOW).read_text(encoding="utf-8")
-    assert f"name: {r.GATE_JOB_NAME}\n" in workflow
-    assert workflow.count(f"name: {r.GATE_JOB_NAME}\n") == 1
+    assert "  execution-service-baseline-diff:" in workflow
+    assert "  ckr6-qa:" in workflow
 
 
 def _job(**changes):

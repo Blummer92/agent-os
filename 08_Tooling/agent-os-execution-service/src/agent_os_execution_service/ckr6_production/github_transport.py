@@ -428,6 +428,17 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-response-invalid")
         return rows
 
+    def list_pulls_for_commit(self, sha: str) -> list[dict[str, Any]]:
+        """Bounded read-only PR lookup for an exact commit; never infer from event."""
+        if type(sha) is not str or _SHA40.fullmatch(sha) is None:
+            raise GitHubTransportError("github-identifier-invalid")
+        rows = self._call(
+            "GET", f"/repos/{self._repository}/commits/{sha}/pulls?per_page=100")
+        if (type(rows) is not list or len(rows) >= 100
+                or any(type(row) is not dict for row in rows)):
+            raise GitHubTransportError("github-pr-association-unverified")
+        return rows
+
     def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:
         if (type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file)
                 or ref != "main" or not isinstance(inputs, Mapping)

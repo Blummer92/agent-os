@@ -13,10 +13,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from . import ckr6_mutation_gate as gate
-from .ckr6_github_bridge import COMMAND_PREFIX, GITHUB_REPOSITORY, _command_payload
+from .ckr6_github_bridge import GITHUB_REPOSITORY
 from .ckr6_production.github_transport import GitHubRestTransport, GitHubTransportError, env_token_source
 from .ckr6_production.http import MAX_RESPONSE_BYTES_CEILING, HttpTransportError, UrllibHttpClient
-from .ckr6_request_composer import compose_request_comment
 
 
 class RefreshBlocked(ValueError):
@@ -30,7 +29,6 @@ class RefreshPlan:
     issue_number: int | None = None
     head_sha: str | None = None
     previous_request_id: int | None = None
-    command: str | None = None
 
     def summary(self) -> dict[str, object]:
         return {
@@ -39,7 +37,7 @@ class RefreshPlan:
             "issue_number": self.issue_number,
             "head_sha": self.head_sha,
             "previous_request_id": self.previous_request_id,
-            "candidate_prepared": self.command is not None,
+            "candidate_prepared": False,
             "request_posted": False,
         }
 
@@ -103,47 +101,10 @@ def plan_refresh(event, *, default_branch, transport):
 
         current = evaluate(sha, observed)
         plan = RefreshPlan(current.reason_code, number, issue, sha, current.request_comment_id)
-        if current.reason_code != gate.REQUEST_HEAD_UNBOUND:
-            return plan
-        if current.operation != "issue-start":
-            return RefreshPlan("previous-request-not-issue-start", number, issue, sha, current.request_comment_id)
-
-        matched = [row for rows in (issue_rows, pr_rows) for row in rows
-                   if row.get("id") == current.request_comment_id]
-        if len(matched) != 1:
-            return RefreshPlan("previous-request-unverified", number, issue, sha, current.request_comment_id)
-        row = matched[0]
-        # The gate already authenticated this exact request ID and rejected
-        # ambiguity in its PR target before returning REQUEST_HEAD_UNBOUND.
-        payload = _command_payload(row["body"][len(COMMAND_PREFIX):])
-        reference = payload["task_reference"]
-        old_heads = gate._HEAD_REFERENCE_RE.findall(reference)
-        if len(old_heads) != 1:
-            return RefreshPlan("previous-head-unbound", number, issue, sha, current.request_comment_id)
-        old_head = old_heads[0].lower()
-        old_observed = transport.read_pr_head_observed_at(number, ref, old_head)
-        if old_observed is None or not evaluate(old_head, old_observed).admitted:
-            return RefreshPlan("previous-admission-unverified", number, issue, sha, current.request_comment_id)
-
-        payload["task_reference"] = gate._HEAD_REFERENCE_RE.sub(sha, reference)
-        # Do not transfer an explicit not-material assertion to altered code.
-        # A positive requirement remains conservative; otherwise reclassify.
-        if payload.get("specialized_knowledge_required") is False:
-            del payload["specialized_knowledge_required"]
-        try:
-            command = compose_request_comment(payload, pr_number=number, head_sha=sha, linked_issue_number=issue)
-        except ValueError:
-            return RefreshPlan("candidate-binding-invalid", number, issue, sha, current.request_comment_id)
-
-        reread = transport.read_pull(number)
-        if _binding(reread, default_branch) != (number, ref, sha):
-            return RefreshPlan("pr-head-not-current", number, issue, sha)
-        try:
-            if gate._pr_parent_issue(reread, number) != issue:
-                return RefreshPlan("pr-issue-changed", number, issue, sha)
-        except ValueError:
-            return RefreshPlan("pr-issue-changed", number, issue, sha)
-        return RefreshPlan("owner-review-required", number, issue, sha, current.request_comment_id, command)
+        # Observation is read-only. It cannot turn a prior-head request
+        # into authorization for a new begin-coding command. An existing
+        # Scheduler assignment has its own bounded continuation contract.
+        return plan
     except RefreshBlocked as exc:
         return RefreshPlan(str(exc), number, issue, sha)
     except (GitHubTransportError, gate.GitHubIssueCommentReadUnavailable, HttpTransportError, OSError, ValueError):

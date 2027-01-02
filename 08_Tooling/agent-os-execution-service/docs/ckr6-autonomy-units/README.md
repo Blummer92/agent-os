@@ -184,3 +184,7 @@ If `reconcile` keeps reporting that it cannot settle that receipt (the PR head m
 3. Delete the grant ref and revoke the publish token.
 4. Keep `/var/lib/agent-os`, the receipts and the Notion create reservations. Deleting them loses the proof that a write already happened.
 5. Revert the pull request. New journal files use a new name prefix and older code ignores them.
+
+### Owner-scoped automatic CI repair (protected host)
+
+Set `AGENT_OS_CKR6_AUTO_REPAIR=enabled` once on the protected reconcile unit to have each exact-head red Validation run automatically prepare the existing in-scope Scheduler REPAIR assignment. The original sealed owner approval, current PR/issue/allowed paths, registered CI run, clean workspace, and exact repair attempt are rechecked. No owner-authored QA prompt is needed per attempt; the durable Scheduler allows at most **three** auto repairs per original approval. The next scheduled reconcile uses the existing protected host and lesson reader. Unconfigured mode stays manual; untrusted, stale, failed or unavailable evidence stays pending. This does not independently grant a publication, sign QA, or merge.

@@ -231,7 +231,7 @@ def test_missing_skipped_or_duplicate_required_step():
 
 
 def test_ckr6_gate_module_is_not_self_certifying():
-    for module in ("ckr6_mutation_gate.py", "ckr6_gate_revalidate.py"):
+    for module in ("ckr6_mutation_gate.py",):
         path = (
             "08_Tooling/agent-os-execution-service/src/"
             "agent_os_execution_service/" + module
@@ -505,7 +505,7 @@ def test_ckr6_gate_transitive_inputs_are_not_self_certifying():
 
 
 def test_ckr6_gate_import_closure_is_authority_covered(tmp_path):
-    # Recompute the live import closure of both gate entry modules in a clean
+    # Recompute the live admission import closure in a clean
     # interpreter and require every repo file it executes to be authority
     # covered. This fails (never skips) if a future dependency addition
     # reopens a self-certification path.
@@ -524,7 +524,6 @@ def test_ckr6_gate_import_closure_is_authority_covered(tmp_path):
         "import sys, os, json\n"
         "repo = os.path.abspath(sys.argv[1])\n"
         "import agent_os_execution_service.ckr6_mutation_gate\n"
-        "import agent_os_execution_service.ckr6_gate_revalidate\n"
         "files = sorted({os.path.relpath(os.path.abspath(m.__file__), repo)\n"
         "    for m in sys.modules.values()\n"
         "    if getattr(m, '__file__', None)\n"
@@ -541,7 +540,7 @@ def test_ckr6_gate_import_closure_is_authority_covered(tmp_path):
     # The closure must really contain the gate chain; a trivially empty or
     # broken closure can never satisfy this guard.
     for required in (
-        "ckr6_mutation_gate.py", "ckr6_gate_revalidate.py",
+        "ckr6_mutation_gate.py",
         "ckr6_github_bridge.py", "ckr6_github_reader.py",
     ):
         assert any(p.endswith("/" + required) for p in closure), required

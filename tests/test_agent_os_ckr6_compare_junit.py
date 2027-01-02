@@ -132,8 +132,26 @@ def test_every_reviewed_replacement_names_a_test_that_exists():
     def defined(test_id):
         module, name = test_id.split("::", 1)
         path = ROOT.joinpath(*module.split(".")[:-1], module.split(".")[-1] + ".py")
-        names = {n.name for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef)}
-        return name.split("[", 1)[0] in names
+        name = name.split("[", 1)[0]
+
+        def exports(source):
+            return any(isinstance(node, ast.FunctionDef) and node.name == name
+                       for node in source.body)
+
+        source = ast.parse(path.read_text())
+        if exports(source):
+            return True
+        # The collected test module re-exports the cases to preserve JUnit IDs.
+        for node in source.body:
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                continue
+            if not any(alias.name == "*" or (alias.asname or alias.name) == name
+                       for alias in node.names):
+                continue
+            imported = path.parent.joinpath(*node.module.split(".")).with_suffix(".py")
+            if imported.is_file() and exports(ast.parse(imported.read_text())):
+                return True
+        return False
 
     # The first entry is the older page-budget migration, whose old and new
     # parameter sets both exist only in their own revisions.

@@ -919,7 +919,7 @@ def _run_record(created_at, *, head=HEAD_SHA, branch=HEAD_BRANCH,
                 repo=REPOSITORY, number=ISSUE + 10):
     return {
         "id": 12345, "event": "pull_request",
-        "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml",
+        "path": ".github/workflows/agent-os-ckr6-hosted-refresh.yml",
         "head_sha": head, "head_branch": branch,
         "created_at": created_at,
         "repository": {"full_name": repo},

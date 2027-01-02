@@ -1262,6 +1262,76 @@ def test_unfinished_validation_is_not_reported_as_ready(host):
     assert run.reconcile()[0] == "awaiting-governed-merge"
 
 
+
+
+
+def _retained_qa_run(run):
+    """One technical-CI fixture, never a signed QA verdict."""
+    from agent_os_execution_service.ckr6_production import autonomous_service as lifecycle
+
+    qa = run.world.gh.check(lifecycle.TECHNICAL_QA_WORKFLOW_FILE, B, "success")
+    run.world.gh.jobs[qa["id"]] = [
+        {"name": name, "status": "completed", "conclusion": "success",
+         "run_attempt": qa["run_attempt"]}
+        for name in lifecycle._TECHNICAL_QA_JOBS
+    ]
+    return qa
+
+
+@pytest.mark.parametrize("evidence,expected_state,reason", [
+    ("missing", "technical-qa-pending", "ckr6-qa-run-missing"),
+    ("running", "technical-qa-pending", "ckr6-qa-run-pending"),
+    ("failure", "technical-qa-failed", "ckr6-qa-run-failed"),
+    ("skipped-job", "technical-qa-pending", "ckr6-qa-jobs-unverified"),
+    ("stale-attempt", "technical-qa-pending", "ckr6-qa-jobs-unverified"),
+    ("missing-attempt", "technical-qa-pending", "ckr6-qa-run-unverified"),
+    ("wrong-run", "technical-qa-pending", "ckr6-qa-run-missing"),
+])
+def test_retained_exact_head_ci_is_actually_consumed_before_merge_handoff(
+        host, monkeypatch, evidence, expected_state, reason):
+    run = host()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    qa = _retained_qa_run(run)
+    qa_file = "agent-os-ckr6-mutation-gate.yml"
+    if evidence == "missing":
+        run.world.gh.checks.pop((qa_file, B))
+        original = run.world.gh.workflow_runs
+        monkeypatch.setattr(run.world.gh, "workflow_runs", lambda file, query: (
+            [] if file == qa_file else original(file, query)
+        ))
+    elif evidence == "running":
+        qa.update(status="in_progress", conclusion=None)
+    elif evidence == "failure":
+        qa["conclusion"] = "failure"
+    elif evidence == "skipped-job":
+        run.world.gh.jobs[qa["id"]][0]["conclusion"] = "skipped"
+    elif evidence == "stale-attempt":
+        qa["run_attempt"] += 1
+    elif evidence == "missing-attempt":
+        qa.pop("run_attempt")
+    elif evidence == "wrong-run":
+        qa["path"] = ".github/workflows/unrelated.yml"
+    run.world.tick()
+    result = run.reconcile()
+    assert result[0] == expected_state and result[1].startswith(reason), result
+    assert len(run.launches()) == 1  # technical CI never authorizes a retry
+    assert run.writes() == (0, 0)  # no Notion publication or activation
+
+
+def test_retained_exact_head_ci_pass_releases_only_after_signed_qa(host):
+    run = host()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    # Technical CI cannot mint a signed verdict.
+    _retained_qa_run(run)
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    run.world.tick()
+    assert run.reconcile()[0] == "awaiting-governed-merge"
+
+
 def test_the_required_validation_jobs_are_the_ones_the_gate_needs():
     """A renamed or added job would otherwise be read as advisory."""
     import yaml
@@ -1271,7 +1341,7 @@ def test_the_required_validation_jobs_are_the_ones_the_gate_needs():
     root = Path(__file__).resolve().parents[3]
     jobs = yaml.safe_load((root / ".github/workflows/agent-os-validation.yml").read_text())["jobs"]
     gate = jobs["aggregate-gate"]
-    assert gate["name"] == lifecycle._AGGREGATE_GATE_JOB
+    assert gate["name"] == "Agent OS aggregate gate"
     # The aggregate job is renamed only on a scheduled run, which no pull request has.
     names = {jobs[need]["name"] for need in gate["needs"] if need != "validate"}
     assert "'Run aggregate validation'" in jobs["validate"]["name"]

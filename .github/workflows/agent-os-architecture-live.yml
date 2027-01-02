@@ -21,6 +21,8 @@ on:
       - 'scripts/agent_os_architecture_*'
       - 'scripts/pyan3_advisory.py'
       - 'tests/test_agent_os_architecture_*'
+      - 'docs/architecture/overlay/model/**'
+      - 'docs/architecture/overlay/CKR6_MUTATION_GATE_CALLER_MAP.md'
       - '.github/workflows/agent-os-architecture-live.yml'
   push:
     # Every main commit, so the published snapshot can match main exactly.
@@ -97,6 +99,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/likec4-check"
           cp "$RUNNER_TEMP/linked-architecture/architecture.c4" "$RUNNER_TEMP/likec4-check/"
           npx --yes "likec4@${LIKEC4_VERSION}" validate "$RUNNER_TEMP/likec4-check"
+      - name: Validate and build linked LikeC4 overlay preview
+        run: |
+          set -euo pipefail
+          npx --yes "likec4@${LIKEC4_VERSION}" validate --max-warnings 0 docs/architecture/overlay/model
+          npx --yes "likec4@${LIKEC4_VERSION}" build --base ./ -o "$RUNNER_TEMP/ckr6-overlay-preview" docs/architecture/overlay/model
+      - name: Upload source-linked LikeC4 overlay preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-likec4-overlay-${{ env.SOURCE_COMMIT }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-overlay-preview/
+          if-no-files-found: error
+          retention-days: 7
       - name: Collect verified CKR6 run receipts (read-only, never blocks)
         env:
           GITHUB_TOKEN: ${{ github.token }}

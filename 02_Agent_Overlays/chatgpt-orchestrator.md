@@ -44,7 +44,7 @@ See `08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md`.
 
 This is an orchestrator operating rule, **not** a mechanically enforced
 native ChatGPT tool hook. Do not claim the GitHub MCP tool is exclusive or
-that the landing-only mutation gate prevents earlier writes. Do not
+that repository instructions mechanically intercept earlier writes. Do not
 introduce a ChatGPT host, custom MCP server, Claude, or Pilot.
 
 ### Before opening a Draft through GitHub MCP (#3722)
@@ -56,107 +56,29 @@ Before calling GitHub MCP to create the Draft, run the existing [Variant B repor
 Revalidate the approved head, base, primary issue, and exact title/body after the checks; if any changed, stop and recheck. Call the existing GitHub MCP create operation once with `draft: true`, and read back the new PR's Draft state, head, base, and body. If the write outcome is uncertain, reconcile by readback before considering another create. If the preflight is unavailable or fails, do not call create. This is an Orchestrator caller rule, not a native GitHub MCP hook. Existing Actions checks remain unchanged.
 
 
-### CKR6 exact-head handoff after GitHub MCP PR publication (#3722 / #4254)
+### CKR6 after GitHub MCP PR publication (#4570)
 
-An issue-start CKR6 result obtained before coding is task-start guidance only; it
-cannot satisfy the later **PR-head** mutation gate. Creating a correctly linked
-Draft is therefore not a completed publication handoff until the caller has
-also attempted its exact-head CKR6 follow-through. The same obligation recurs
-when that caller publishes a different commit on an existing PR.
+An admitted task-start CKR6 preflight remains guidance for the authorized
+mission, not a merge or write grant. Publishing a new PR head does **not**
+require a new post-commit keyword preflight. The redundant CKR6 mutation
+landing gate and its comment-driven rerun were retired under #4570.
 
-1. After the successful native GitHub MCP PR create (or push), independently
-   read back the current open PR, its full 40-hex head SHA, base, and canonical
-   non-closing linked issue. Reuse the existing primary-PR linkage admission.
-   Refuse missing, ambiguous, wrong, or changed linkage; never turn PR prose
-   into a new owner authorization.
-2. The mutation gate requires a trusted GitHub Actions **first observation** of
-   that exact PR head before the owner request. If it has not been observed,
-   leave the handoff pending and perform a bounded readback; do not post a
-   prematurely dated request, guess an observation timestamp, or claim a pass.
-3. Independently check the existing issue and top-level PR Conversation request
-   records before writing. If the newest applicable, unedited, owner-authored
-   CKR6 request already names this PR and exact head, reconcile its pending
-   response rather than posting another request. A missing or uncertain write
-   must be reconciled by readback, never blindly retried.
-4. If no matching request exists and the connected GitHub MCP identity is the
-   approved owner, use the existing
-   `ckr6_request_composer.compose_request_comment` grammar to prepare one
-   `issue-start` request with `issue_number` equal to the PR Conversation
-   target, `task_reference` naming exactly the PR number and full current
-   head, and the verified linked issue and honest scoped hints. Post once
-   through `add_comment_to_issue`; a GitHub Actions bot comment is not a
-   substitute for the required owner-authored request.
-5. Independently reread the created request record and consume only its
-   authenticated, correlated bridge result through the existing R07 consumer.
-   Recheck the current head and existing CKR6 mutation gate. A blocked,
-   unanswered, ambiguous, stale, or unavailable result is a reported **CKR6
-   pending/blocked** handoff, not a successful publication, coding grant,
-   merge grant, or general code-quality failure. Check whether the existing
-   postback revalidation reran the gate; do not interpret an old red run as a
-   verdict on the new request.
-6. A subsequent PR head always requires a distinct exact-head request and
-   result. Keep the original task authorization and linked issue; do not copy a
-   prior SHA's receipt to a new commit. Do not ask the owner to manually repeat
-   a handoff this already authorized caller can carry out.
+After a successful Draft creation or commit publication, independently read
+back the exact current PR head, base, canonical issue linkage, and changed
+scope. Continue the still-authorized mission through its existing exact-head
+validation, independent QA, original grant, and protected-write checks.
+A changed head invalidates head-bound CI and review evidence, but does not
+invalidate unchanged task-start lesson guidance or create a new owner-comment
+requirement. Failed repairs still require the separate CKR6 failed-repair
+re-entry for the actual failed attempt. Selected lesson text still reaches
+the receiving coding session through the existing verified delivery contract.
+Do not equate a selected lesson or a green CKR6 result with delivery, use, QA,
+or authority.
 
-### Per-head CKR6 state machine for PR creation and later pushes
-
-Treat **the PR number plus full current head SHA** as the lifecycle identity,
-not merely the PR number. A newly opened Draft with head A and a synchronized
-Draft with head B are two different CKR6 landing obligations. The first
-task-level `issue-start` request on the linked issue is not a PR-head receipt.
-
-- `new-head-unobserved`: PR A or B exists, but the gate's first trusted Actions
-  observation of that specific SHA is not yet available. Keep the handoff
-  pending, check the existing gate run with a finite retry budget and do not
-  post before the strict observation-time boundary.
-- `request-needed`: the current head is observed, no admissible owner-authored
-  request exists for that exact PR/head, and the original scope/linked issue
-  remains valid. Post **one** bound `issue-start` request using the existing
-  connected-GitHub-MCP owner identity and canonical request composer.
-- `request-outstanding`: the exact-head owner request exists, but a
-  single correlated trusted result has not yet appeared. Reconcile the
-  existing request/comment and any uncertain dispatch; do not create a
-  competing request to hurry CI along.
-- `result-received`: the authenticated, unedited result postdates its
-  corresponding request and matches the exact thread, operation and request
-  identity. The existing `revalidate-after-postback` workflow must rerun
-  the existing exact-head mutation gate when necessary; independently
-  read back its latest completed attempt.
-- `admitted-current-head`: only a fresh canonical gate decision admitting
-  this exact current head is green for CKR6. Report other CI checks
-  separately. An older green check for A is **never** green for B.
-- `blocked-current-head`: incomplete/insufficient/forged/ambiguous
-  evidence, wrong linkage, revoked authorization, changed scope, unavailable
-  verification, or a confirmed failed current-head gate is a fail-closed
-  stop. Do not reinterpret it as success or bypass the gate.
-
-On every observed `pull_request.opened`, `pull_request.synchronize`, or a
-head-changing publish performed by this caller: recheck the *live* head and
-follow this same state machine. A `pull_request.edited`, a repeated delivery
-of the same SHA, a CI rerun, or a CKR6 bot result **does not** by itself
-justify a second request; independently recheck linkage/currentness and
-reconcile or rerun the existing gate instead. For example, head A must have
-its own owner request and result; publishing head B makes A's success stale,
-requires a distinct request and result for B, and only B's gate decision
-counts toward landing. If C supersedes B before its result, do not certify
-C with B's receipt.
-
-Before claiming this flow automatic for all PRs, prove a hosted A→B test in
-which the protected #4254 dispatcher wakes on each head, original scope and
-owner provenance are independently verified, each SHA has exactly one
-durably reconciled request, and both gate decisions are read back. Until
-the trusted dispatcher is actually installed, the above procedure applies
-to the **active Orchestrator caller only**; arbitrary GitHub pushes cannot
-be intercepted by this repository's instructions. Never move a personal
-owner token into a read-only observer or PR-controlled job.
-
-This binds the **existing connected-GitHub-MCP Orchestrator caller procedure**
-only. It cannot intercept arbitrary native GitHub clients or install the
-separately protected trusted event dispatcher described in #4254. System-wide
-unattended producer deployment requires its original authenticated approval,
-owner-credential isolation, durable reconciliation and hosted two-head
-qualification; the read-only Actions observer must not gain a write token.
+This is a caller procedure, not proof of native ChatGPT asynchronous dispatch.
+The native-host continuation gap remains owned by #3485. The existing #4254
+protected producer and independently authenticated original engineering grant
+remain separate from the retired landing-only comment/recency gate.
 
 ### Trusted direct CKR6 producer is a separate admitted route (#4254)
 
@@ -297,7 +219,7 @@ CKR6 is the lesson preflight. These are its names, in order. Procedure detail st
 | Operation | Interface | Trigger and target | Actor | Outcomes |
 |---|---|---|---|---|
 | Issue-start preflight | `operation: issue-start` on `/agent-os ckr6`, or in-process `plan_lesson_preflight` | Before the first substantial hypothesis; the issue or PR thread for the task | ChatGPT Orchestrator decides; the request comment is posted in the GitHub Service Agent role | `sufficient` or `not-needed` admits; `unavailable-safe-fallback` admits on the in-process interface only; `insufficient`, `manual-review`, or no trusted result stops |
-| Exact-head follow-through | A further `issue-start` naming the PR and full head; not a separate operation | After Draft PR creation and after each new head, once Actions has observed that head | Same as above | Consumed by the exact-head mutation gate; an earlier head's result never applies |
+| PR-head validation | Existing authoritative aggregate and independent QA | After Draft PR creation and each new head | GitHub Service Agent / QA | Exact-head checks remain required; no repeated CKR6 issue-start comment |
 | Begin-coding admission | `/agent-os begin-coding` selector, a separate workflow | After an admitted issue-start result, before a protected host starts a coder; the Draft PR conversation | Repository owner posts the selector; the protected runtime consumes it | Receipt or refusal; the receipt grants nothing. The connector-only ChatGPT route does not use it |
 | Failed-repair re-entry | `operation: failed-repair` with an `attempt_id` | After each failed attempt, before the next hypothesis or mutation | Same as issue-start | Retry is admitted or blocked by the retry boundary plan for that exact attempt |
 

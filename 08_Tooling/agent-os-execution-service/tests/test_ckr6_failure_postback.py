@@ -173,6 +173,31 @@ def test_reporter_fallback_matches_bridge_fallback_exactly(
     assert reporter.parse_result_comment(bridge_comment)["request_comment_id"] == request_comment_id
 
 
+@pytest.mark.parametrize(
+    "raw", [
+        '{"a":1,"a":2}',  # Duplicate keys must not be silently normalized.
+        '{"a": 1}',      # Noncompact JSON is not a canonical receipt.
+        '{"b":1,"a":2}',  # Canonical ordering is required.
+        '{"a":"\\u00e9"}',  # Canonical UTF-8 is not ASCII-escaped.
+        '{"a":NaN}',     # Nonfinite JSON values are forbidden.
+    ],
+)
+def test_both_ckr6_receipt_parsers_reject_noncanonical_json(raw):
+    body = bridge.CKR6_RESULT_MARKER + "\n" + raw
+    for parse in (bridge.parse_ckr6_result_comment, reporter.parse_result_comment):
+        with pytest.raises(ValueError):
+            parse(body)
+
+
+def test_both_ckr6_receipt_parsers_accept_canonical_unicode_json():
+    payload = {"a": "é", "z": 1}
+    body = bridge.CKR6_RESULT_MARKER + "\n" + json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
+    assert bridge.parse_ckr6_result_comment(body) == payload
+    assert reporter.parse_result_comment(body) == payload
+
+
 def test_cli_main_posts_and_returns_zero(transport, tmp_path, monkeypatch):
     event_path = tmp_path / "event.json"
     event_path.write_text(json.dumps(_event()), encoding="utf-8")
@@ -636,8 +661,7 @@ def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
     yaml = pytest.importorskip("yaml")
     document = yaml.safe_load(_workflow_text())
     assert set(document["jobs"]) == {
-        "classify", "execute", "report-failure", "revalidate-after-postback",
-        "native-assessment",
+        "classify", "execute", "report-failure", "native-assessment",
     }
     assert document["permissions"] == {"contents": "read"}
     assert "permissions" not in document["jobs"]["classify"]
@@ -650,17 +674,6 @@ def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
     job = document["jobs"]["report-failure"]
     assert job["needs"] == ["classify", "execute"]
     assert job["permissions"] == expected_postback_permissions
-    # The post-result revalidator is separate from the credential-bearing execute
-    # job: it alone may write Actions, and it reads issues and pull requests only.
-    revalidator = document["jobs"]["revalidate-after-postback"]
-    assert revalidator["needs"] == ["classify", "execute"]
-    assert revalidator["permissions"] == {
-        "actions": "write",
-        "contents": "read",
-        "issues": "read",
-        "pull-requests": "read",
-    }
-    assert "NOTION_TOKEN" not in str(revalidator)
     assert "actions" not in document["jobs"]["execute"]["permissions"]
     # The opt-in assessment is a separate owner-gated advisory readback.
     # It is not an authority extension of CKR6 failure postback.

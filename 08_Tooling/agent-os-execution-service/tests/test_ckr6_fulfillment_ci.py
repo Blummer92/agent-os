@@ -109,7 +109,7 @@ MISSING = object()
 
 
 def _runs(head=HEAD, validation_conclusion="success", extra=(), attempt=ATTEMPT):
-    gate = {"id": 800, "path": ".github/workflows/agent-os-ckr6-mutation-gate.yml", "event": "pull_request",
+    gate = {"id": 800, "path": ".github/workflows/agent-os-ckr6-hosted-refresh.yml", "event": "pull_request",
             "head_sha": head, "head_branch": BRANCH, "repository": {"full_name": REPOSITORY},
             "pull_requests": [{"number": PR}], "created_at": "2026-11-11T09:00:00Z",
             "status": "completed", "conclusion": "failure", "run_attempt": 1}

@@ -178,7 +178,7 @@ class AuthenticatedQAOutcomeReader:
             signed = self._record(task_id)
             if (type(signed) is not dict or set(signed) != {"payload", "mac"}
                     or type(signed["payload"]) is not dict
-                    or set(signed["payload"]) != _FIELDS
+                    or set(signed["payload"]) not in (_FIELDS, _FIELDS | {"repair_findings"})
                     or type(signed["mac"]) is not str
                     or _MAC.fullmatch(signed["mac"]) is None):
                 return None
@@ -257,6 +257,7 @@ class AuthenticatedQAOutcomeReader:
                 issue_number=payload["issue_number"], pr_number=payload["pr_number"],
                 head_sha=payload["head_sha"], event_id=payload["event_id"],
                 candidate=deepcopy(payload["candidate"]),
+                repair_findings=deepcopy(payload.get("repair_findings")),
                 qa_verdict=payload["verdict"],
                 qa_evidence_id=(f"qa-run:{payload['qa_run_id']}."
                                 f"{payload['qa_run_attempt']}:{payload['qa_job_id']}"),
@@ -328,7 +329,7 @@ def sign_independent_qa_result(
         job = read_job(qa_job_id)
         assessment = read_independent_assessment(task_id)
         if (type(assessment) is not dict
-                or set(assessment) != {
+                or set(assessment) - {"repair_findings"} != {
                     "assignment_id", "repository", "issue_number", "pr_number", "head_sha",
                     "qa_run_id", "qa_job_id", "finding_candidate", "qualified",
                     "verdict",
@@ -344,6 +345,8 @@ def sign_independent_qa_result(
                 or assessment.get("qualified") is not True
                 or type(assessment.get("verdict")) is not str
                 or assessment.get("verdict") not in _VERDICTS
+                or ("repair_findings" in assessment
+                    and (assessment["verdict"] != "fail" or type(assessment["repair_findings"]) is not list))
                 or assessment.get("finding_candidate") != candidate
                 or not _raw_github_run_matches(
                     run, run_id=qa_run_id, workflow_id=trusted_workflow_id,
@@ -373,6 +376,8 @@ def sign_independent_qa_result(
             "qa_job_id": qa_job_id,
             "candidate": candidate,
             "verdict": assessment["verdict"],
+            **({"repair_findings": deepcopy(assessment["repair_findings"])}
+               if "repair_findings" in assessment else {}),
         }
         encoded = json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,

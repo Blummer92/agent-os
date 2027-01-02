@@ -476,13 +476,13 @@ def prepare_assignment(service: Any, *, proposal: ScopedTaskApproval, worker_req
 
 
 # ------------------------------------------------------------------ CI repair
-def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[str, object]:
-    """One owner confirmation approves one repair of one failed Validation run.
+def prepare_repair(service: Any, *, run_id: str, confirm: str | None,
+                   automatic: bool = False) -> dict[str, object]:
+    """Prepare one verified failed-CI repair under an existing owner approval.
 
-    Without ``confirm`` it only says what would be approved. The confirmation
-    names the run attempt, the failed head, the request and the coding approval,
-    so a later failure needs its own. It replaces the installed assignment with
-    the repair; nothing is launched here.
+    Manual confirmation stays the default. An enabled trusted reconcile unit
+    may reuse the still-current original approval for at most three in-scope
+    repairs, without minting a new owner decision or executing the worker here.
     """
     from .autonomous_service import VALIDATION_WORKFLOW_FILE
     from .ci_failure_source import TrustedCIFailureSource
@@ -490,6 +490,8 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
     from workflow_scheduler.models import TaskStatus
 
     _require(type(run_id) is str and run_id.isdigit(), "ckr6-repair-run-invalid")
+    _require(type(automatic) is bool and not (automatic and confirm is not None),
+             "ckr6-auto-repair-mode-invalid")
     with _provisioning_lock(), _scheduler() as repository:
         installed = _required_assignment()
         claim = installed.scheduler_claim
@@ -558,6 +560,28 @@ def prepare_repair(service: Any, *, run_id: str, confirm: str | None) -> dict[st
             # owner replaced by confirming a newer run.
         task = repository.get_task(request.task_id)
         _require(task is None or task.status is TaskStatus.DRAFT, "ckr6-repair-already-used")
+        if automatic:
+            # An original owner grant is necessary, but no new grant is minted.
+            # A durable Scheduler record caps automatic repairs across retries.
+            reason = "ckr6-auto-repair:" + installed.task_approval_id
+            attempts = sum(
+                1 for row in repository.list_workflows()
+                for candidate in repository.list_workflow_tasks(row["workflow_id"])
+                if candidate.action == "coding-worker:repair"
+                and (registered := repository.get_approval_request(candidate.id)) is not None
+                and registered.reason == reason
+            )
+            already_auto = (
+                task is not None and task.status is TaskStatus.DRAFT
+                and (recorded := repository.get_approval_request(task.id)) is not None
+                and recorded.reason == reason
+            )
+            _require(already_auto or (task is None and attempts < 3),
+                     "ckr6-auto-repair-attempt-limit")
+            _register(repository, planned, service._clock(), reason)
+            _write_assignment(planned)
+            return {"state": "auto-repair-already-prepared" if already_auto
+                    else "auto-repair-prepared", **answer}
         if confirm is None:
             return {"state": "repair-awaiting-confirmation", **answer}
         _require(confirm == identity, "ckr6-repair-confirmation-mismatch")
