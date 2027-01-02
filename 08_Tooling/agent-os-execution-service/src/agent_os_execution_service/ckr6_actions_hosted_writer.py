@@ -57,6 +57,9 @@ from .lesson_publication_review import _jaccard
 
 PROVIDER_CREDENTIAL_ENV = "AGENT_OS_CKR6_PROVIDER_CREDENTIAL"
 OPENAI_CREDENTIAL_ENV = "CKR4_MODEL_API_KEY"
+HOSTED_WRITER_ENABLED_ENV = "AGENT_OS_CKR6_HOSTED_WRITER_ENABLED"
+PROTECTED_HOST_ENABLED_ENV = "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED"
+REPAIR_ATTEMPT_ENV = "AGENT_OS_CKR6_REPAIR_ATTEMPT"
 OPENAI_MODEL_ENV = "AGENT_OS_HOSTED_WRITER_MODEL"
 OPENAI_DEFAULT_MODEL = "gpt-6-astra"
 _MAX_JSON_BYTES = 1024 * 1024
@@ -1620,8 +1623,10 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
 
 
 def _provider_credentials() -> tuple[str, str]:
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    # Blank (whitespace-only) credentials are missing, not present: they
+    # must classify as credential-missing, never preflight-ok/unavailable.
+    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "").strip()
+    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "").strip()
     if not credential and not openai_credential:
         raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
     return credential, openai_credential
@@ -1644,35 +1649,89 @@ def _lesson_challenge_sink() -> tuple[list[dict], Callable]:
     return lesson_challenges, challenge_sink
 
 
-
 def hosted_writer_readiness(*, enabled: bool, anthropic_present: bool,
-                            openai_present: bool, protected_host_enabled: bool = False
+                            openai_present: bool,
+                            protected_host_enabled: bool = False,
+                            repair_attempt: bool = False
                             ) -> dict[str, object]:
     """Secret-free eligibility classification, not proof of execution.
 
     Callers supply presence booleans, never credential values. Provider and
     claim preflight remain authoritative after this advisory classification.
+
+    Precedence (matching the prewrite workflow's job gating): a selected
+    protected lane wins over hosted-writer state, because claim-bound-coding
+    runs on the protected host regardless of hosted enablement/credential.
+    "Selected" is configuration only -- it does not prove a protected host
+    is provisioned, available, or executed; hosted blockers are still
+    listed so the selection never masks them. Repair attempts are excluded
+    from the protected lane (the workflow's ` repair=` exclusion), so a
+    repair attempt falls through to hosted classification. The provider is
+    named only when eligible for preflight; in every other state it is
+    None so readiness never discloses which credential is configured.
     """
-    if type(enabled) is not bool or type(anthropic_present) is not bool or type(openai_present) is not bool or type(protected_host_enabled) is not bool:
+    flags = (enabled, anthropic_present, openai_present,
+             protected_host_enabled, repair_attempt)
+    if any(type(flag) is not bool for flag in flags):
         raise ValueError("hosted-writer-readiness-input-invalid")
-    if protected_host_enabled:
+    blockers = []
+    if not enabled:
+        blockers.append("hosted-writer-disabled")
+    if not (anthropic_present or openai_present):
+        blockers.append("hosted-writer-provider-credential-missing")
+    protected_selected = protected_host_enabled and not repair_attempt
+    if protected_selected:
         reason = "hosted-writer-protected-lane-selected"
-    elif not enabled:
-        reason = "hosted-writer-disabled"
-    elif not (anthropic_present or openai_present):
-        reason = "hosted-writer-provider-credential-missing"
+    elif blockers:
+        reason = blockers[0]
     else:
         reason = "hosted-writer-preflight-required"
+    eligible = reason == "hosted-writer-preflight-required"
     return {
         "status": reason,
-        "eligible_for_preflight": reason == "hosted-writer-preflight-required",
-        "provider": ("claude-coding-host" if anthropic_present else
-                     "openai-responses" if openai_present else None),
+        "eligible_for_preflight": eligible,
+        "provider": (("claude-coding-host" if anthropic_present
+                      else "openai-responses") if eligible else None),
+        "hosted_blockers": blockers,
+        "protected_lane_selected": protected_selected,
+        "repair_attempt": repair_attempt,
         "claim_reserved": False,
         "worker_executed": False,
         "publication_authorized": False,
         "merge_authorized": False,
     }
+
+
+def _env_flag(name: str) -> bool:
+    """Workflow-variable flag: exact 'true' enables, anything else refuses.
+
+    Mirrors the workflow's `vars.X == 'true'` gating; unset/'false' is off,
+    any other value is a configuration error, never silently enabled.
+    """
+    value = os.getenv(name, "")
+    if value == "true":
+        return True
+    if value in ("", "false"):
+        return False
+    raise HostedWriterBlocked("hosted-writer-readiness-input-invalid")
+
+
+def _cli_readiness(args: argparse.Namespace) -> dict:
+    """Classify readiness from the environment; presence only, never values.
+
+    The single classification source the prewrite workflow consumes
+    (hosted-disabled-notice and hosted-preflight). Credential values are
+    read only to test non-blank presence and are never emitted. This
+    reserves no claim and executes nothing; `preflight` remains the
+    authoritative gate before any claim.
+    """
+    return hosted_writer_readiness(
+        enabled=_env_flag(HOSTED_WRITER_ENABLED_ENV),
+        anthropic_present=bool(os.getenv(PROVIDER_CREDENTIAL_ENV, "").strip()),
+        openai_present=bool(os.getenv(OPENAI_CREDENTIAL_ENV, "").strip()),
+        protected_host_enabled=_env_flag(PROTECTED_HOST_ENABLED_ENV),
+        repair_attempt=_env_flag(REPAIR_ATTEMPT_ENV),
+    )
 
 
 def _cli_preflight(args: argparse.Namespace) -> dict:
@@ -3495,6 +3554,7 @@ def main(argv: list[str] | None = None) -> int:
     required(sub.add_parser("publish"), "--event",
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
+    sub.add_parser("readiness")
     gf = sub.add_parser("guidance-fetch")
     required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
@@ -3508,6 +3568,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
                   "preflight": _cli_preflight,
+                  "readiness": _cli_readiness,
                   "guidance-fetch": _cli_guidance_fetch,
                   "publish": _cli_publish, "canary": _cli_canary,
                   "provider-probe": _cli_provider_probe,
