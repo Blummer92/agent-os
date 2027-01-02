@@ -52,6 +52,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"accepted={'true' if payload['status'] == 'accepted' else 'false'}\n")
               output.write(f"is_discovery={'true' if payload['reason'] == 'accepted-discovery-envelope' else 'false'}\n")
+              output.write(f"is_resume={'true' if payload['reason'] == 'accepted-envelope' else 'false'}\n")
               output.write(f"is_codespace_implementation={'true' if payload['reason'] == 'accepted-codespace-implementation-envelope' else 'false'}\n")
           PY
 
@@ -674,7 +675,7 @@ jobs:
 
       - name: Resume admitted validation-only Scheduler operation on Codespaces
         id: codespaces_resume
-        if: ${{ steps.transport.outputs.accepted == 'true' && steps.route.outputs.preferred == 'codespaces' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && steps.codespaces_discovery.outputs.selected != 'true' && steps.transport.outputs.is_codespace_implementation != 'true' }}
+        if: ${{ steps.transport.outputs.is_resume == 'true' && steps.transport.outputs.accepted == 'true' && steps.route.outputs.preferred == 'codespaces' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
           AGENT_OS_CHECKPOINT_STORE_ROOT: ${{ vars.AGENT_OS_CHECKPOINT_STORE_ROOT }}
