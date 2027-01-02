@@ -14,30 +14,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Sequence
-
-
-@dataclass(frozen=True, slots=True)
-class CodespacesOperation:
-    """One CLI adapter shared by the existing distinct Codespaces consumers.
-
-    This only parses the fixed workflow arguments. Each operation retains its
-    original ingress, authorization, remote transport and result ownership.
-    """
-
-    description: str | None
-    outputs: tuple[str, ...]
-    execute: Callable[[argparse.Namespace], None]
-
-    def run(self, argv: Sequence[str] | None = None) -> int:
-        parser = argparse.ArgumentParser(description=self.description)
-        parser.add_argument("--transport", type=Path, required=True)
-        for option in self.outputs:
-            parser.add_argument(f"--{option}", type=Path, required=True)
-        self.execute(parser.parse_args(argv))
-        return 0
+from typing import Any, Sequence
+from importlib import import_module
+import sys
 
 
 def write_codespaces_json(path: Path, payload: object) -> None:
@@ -106,21 +86,30 @@ def _execute_route_cli(args: argparse.Namespace) -> None:
     print(json.dumps(route, sort_keys=True))
 
 
-# The workflow-visible main is the same bound CodespacesOperation.main used
-# by the other Codespaces transports, not a second CLI implementation.
-ROUTE_OPERATION = CodespacesOperation(__doc__, ("route-output",), _execute_route_cli)
+# Fixed names only; no caller-defined imports or commands.
+OPERATIONS = {
+    "route": ("", "_execute_route_cli", ("route-output",)),
+    "diagnostic": ("codespaces_diagnostic", "_execute_diagnostic_cli", ("route-output", "result-output")),
+    "dev-validation": ("dev_validation_codespaces", "_execute_dev_validation_cli", ("route-output", "result-output")),
+    "discovery": ("discovery_codespaces", "_execute_discovery_cli", ("route-output", "result-output")),
+    "resume": ("governed_resume_codespaces", "_execute_resume_cli", ("result-output",)),
+}
 
 
-def main(
-    argv: Sequence[str] | None = None, *,
-    operation: CodespacesOperation | None = None,
-) -> int:
-    """The sole CLI main for all fixed Codespaces operations.
-
-    Individual modules expose their existing python -m entry, passing a
-    fixed operation object; no operation creates a second main or dispatcher.
-    """
-    return (ROUTE_OPERATION if operation is None else operation).run(argv)
+def main(argv: Sequence[str] | None = None) -> int:
+    """One executable entrypoint for the existing Codespaces operations."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="operation", required=True)
+    for name, (_, _, outputs) in OPERATIONS.items():
+        child = commands.add_parser(name)
+        child.add_argument("--transport", type=Path, required=True)
+        for output in outputs:
+            child.add_argument(f"--{output}", type=Path, required=True)
+    args = parser.parse_args(argv)
+    module, handler, _ = OPERATIONS[args.operation]
+    target = import_module(f".{module}", __package__) if module else sys.modules[__name__]
+    getattr(target, handler)(args)
+    return 0
 
 
 if __name__ == "__main__":

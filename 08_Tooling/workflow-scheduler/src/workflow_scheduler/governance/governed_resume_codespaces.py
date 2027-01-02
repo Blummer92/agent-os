@@ -22,7 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from .codespaces_first_route import CodespacesOperation, main as codespaces_main, write_codespaces_json
+from .codespaces_first_route import write_codespaces_json
 from .dev_validation_codespaces import (
     _run,
     resolve_current_codespace,
@@ -277,12 +277,3 @@ def _execute_resume_cli(args: argparse.Namespace) -> None:
     write_codespaces_json(args.result_output, result)
     print(json.dumps({"dispatch_status": result["dispatch_status"],
                       "dispatch_reason": result["dispatch_reason"]}))
-
-
-OPERATION = CodespacesOperation(
-    __doc__, ("result-output",), _execute_resume_cli
-)
-
-
-if __name__ == "__main__":
-    raise SystemExit(codespaces_main(operation=OPERATION))

@@ -546,7 +546,7 @@ jobs:
         if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.codespaces_first_route \
+            python -m workflow_scheduler.governance.codespaces_first_route route \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/route.json"
           python - <<'PY'
@@ -604,7 +604,7 @@ jobs:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.codespaces_diagnostic \
+            python -m workflow_scheduler.governance.codespaces_first_route diagnostic \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-diagnostic-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -627,7 +627,7 @@ jobs:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.dev_validation_codespaces \
+            python -m workflow_scheduler.governance.codespaces_first_route dev-validation \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -649,7 +649,7 @@ jobs:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.discovery_codespaces \
+            python -m workflow_scheduler.governance.codespaces_first_route discovery \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-discovery-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -684,7 +684,7 @@ jobs:
           AGENT_OS_LEASE_DIRECTORY: ${{ vars.AGENT_OS_LEASE_DIRECTORY }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.governed_resume_codespaces \
+            python -m workflow_scheduler.governance.codespaces_first_route resume \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
 

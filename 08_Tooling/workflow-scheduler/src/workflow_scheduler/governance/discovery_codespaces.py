@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._stdout_frame import extract_framed_payload
-from .codespaces_first_route import CodespacesOperation, main as codespaces_main, write_codespaces_json
+from .codespaces_first_route import write_codespaces_json
 from .dev_validation_codespaces import (
     APPROVED_CODESPACE_PROFILE_ID,
     _CODESPACE_NAME_RE,
@@ -317,12 +317,3 @@ def _execute_discovery_cli(args: argparse.Namespace) -> None:
         result = {"discovery": None, "codespaces_capable": False}
     write_codespaces_json(args.result_output, result)
     print(json.dumps(route, sort_keys=True))
-
-
-OPERATION = CodespacesOperation(
-    __doc__, ("route-output", "result-output"), _execute_discovery_cli
-)
-
-
-if __name__ == "__main__":
-    raise SystemExit(codespaces_main(operation=OPERATION))

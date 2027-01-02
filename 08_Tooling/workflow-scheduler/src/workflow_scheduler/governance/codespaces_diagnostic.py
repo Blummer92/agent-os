@@ -695,12 +695,3 @@ def _execute_diagnostic_cli(args: argparse.Namespace) -> None:
         )
         evidence = _attach_invocation_metadata(evidence, started_at=started_at)
         codespaces_cli.write_codespaces_json(args.result_output, {"diagnostic": evidence})
-
-
-OPERATION = codespaces_cli.CodespacesOperation(
-    __doc__, ("route-output", "result-output"), _execute_diagnostic_cli
-)
-
-
-if __name__ == "__main__":
-    raise SystemExit(codespaces_cli.main(operation=OPERATION))
