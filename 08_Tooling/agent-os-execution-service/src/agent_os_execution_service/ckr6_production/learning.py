@@ -29,6 +29,14 @@ REVISE_EXISTING_LESSON = "revise-existing-lesson"
 LINK_EXISTING_LESSON = "link-existing-lesson"
 NO_LESSON_WARRANTED = "no-lesson-warranted"
 HOLD = "hold"
+# Single source for the failed-QA hold contract shared by the staged
+# proposal (_failed_qa_held_outcome) and its label (lesson_decision).
+_HOLD_PENDING_REPAIR = "hold-pending-repair"
+_FAILED_QA_REASON = "failed-qa-awaiting-repair-and-passing-re-qa"
+
+
+def _str_reason_codes(source: Mapping[str, object]) -> list[str]:
+    return [r for r in (source.get("reason_codes") or ()) if type(r) is str]
 
 
 class _PortUnavailable(Exception):
@@ -48,10 +56,9 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     status = qualified.get("status")
     proposal = qualified.get("lesson_proposal")
     label: str
-    matched = revision = None
-    reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
+    reasons = _str_reason_codes(qualified)
     if qualified.get("qa_verdict") == "fail" or (type(proposal) is dict and (
-            proposal.get("operation") == "hold-pending-repair"
+            proposal.get("operation") == _HOLD_PENDING_REPAIR
             or proposal.get("activation_blocked") is not None
             or proposal.get("qa_verdict") == "fail")):
         # Owner contract (2027-01-01): a proposal staged from failed QA is
@@ -59,7 +66,7 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
         # the stored status; activation requires a later repair plus a
         # passing re-QA event, which stages its own proposal.
         label = HOLD
-        reasons.append("failed-qa-awaiting-repair-and-passing-re-qa")
+        reasons.append(_FAILED_QA_REASON)
     elif status == "non-reusable":
         label = NO_LESSON_WARRANTED
     elif status == "insufficient-evidence":
@@ -73,7 +80,7 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
         verdict = review.get("verdict") if isinstance(review, Mapping) else None
         if isinstance(review, Mapping):
             matched, revision = review.get("matched_lesson_id"), review.get("expected_revision")
-            reasons += [r for r in (review.get("reason_codes") or ()) if type(r) is str]
+            reasons += _str_reason_codes(review)
         if verdict == "update-existing":
             label = REVISE_EXISTING_LESSON
         elif verdict == "duplicate":
@@ -136,7 +143,7 @@ def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
     summary = candidate.get("lesson_summary")
     happened = candidate.get("what_happened")
     proposal = {
-        "operation": "hold-pending-repair",
+        "operation": _HOLD_PENDING_REPAIR,
         "activation_blocked": "awaiting-repair-and-passing-re-qa",
         "qa_verdict": "fail",
         "qa_evidence_id": outcome.qa_evidence_id,
@@ -149,7 +156,7 @@ def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
         "publication_authorized": False,
         "activation_authorized": False,
     }
-    reasons = ["failed-qa-awaiting-repair-and-passing-re-qa"]
+    reasons = [_FAILED_QA_REASON]
     if findings is None:
         reasons.append("failed-qa-findings-unbounded")
     return {"status": "insufficient-evidence", "reason_codes": reasons,

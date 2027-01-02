@@ -609,3 +609,241 @@ def test_intake_port_failures_have_distinct_finite_codes():
     assert status == "learning-handoff-unavailable:host-state-failed"
     statuses.add(status)
     assert len(statuses) == 6
+
+
+# --- Exact-output mutation kills (focused campaign #4584) ---
+
+def test_lesson_decision_exact_labels_and_reasons():
+    from agent_os_execution_service.ckr6_production.learning import (
+        LINK_EXISTING_LESSON, REVISE_EXISTING_LESSON)
+    hold_reason = "failed-qa-awaiting-repair-and-passing-re-qa"
+    cases = [
+        # Each failed-QA trigger alone holds, even over a publishable status.
+        ({"status": "reusable-new", "qa_verdict": "fail",
+          "reason_codes": ["r1", 7, "r2"]},
+         {"label": HOLD, "reason_codes": ["r1", "r2", hold_reason]}),
+        ({"status": "reusable-new",
+          "lesson_proposal": {"operation": "hold-pending-repair"}},
+         {"label": HOLD, "reason_codes": [hold_reason]}),
+        ({"status": "reusable-new",
+          "lesson_proposal": {"operation": "create",
+                              "activation_blocked": False}},
+         {"label": HOLD, "reason_codes": [hold_reason]}),
+        ({"status": "reusable-new",
+          "lesson_proposal": {"operation": "create", "qa_verdict": "fail"}},
+         {"label": HOLD, "reason_codes": [hold_reason]}),
+        ({"status": "non-reusable", "reason_codes": ["x"]},
+         {"label": NO_LESSON_WARRANTED, "reason_codes": ["x"]}),
+        ({"status": "insufficient-evidence"},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": "nope"},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {}},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "publication_review": {"verdict": "update-existing",
+                                   "matched_lesson_id": "LL-1",
+                                   "expected_revision": "rev-2",
+                                   "reason_codes": ["m", None]}}},
+         {"label": REVISE_EXISTING_LESSON, "reason_codes": ["m"],
+          "matched_lesson_id": "LL-1", "expected_revision": "rev-2"}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "publication_review": {"verdict": "duplicate",
+                                   "matched_lesson_id": "LL-3"}}},
+         {"label": LINK_EXISTING_LESSON, "reason_codes": [],
+          "matched_lesson_id": "LL-3"}),
+        # Non-string matched/revision are omitted, label still exact.
+        ({"status": "reusable-new", "lesson_proposal": {
+            "publication_review": {"verdict": "duplicate",
+                                   "matched_lesson_id": 9,
+                                   "expected_revision": "rev-9"}}},
+         {"label": LINK_EXISTING_LESSON, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "operation": "create", "catalog_ready": True,
+            "publication_review": {"verdict": "no-lexical-match"}}},
+         {"label": NEW_LESSON_CANDIDATE, "reason_codes": []}),
+        # Each conjunct of the new-candidate guard falsified alone.
+        ({"status": "reusable-new", "lesson_proposal": {
+            "operation": "create", "catalog_ready": False,
+            "publication_review": {"verdict": "no-lexical-match"}}},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "other", "lesson_proposal": {
+            "operation": "create", "catalog_ready": True,
+            "publication_review": {"verdict": "no-lexical-match"}}},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "operation": "update", "catalog_ready": True,
+            "publication_review": {"verdict": "no-lexical-match"}}},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "operation": "create", "catalog_ready": True,
+            "publication_review": {"verdict": "unknown"}}},
+         {"label": HOLD, "reason_codes": []}),
+        ({"status": "reusable-new", "lesson_proposal": {
+            "operation": "create", "catalog_ready": True,
+            "publication_review": "not-a-mapping"}},
+         {"label": HOLD, "reason_codes": []}),
+    ]
+    for qualified, expected in cases:
+        assert lesson_decision(qualified) == expected, qualified
+    # Reason codes are capped at exactly 16.
+    many = {"status": "non-reusable",
+            "reason_codes": [f"r{i}" for i in range(20)]}
+    assert lesson_decision(many) == {
+        "label": NO_LESSON_WARRANTED,
+        "reason_codes": [f"r{i}" for i in range(16)]}
+
+
+def test_failed_qa_held_outcome_exact_and_boundaries():
+    from agent_os_execution_service.ckr6_production.learning import (
+        _failed_qa_held_outcome)
+    outcome = fail_outcome()
+    assert _failed_qa_held_outcome(outcome, HEAD) == {
+        "status": "insufficient-evidence",
+        "reason_codes": ["failed-qa-awaiting-repair-and-passing-re-qa"],
+        "lesson_proposal": {
+            "operation": "hold-pending-repair",
+            "activation_blocked": "awaiting-repair-and-passing-re-qa",
+            "qa_verdict": "fail",
+            "qa_evidence_id": "qa-run:9001.1:8001",
+            "repair_findings": FINDINGS,
+            "evidence_refs": [HEAD],
+            "lesson_summary": "Independent QA verdict: fail.",
+            "what_happened": "The full test suite failed on this head.",
+            "publication_authorized": False,
+            "activation_authorized": False,
+        },
+    }
+    # Unbounded findings: empty batch plus the exact extra reason.
+    unbounded = _failed_qa_held_outcome(
+        fail_outcome(repair_findings=None), HEAD)
+    assert unbounded["reason_codes"] == [
+        "failed-qa-awaiting-repair-and-passing-re-qa",
+        "failed-qa-findings-unbounded"]
+    assert unbounded["lesson_proposal"]["repair_findings"] == []
+    # Summary/happened bounds: 512/1024 kept, 513/1025/empty/non-str
+    # fall back to the exact defaults.
+    for length, kept in ((1, True), (512, True), (513, False), (0, False)):
+        cand = dict(outcome.candidate, lesson_summary="s" * length)
+        got = _failed_qa_held_outcome(fail_outcome(candidate=cand), HEAD)
+        assert got["lesson_proposal"]["lesson_summary"] == (
+            "s" * length if kept
+            else "Independent QA failed with a reusable finding.")
+    for length, kept in ((1, True), (1024, True), (1025, False), (0, False)):
+        cand = dict(outcome.candidate, what_happened="w" * length)
+        got = _failed_qa_held_outcome(fail_outcome(candidate=cand), HEAD)
+        assert got["lesson_proposal"]["what_happened"] == (
+            "w" * length if kept else
+            "Signed independent QA returned a fail verdict for this exact head.")
+    cand = dict(outcome.candidate, lesson_summary=7, what_happened=None)
+    got = _failed_qa_held_outcome(fail_outcome(candidate=cand), HEAD)
+    assert got["lesson_proposal"]["lesson_summary"] == \
+        "Independent QA failed with a reusable finding."
+    assert got["lesson_proposal"]["what_happened"] == \
+        "Signed independent QA returned a fail verdict for this exact head."
+
+
+def test_summarize_qa_findings_exact_bounds_and_single_defects():
+    from agent_os_execution_service.ckr6_production.qa_findings import (
+        bounded_repair_findings, summarize_qa_findings)
+    row = lambda kind, suite, tid: {"kind": kind, "suite": suite,
+                                    "test_id": tid}
+    assert summarize_qa_findings([
+        row("missing-test", "unit", "tests/b.py::test_b"),
+        row("failed-test", "unit", "tests/a.py::test_a")]) == (
+        "failed-test unit tests/a.py::test_a; "
+        "missing-test unit tests/b.py::test_b")
+    assert bounded_repair_findings(FINDINGS) == FINDINGS
+    # Count bounds: 0 and 13 refuse, 1 and 12 accept.
+    assert summarize_qa_findings([]) is None
+    twelve = [row("failed-test", "s", f"t{i}") for i in range(12)]
+    assert summarize_qa_findings(twelve) is not None
+    assert summarize_qa_findings(
+        twelve + [row("failed-test", "s", "t12")]) is None
+    assert summarize_qa_findings("nope") is None
+    assert summarize_qa_findings(None) is None
+    # Each row defect alone refuses the whole batch.
+    for bad in (
+            "not-a-dict",
+            {"kind": "failed-test", "suite": "s"},
+            {"kind": "failed-test", "suite": "s", "test_id": "t", "x": 1},
+            row("other-kind", "s", "t"),
+            row("failed-test", 7, "t"),
+            row("failed-test", "s", None),
+            row("failed-test", "bad;suite", "t"),
+            row("failed-test", "s", "bad\ttest"),
+            row("failed-test", "", "t"),
+            row("failed-test", "s" * 161, "t")):
+        assert summarize_qa_findings([bad]) is None, bad
+        assert bounded_repair_findings([bad]) is None, bad
+    # Duplicates refuse; summary length 480 accepts, 481 refuses.
+    dup = row("failed-test", "s", "t")
+    assert summarize_qa_findings([dup, dict(dup)]) is None
+    # Summary length exactly 480 accepts; 481 refuses (identity fields
+    # are each capped at 160, so build the length from several rows).
+    exact = [row("failed-test", "s" * 100, "t" * 125 + str(i))
+             for i in range(2)]
+    assert len(summarize_qa_findings(exact)) == 480
+    over = [row("failed-test", "s" * 100, "t" * 45 + str(i))
+            for i in range(3)]
+    assert summarize_qa_findings(over) is None
+
+
+def test_intake_ports_exact():
+    outcome = fail_outcome()
+    # _trusted_existing: no reader, malformed reader results (each
+    # conjunct alone), and a valid deep-copied result.
+    def make(**kw):
+        base = dict(read_verified=lambda _k: None,
+                    stage_once=lambda k, p: True,
+                    read_existing_lessons=None, read_staged=None,
+                    review_rule=None)
+        base.update(kw)
+        return EngineeringLearningIntake(**base)
+    assert make()._trusted_existing() == ([], False)
+    for bad in (("not-list", True), ([], "not-bool"), (None, None)):
+        intake_obj = make(read_existing_lessons=lambda bad=bad: bad)
+        assert intake_obj._trusted_existing() == ([], False)
+    existing = [{"id": "LL-1"}]
+    got, complete = make(
+        read_existing_lessons=lambda: (existing, True))._trusted_existing()
+    assert (got, complete) == ([{"id": "LL-1"}], True)
+    got[0]["id"] = "mutated"
+    assert existing == [{"id": "LL-1"}]
+    # _rule_review: no reviewer; stored review replayed without asking;
+    # otherwise reviewer gets a deepcopy of the exact outcome + event key.
+    assert make()._rule_review(outcome, "evt-1") is None
+    asked = []
+    stored = {"rule_review": {"verdict": "keep"}}
+    intake_obj = make(
+        read_staged=lambda key: stored if key == "evt-1" else None,
+        review_rule=lambda o, k: asked.append((o, k)) or {"verdict": "new"})
+    assert intake_obj._rule_review(outcome, "evt-1") == {"verdict": "keep"}
+    assert asked == []
+    assert intake_obj._rule_review(outcome, "evt-2") == {"verdict": "new"}
+    assert asked[0][1] == "evt-2"
+    assert asked[0][0] == outcome and asked[0][0] is not outcome
+    # No staged reader at all still asks the reviewer exactly once.
+    asked.clear()
+    intake_obj = make(
+        review_rule=lambda o, k: asked.append((o, k)) or {"verdict": "new"})
+    assert intake_obj._rule_review(outcome, "evt-3") == {"verdict": "new"}
+    assert [k for _o, k in asked] == ["evt-3"]
+
+
+def test_lesson_decision_insufficient_holds_over_publishable_and_reasons_add():
+    # Insufficient-evidence holds even with an otherwise publishable
+    # proposal; qualified and review reason codes accumulate in order.
+    assert lesson_decision({
+        "status": "insufficient-evidence",
+        "lesson_proposal": {"publication_review": {
+            "verdict": "duplicate", "matched_lesson_id": "LL-1"}}}) == {
+        "label": HOLD, "reason_codes": []}
+    assert lesson_decision({
+        "status": "reusable-new", "reason_codes": ["qualified-1"],
+        "lesson_proposal": {"publication_review": {
+            "verdict": "duplicate", "matched_lesson_id": "LL-9",
+            "reason_codes": ["review-1"]}}}) == {
+        "label": "link-existing-lesson",
+        "reason_codes": ["qualified-1", "review-1"],
+        "matched_lesson_id": "LL-9"}
