@@ -51,8 +51,6 @@ jobs:
           )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"accepted={'true' if payload['status'] == 'accepted' else 'false'}\n")
-              output.write(f"is_discovery={'true' if payload['reason'] == 'accepted-discovery-envelope' else 'false'}\n")
-              output.write(f"is_resume={'true' if payload['reason'] == 'accepted-envelope' else 'false'}\n")
               output.write(f"is_codespace_implementation={'true' if payload['reason'] == 'accepted-codespace-implementation-envelope' else 'false'}\n")
           PY
 

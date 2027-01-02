@@ -1,7 +1,6 @@
-# Exact-head, CI-only, PR #4435 mutation qualification of the protected
-# Scheduler writers this PR changed (independent QA F06). Uses the existing
-# canonical mutmut harness and the same steps as the PR #4431 lanes. No
-# provider execution, credential or write grant.
+# Exact-head, CI-only, PR #4581 mutation qualification of the Codespaces
+# ingress and governed-resume code this PR changed. Uses the existing
+# canonical mutmut harness. No provider execution, credential or write grant.
 name: PR 4581 Codespaces positive and negative mutmut
 
 on:
@@ -18,7 +17,10 @@ on:
       - "08_Tooling/workflow-scheduler/tests/test_dev_validation_codespaces.py"
       - "scripts/quality_ci/pr4581_codespaces_mutmut.py"
       - "tests/quality_ci/test_pr4581_codespaces_mutmut.py"
-      - ".github/workflows/ckr6-pr4581-mutmut.yml"
+      - ".github/workflows/pr4581-codespaces-mutmut.yml"
+      - "scripts/quality_ci/mutmut_campaign.py"
+      - "tests/quality_ci/test_mutmut_campaign.py"
+      - "tests/test_agent_os_architecture_live.py"
 
 permissions:
   contents: read
