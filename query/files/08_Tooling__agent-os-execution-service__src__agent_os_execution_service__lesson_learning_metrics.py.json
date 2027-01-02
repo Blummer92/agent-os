@@ -1,9 +1,9 @@
 {
- "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+ "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
   },
   {
    "fields": [],
@@ -36,7 +36,7 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -44,20 +44,20 @@
      "source": "agent_os_execution_service.ckr6_application_observation._receipt_bodies",
      "target": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py#L66"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -65,7 +65,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "target": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L99"
     }
    ],
    "incoming_not_shown": 0,
@@ -74,7 +74,7 @@
    "line": 59,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 74,
@@ -82,7 +82,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
      "target": "agent_os_execution_service.ckr6_github_bridge._utc",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L74"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L74"
     }
    ],
    "outgoing_not_shown": 0,
@@ -91,7 +91,7 @@
     "comment",
     "login"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L59"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L59"
   },
   {
    "fields": [],
@@ -99,17 +99,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 550,
@@ -117,10 +117,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L550"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L550"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 363,
@@ -128,10 +128,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L363"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -139,10 +139,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L235"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -150,7 +150,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L174"
     }
    ],
    "incoming_not_shown": 0,
@@ -159,7 +159,7 @@
    "line": 79,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -167,10 +167,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "target": "agent_os_execution_service.ckr6_github_bridge.parse_ckr6_result_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L103"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 113,
@@ -178,10 +178,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "target": "agent_os_execution_service.lesson_learning_loop.parse_receipt_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L113"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -189,14 +189,14 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "target": "agent_os_execution_service.lesson_learning_metrics._trusted_record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L99"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "comments_by_issue"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L79"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L79"
   },
   {
    "fields": [],
@@ -204,17 +204,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 558,
@@ -222,10 +222,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L558"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L558"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 396,
@@ -233,10 +233,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L396"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L396"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 236,
@@ -244,10 +244,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L236"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -255,7 +255,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L175"
     }
    ],
    "incoming_not_shown": 0,
@@ -264,7 +264,7 @@
    "line": 119,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -272,10 +272,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "target": "agent_os_execution_service.lesson_learning_loop.receipt_key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L148"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 142,
@@ -283,7 +283,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "target": "agent_os_execution_service.lesson_learning_loop.verify_receipt_against_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L142"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L142"
     }
    ],
    "outgoing_not_shown": 0,
@@ -291,7 +291,7 @@
     "receipts",
     "results"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L119"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L119"
   },
   {
    "fields": [],
@@ -299,14 +299,14 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -315,7 +315,7 @@
    "line": 163,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -323,10 +323,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L174"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -334,14 +334,14 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.verified_lesson_application_events",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L175"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "comments_by_issue"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L163"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L163"
   },
   {
    "fields": [],
@@ -349,14 +349,14 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -365,7 +365,7 @@
    "line": 197,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 266,
@@ -373,10 +373,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_loop.receipt_key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L266"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L266"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 254,
@@ -384,10 +384,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_loop.verify_receipt_against_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L254"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L254"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -395,10 +395,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L235"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 236,
@@ -406,7 +406,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_applied_prs",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L236"
     }
    ],
    "outgoing_not_shown": 0,
@@ -416,7 +416,7 @@
     "max_displayed",
     "source_revision"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L197"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L197"
   },
   {
    "fields": [],
@@ -424,17 +424,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 705,
@@ -442,7 +442,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.main",
      "target": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L705"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L705"
     }
    ],
    "incoming_not_shown": 0,
@@ -451,7 +451,7 @@
    "line": 361,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 363,
@@ -459,10 +459,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L363"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 396,
@@ -470,14 +470,14 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L396"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L396"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "comments_by_issue"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L361"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L361"
   },
   {
    "fields": [],
@@ -485,57 +485,57 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 622,
@@ -543,17 +543,17 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.aggregate_attempt_outcomes",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L622"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L622"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
     }
    ],
    "incoming_not_shown": 0,
@@ -563,7 +563,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
   },
   {
    "fields": [],
@@ -571,14 +571,14 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.__post_init__",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
     }
    ],
    "incoming_not_shown": 0,
@@ -588,7 +588,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L457"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L457"
   },
   {
    "fields": [],
@@ -596,17 +596,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.bind",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.bind",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L448"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 528,
@@ -614,7 +614,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.bind",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L528"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L528"
     }
    ],
    "incoming_not_shown": 0,
@@ -627,7 +627,7 @@
     "record",
     "with_invariant"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L464"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L464"
   },
   {
    "fields": [],
@@ -635,17 +635,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 533,
@@ -653,7 +653,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L533"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L533"
     }
    ],
    "incoming_not_shown": 0,
@@ -662,7 +662,7 @@
    "line": 481,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 486,
@@ -670,10 +670,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
      "target": "agent_os_execution_service.ckr6_model_gateway.contract.canonical_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L486"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L486"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 486,
@@ -681,14 +681,14 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
      "target": "agent_os_execution_service.ckr6_model_gateway.contract.sha256_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L486"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L486"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "selected"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L481"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L481"
   },
   {
    "fields": [],
@@ -696,17 +696,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._bound_records",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 571,
@@ -714,10 +714,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L571"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L571"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 542,
@@ -725,10 +725,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L542"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L542"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 498,
@@ -736,7 +736,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L498"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L498"
     }
    ],
    "incoming_not_shown": 0,
@@ -751,7 +751,7 @@
     "records",
     "with_invariant"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L489"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L489"
   },
   {
    "fields": [],
@@ -759,17 +759,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._selection",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._selection",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 592,
@@ -777,7 +777,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._selection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L592"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L592"
     }
    ],
    "incoming_not_shown": 0,
@@ -786,7 +786,7 @@
    "line": 497,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 519,
@@ -794,10 +794,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.ckr6_fulfillment_ci._selected_from_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L519"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L519"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 502,
@@ -805,20 +805,20 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.ckr6_task_start.TaskStartObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L502"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L502"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 498,
@@ -826,7 +826,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._selection",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L498"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L498"
     }
    ],
    "outgoing_not_shown": 0,
@@ -834,7 +834,7 @@
     "key",
     "selections"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L497"
   },
   {
    "fields": [],
@@ -842,17 +842,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._delivery",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 599,
@@ -860,7 +860,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L599"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L599"
     }
    ],
    "incoming_not_shown": 0,
@@ -869,17 +869,17 @@
    "line": 526,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 528,
@@ -887,10 +887,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey.bind",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L528"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L528"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 533,
@@ -898,7 +898,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "target": "agent_os_execution_service.lesson_learning_metrics.guidance_identity_digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L533"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L533"
     }
    ],
    "outgoing_not_shown": 0,
@@ -908,7 +908,7 @@
     "selected",
     "selection_state"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L526"
   },
   {
    "fields": [],
@@ -916,17 +916,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._reported_use",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 600,
@@ -934,7 +934,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L600"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L600"
     }
    ],
    "incoming_not_shown": 0,
@@ -943,17 +943,17 @@
    "line": 539,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 542,
@@ -961,10 +961,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L542"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L542"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 550,
@@ -972,10 +972,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._collect_results_and_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L550"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L550"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 558,
@@ -983,7 +983,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "target": "agent_os_execution_service.lesson_learning_metrics._verify_receipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L558"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L558"
     }
    ],
    "outgoing_not_shown": 0,
@@ -991,7 +991,7 @@
     "key",
     "receipts"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L539"
   },
   {
    "fields": [],
@@ -999,17 +999,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._verdict_complete",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._verdict_complete",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 577,
@@ -1017,7 +1017,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._verdict_complete",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L577"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L577"
     }
    ],
    "incoming_not_shown": 0,
@@ -1029,7 +1029,7 @@
    "parameters": [
     "verdict"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L563"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L563"
   },
   {
    "fields": [],
@@ -1037,17 +1037,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics._outcome",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 593,
@@ -1055,7 +1055,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L593"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L593"
     }
    ],
    "incoming_not_shown": 0,
@@ -1064,17 +1064,17 @@
    "line": 570,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 571,
@@ -1082,10 +1082,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._bound_records",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L571"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L571"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 577,
@@ -1093,7 +1093,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._verdict_complete",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L577"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L577"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1101,7 +1101,7 @@
     "key",
     "verdicts"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L570"
   },
   {
    "fields": [],
@@ -1109,14 +1109,14 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1125,17 +1125,17 @@
    "line": 587,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 599,
@@ -1143,10 +1143,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._delivery",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L599"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L599"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 593,
@@ -1154,10 +1154,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L593"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L593"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 600,
@@ -1165,10 +1165,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._reported_use",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L600"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L600"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 592,
@@ -1176,7 +1176,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.project_attempt_outcome",
      "target": "agent_os_execution_service.lesson_learning_metrics._selection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L592"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L592"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1187,7 +1187,7 @@
     "selections",
     "verdicts"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L587"
   },
   {
    "fields": [],
@@ -1195,14 +1195,14 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.aggregate_attempt_outcomes",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.aggregate_attempt_outcomes",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1211,7 +1211,7 @@
    "line": 609,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 622,
@@ -1219,14 +1219,14 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.aggregate_attempt_outcomes",
      "target": "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L622"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L622"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "records"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L609"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L609"
   },
   {
    "fields": [],
@@ -1234,17 +1234,17 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.acquire_issue_comments",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.acquire_issue_comments",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 704,
@@ -1252,7 +1252,7 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.main",
      "target": "agent_os_execution_service.lesson_learning_metrics.acquire_issue_comments",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L704"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L704"
     }
    ],
    "incoming_not_shown": 0,
@@ -1266,7 +1266,7 @@
     "repository",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L671"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L671"
   },
   {
    "fields": [],
@@ -1274,24 +1274,24 @@
    "id": "agent_os_execution_service.lesson_learning_metrics.main",
    "incoming": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_metrics",
      "target": "agent_os_execution_service.lesson_learning_metrics.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1300,7 +1300,7 @@
    "line": 698,
    "outgoing": [
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 704,
@@ -1308,10 +1308,10 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.main",
      "target": "agent_os_execution_service.lesson_learning_metrics.acquire_issue_comments",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L704"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L704"
     },
     {
-     "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+     "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 705,
@@ -1319,12 +1319,12 @@
      "source": "agent_os_execution_service.lesson_learning_metrics.main",
      "target": "agent_os_execution_service.lesson_learning_metrics.derive_lesson_metrics",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L705"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L705"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9663cfcbc3b782224ea73856687abd216562b268/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L698"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1eca1663a23aa23d359b512cb5edf5830086ebc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_metrics.py#L698"
   }
  ]
 }

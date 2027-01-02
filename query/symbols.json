@@ -1,5 +1,5 @@
 {
- "commit": "9663cfcbc3b782224ea73856687abd216562b268",
+ "commit": "a1eca1663a23aa23d359b512cb5edf5830086ebc",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
