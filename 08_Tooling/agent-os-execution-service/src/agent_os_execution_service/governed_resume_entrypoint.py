@@ -42,9 +42,13 @@ from workflow_scheduler.execution.single_issue_pilot import (
     VALIDATION_ONLY_EXECUTION_MODE,
     run_single_issue_pilot,
 )
+from workflow_scheduler.governance.governed_resume_evidence_contract import (
+    HOST_EVIDENCE_SCHEMA,
+    MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH,
+)
 
 HANDOFF_RE = re.compile(r"\Aexecutor-handoff:[0-9a-f]{64}\Z")
-SCHEMA = "agent-os-governed-resume-host-evidence/v1"
+SCHEMA = HOST_EVIDENCE_SCHEMA
 COMPLETION_ALREADY_COMPLETED_REASON = "invocation-already-completed"
 COMPLETION_RECEIPT_UNAVAILABLE_REASON = "completion-receipt-unavailable"
 COMPLETION_RECEIPT_CONFLICT_REASON = "completion-receipt-identity-conflict"
@@ -124,7 +128,7 @@ def _reason_values(result: object) -> tuple[str, ...]:
 
 
 def _bounded_text(value: object) -> str | None:
-    return value if type(value) is str and 0 < len(value) <= 512 else None
+    return value if type(value) is str and 0 < len(value) <= MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH else None
 
 
 def _pilot_terminal_status(result: object) -> str:
@@ -214,9 +218,21 @@ def _pilot_evidence(
     workspace_created = getattr(result, "workspace_created", False) is True
     filesystem_cleaned = getattr(result, "workspace_filesystem_cleaned", False) is True
     metadata_cleaned = getattr(result, "workspace_metadata_cleaned", False) is True
-    result_id = _bounded_text(getattr(result, "result_id", None))
-    invocation_id = _bounded_text(getattr(result, "invocation_id", None))
+    raw_result_id = getattr(result, "result_id", None)
+    raw_invocation_id = getattr(result, "invocation_id", None)
+    # A completed Scheduler dispatch may produce an ID that cannot fit the
+    # SSH consumer's evidence envelope. Do not emit a schema-invalid payload
+    # or claim fully corroborated completion while silently losing that ID.
+    overlong_identity = any(
+        type(value) is str and len(value) > MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH
+        for value in (raw_result_id, raw_invocation_id)
+    )
+    result_id = _bounded_text(raw_result_id)
+    invocation_id = _bounded_text(raw_invocation_id)
     evidence_refs = () if result_id is None else (result_id,)
+    if overlong_identity:
+        status = "needs-decision"
+        reasons += ("host-evidence-identifier-too-long",)
     return _host_evidence(
         handoff_id=handoff_id,
         status=status,
@@ -225,7 +241,7 @@ def _pilot_evidence(
         accepted=True,
         scheduler_invocation_id=invocation_id,
         execution_id=result_id,
-        terminal_status=_pilot_terminal_status(result),
+        terminal_status="evidence-incomplete" if overlong_identity else _pilot_terminal_status(result),
         termination_confirmed=getattr(result, "termination_confirmed", False) is True,
         lease_released=(not lease_acquired) or lease_released,
         cleanup_complete=(not workspace_created) or (filesystem_cleaned and metadata_cleaned),
