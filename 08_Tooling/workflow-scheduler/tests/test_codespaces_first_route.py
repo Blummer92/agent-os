@@ -35,20 +35,30 @@ def test_dev_validation_and_diagnostic_prefer_codespaces() -> None:
         assert route["gce_fallback_allowed"] is False
 
 
-def test_vm_only_capabilities_require_gce() -> None:
+def test_legacy_gce_envelopes_fail_closed_without_implicit_codespaces_execution() -> None:
+    # A Codespace can run code, but these operations lack a qualified
+    # consumer for their host-specific identity and lease contracts.
     cases = {
-        "accepted-runtime-inspection-envelope": "gce-required-fixed-host",
-        "accepted-ruleset-admin-envelope": "gce-required-ruleset-admin",
-        "accepted-first-publication-activation-envelope": "gce-required-activation",
-        "accepted-ppux-projection-envelope": "gce-required-ppux-projection",
-        "accepted-notion-read-envelope": "gce-required-notion-read",
-        "accepted-envelope": "gce-required-governed-control",
+        "accepted-runtime-inspection-envelope": "vm-runtime-inspection-retired",
+        "accepted-ruleset-admin-envelope": "ruleset-admin-gce-route-retired",
+        "accepted-first-publication-activation-envelope": "publication-activation-gce-route-retired",
+        "accepted-ppux-projection-envelope": "ppux-projection-codespaces-unqualified",
+        "accepted-notion-read-envelope": "notion-read-separate-hosted-workflow",
+        "accepted-envelope": "governed-resume-codespaces-unqualified",
     }
     for reason, expected_code in cases.items():
         route = resolve_ingress_route(_transport(reason))
-        assert route["preferred"] == "gce", reason
+        assert route["preferred"] == "none", reason
         assert route["gce_fallback_allowed"] is False, reason
         assert route["reason_codes"] == [expected_code], reason
+
+
+def test_legacy_gce_envelope_never_acquires_a_route_by_changing_status() -> None:
+    for reason in ("accepted-envelope", "accepted-ppux-projection-envelope"):
+        for status in ("blocked", "ignored", "rejected"):
+            route = resolve_ingress_route(_transport(reason, status))
+            assert route["preferred"] == "none"
+            assert route["reason_codes"] == ["route-no-accepted-envelope"]
 
 
 def test_retired_first_run_validation_envelope_resolves_to_none() -> None:
