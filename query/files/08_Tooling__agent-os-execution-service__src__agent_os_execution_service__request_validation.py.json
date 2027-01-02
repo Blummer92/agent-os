@@ -1,9 +1,9 @@
 {
- "commit": "83edc206ebae365f799c8bdaf836af93ef6aa88f",
+ "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/83edc206ebae365f799c8bdaf836af93ef6aa88f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "agent_os_execution_service.request_validation.contains_secret_marker",
    "incoming": [
     {
-     "commit": "83edc206ebae365f799c8bdaf836af93ef6aa88f",
+     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -19,7 +19,7 @@
      "source": "agent_os_execution_service.ckr6_production.lesson_review._plain",
      "target": "agent_os_execution_service.request_validation.contains_secret_marker",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/83edc206ebae365f799c8bdaf836af93ef6aa88f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L211"
     }
    ],
    "incoming_not_shown": 0,
@@ -31,7 +31,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/83edc206ebae365f799c8bdaf836af93ef6aa88f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py#L55"
+   "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/request_validation.py#L55"
   }
  ]
 }
