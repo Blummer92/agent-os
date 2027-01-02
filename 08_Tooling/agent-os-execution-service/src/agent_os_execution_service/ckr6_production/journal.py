@@ -903,10 +903,14 @@ class FileTaskRequestJournal:
 
         ``comments`` must be a COMPLETE, independently read comment population
         for the issue. Exactly one trusted owner comment with this exact body,
-        created between the claim minus skew and the current time plus skew,
-        is adopted. A claim beyond that upper limit, zero matches, or more than
-        one match leaves the claim pending (STOP). This never posts.
+        optionally followed by the one known host attribution trailer
+        (``is_posted_request``), created between the claim minus skew and the
+        current time plus skew, is adopted. A claim beyond that upper limit,
+        zero matches, or more than one match leaves the claim pending (STOP).
+        This never posts.
         """
+        from ..ckr6_github_bridge import is_posted_request
+
         if type(max_clock_skew_seconds) is not int or not 0 <= max_clock_skew_seconds <= 300:
             raise JournalUnavailable("journal-reconcile-invalid")
         key = self._key(issue, body)
@@ -932,7 +936,7 @@ class FileTaskRequestJournal:
                 return None
             matches = []
             for comment in comments:
-                if not isinstance(comment, Mapping) or comment.get("body") != body:
+                if not isinstance(comment, Mapping) or not is_posted_request(comment.get("body"), body):
                     continue
                 if not is_trusted_request(comment):
                     continue
