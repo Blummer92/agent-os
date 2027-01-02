@@ -1644,6 +1644,37 @@ def _lesson_challenge_sink() -> tuple[list[dict], Callable]:
     return lesson_challenges, challenge_sink
 
 
+
+def hosted_writer_readiness(*, enabled: bool, anthropic_present: bool,
+                            openai_present: bool, protected_host_enabled: bool = False
+                            ) -> dict[str, object]:
+    """Secret-free eligibility classification, not proof of execution.
+
+    Callers supply presence booleans, never credential values. Provider and
+    claim preflight remain authoritative after this advisory classification.
+    """
+    if type(enabled) is not bool or type(anthropic_present) is not bool or type(openai_present) is not bool or type(protected_host_enabled) is not bool:
+        raise ValueError("hosted-writer-readiness-input-invalid")
+    if protected_host_enabled:
+        reason = "hosted-writer-protected-lane-selected"
+    elif not enabled:
+        reason = "hosted-writer-disabled"
+    elif not (anthropic_present or openai_present):
+        reason = "hosted-writer-provider-credential-missing"
+    else:
+        reason = "hosted-writer-preflight-required"
+    return {
+        "status": reason,
+        "eligible_for_preflight": reason == "hosted-writer-preflight-required",
+        "provider": ("claude-coding-host" if anthropic_present else
+                     "openai-responses" if openai_present else None),
+        "claim_reserved": False,
+        "worker_executed": False,
+        "publication_authorized": False,
+        "merge_authorized": False,
+    }
+
+
 def _cli_preflight(args: argparse.Namespace) -> dict:
     """Validate credential + provider CLI before the claim exists (F29/F51).
 
