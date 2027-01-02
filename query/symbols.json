@@ -1,5 +1,5 @@
 {
- "commit": "960a5837f7949ba2bde238bf06b517af0a7a381b",
+ "commit": "83edc206ebae365f799c8bdaf836af93ef6aa88f",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -13196,13 +13196,6 @@
     "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__host_local_lease_adapter.py.json",
     "method"
-   ]
-  ],
-  "_write_json": [
-   [
-    "workflow_scheduler.governance.draft_validation_dispatch._write_json",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__draft_validation_dispatch.py.json",
-    "function"
    ]
   ],
   "_write_pair": [

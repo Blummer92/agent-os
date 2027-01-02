@@ -1,8 +1,8 @@
 {
- "commit": "960a5837f7949ba2bde238bf06b517af0a7a381b",
+ "commit": "83edc206ebae365f799c8bdaf836af93ef6aa88f",
  "counts": {
-  "edges": 18016,
-  "nodes": 10103,
+  "edges": 18013,
+  "nodes": 10100,
   "source_files": 251
  },
  "evidence_classes": {
@@ -1019,7 +1019,7 @@
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/draft_validation_dispatch.py",
    "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__draft_validation_dispatch.py.json",
-   "symbols": 27
+   "symbols": 26
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/eia_paddleocr_runtime_qualification.py",
@@ -1319,7 +1319,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2027-01-02T14:59:38Z",
+  "latest_verified_at": "2027-01-02T15:18:10Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
