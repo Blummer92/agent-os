@@ -1,5 +1,5 @@
 {
- "commit": "3485175d8ff170d7b82d9e397735093397c4e4f9",
+ "commit": "5c68e8d3a0af7f8e0a9c1efe76c635c6d5ab91f5",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -316,6 +316,13 @@
    [
     "workflow_scheduler.execution.frozen_test_validation_adapter.ChangedPathsInspector",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__frozen_test_validation_adapter.py.json",
+    "class"
+   ]
+  ],
+  "ChatCodingHandoff": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.ChatCodingHandoff",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "class"
    ]
   ],
@@ -2815,6 +2822,13 @@
     "class"
    ]
   ],
+  "VerifiedRetrieval": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.VerifiedRetrieval",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "class"
+   ]
+  ],
   "VerifiedTaskHead": [
    [
     "agent_os_execution_service.ckr6_production.task_approval.VerifiedTaskHead",
@@ -3894,6 +3908,11 @@
    ]
   ],
   "__post_init__": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.VerifiedRetrieval.__post_init__",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "method"
+   ],
    [
     "agent_os_execution_service.ckr6_model_gateway.provider.ProviderDelivery.__post_init__",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__provider.py.json",
@@ -9733,6 +9752,13 @@
     "function"
    ]
   ],
+  "_read_request": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._read_request",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ]
+  ],
   "_read_snapshot": [
    [
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState._read_snapshot",
@@ -9780,6 +9806,13 @@
     "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_claude_scheduler_host.py.json",
     "method"
+   ]
+  ],
+  "_reader_for": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._reader_for",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
    ]
   ],
   "_readmit_session": [
@@ -12346,6 +12379,13 @@
    [
     "workflow_scheduler.models.workflow._validate_graph",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__workflow.py.json",
+    "function"
+   ]
+  ],
+  "_validate_identity": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._validate_identity",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "function"
    ]
   ],
@@ -16659,6 +16699,11 @@
   ],
   "guidance_digest": [
    [
+    "agent_os_execution_service.ckr6_chat_writer_entry.VerifiedRetrieval.guidance_digest",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "method"
+   ],
+   [
     "agent_os_execution_service.issue_start_lesson_preflight.guidance_digest",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__issue_start_lesson_preflight.py.json",
     "function"
@@ -17726,6 +17771,11 @@
     "function"
    ],
    [
+    "agent_os_execution_service.ckr6_chat_writer_entry.main",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_delivery_canary.main",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_delivery_canary.py.json",
     "function"
@@ -18697,6 +18747,13 @@
     "method"
    ]
   ],
+  "prepare_after_retrieval": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.prepare_after_retrieval",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ]
+  ],
   "prepare_agent_lesson_candidates_tool": [
    [
     "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools.prepare_agent_lesson_candidates_tool",
@@ -18850,6 +18907,11 @@
    ]
   ],
   "producer_ready": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.start_chat_coding_task.producer_ready",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ],
    [
     "agent_os_execution_service.ckr6_production.host.TrustedCoderHost._run_task_start.producer_ready",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json",
@@ -21792,6 +21854,13 @@
     "method"
    ]
   ],
+  "start_chat_coding_task": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.start_chat_coding_task",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ]
+  ],
   "start_task": [
    [
     "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.start_task",
@@ -22096,6 +22165,11 @@
    ]
   ],
   "to_dict": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.ChatCodingHandoff.to_dict",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "method"
+   ],
    [
     "agent_os_execution_service.ckr6_chat_writer_entry.ChatWriterEntry.to_dict",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
@@ -22741,6 +22815,13 @@
    [
     "workflow_scheduler.governance.visual_asset_sheets_smoke.verify_request",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__visual_asset_sheets_smoke.py.json",
+    "function"
+   ]
+  ],
+  "verify_retrieval_canonical": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry.verify_retrieval_canonical",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "function"
    ]
   ],
