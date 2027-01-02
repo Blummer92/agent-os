@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
 MISSION_CONTINUITY = ROOT / "01_Shared_Standards/github/mission-continuity.md"
-SIDE_MISSION = ROOT / "01_Shared_Standards/github/side-mission-continuity.md"
 ORCHESTRATOR = ROOT / "02_Agent_Overlays/chatgpt-orchestrator.md"
 
 

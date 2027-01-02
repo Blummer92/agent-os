@@ -16,6 +16,7 @@ from scripts.agent_os_execution_capabilities.models import (
 
 from .evidence_bundle import (
     _repository_payload,
+    _string_or_none,
     SuppliedCommandResult,
     ValidationEvidenceBundle,
     build_validation_evidence_bundle,
@@ -777,10 +778,6 @@ def _is_bundle_id(value: object) -> bool:
 
 def _positive_int_or_none(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
-
-
-def _string_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) else None
 
 
 def _bounded_string_or_none(value: object) -> str | None:
