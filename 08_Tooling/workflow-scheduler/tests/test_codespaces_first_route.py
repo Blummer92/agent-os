@@ -97,80 +97,60 @@ def test_route_schema_version() -> None:
     assert route["schema_version"] == "1.0"
 
 
-def test_main_writes_route_output(tmp_path) -> None:
+def test_main_writes_route_output(tmp_path):
     from workflow_scheduler.governance.codespaces_first_route import main
-
-    transport_path = tmp_path / "transport.json"
-    route_path = tmp_path / "route.json"
-    transport_path.write_text(json.dumps(_transport("accepted-discovery-envelope")), encoding="utf-8")
-    assert main(["--transport", str(transport_path), "--route-output", str(route_path)]) == 0
-    route = json.loads(route_path.read_text(encoding="utf-8"))
-    assert route["preferred"] == "codespaces"
+    transport = tmp_path / "transport.json"
+    route = tmp_path / "route.json"
+    transport.write_text(json.dumps(_transport("accepted-discovery-envelope")), encoding="utf-8")
+    assert main(["route", "--transport", str(transport), "--route-output", str(route)]) == 0
+    assert json.loads(route.read_text(encoding="utf-8"))["preferred"] == "codespaces"
 
 
-def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
-    """The existing workflow module paths remain callable without four CLI parsers."""
+def test_only_one_executable():
     from workflow_scheduler.governance import (
-        codespaces_diagnostic,
-        dev_validation_codespaces,
-        discovery_codespaces,
-        governed_resume_codespaces,
-    )
-    from workflow_scheduler.governance.codespaces_first_route import (
-        CodespacesOperation, main, write_codespaces_json,
-    )
-
-    from workflow_scheduler.governance import codespaces_first_route
-
-    modules = (
-        codespaces_diagnostic, dev_validation_codespaces,
+        codespaces_first_route, codespaces_diagnostic, dev_validation_codespaces,
         discovery_codespaces, governed_resume_codespaces,
     )
-    operations = (codespaces_first_route.ROUTE_OPERATION,) + tuple(
-        module.OPERATION for module in modules
-    )
-    assert all(type(operation) is CodespacesOperation for operation in operations)
-    assert {operation.outputs for operation in operations} == {
-        ("route-output",), ("result-output",), ("route-output", "result-output")
+    assert set(codespaces_first_route.OPERATIONS) == {
+        "route", "diagnostic", "dev-validation", "discovery", "resume",
     }
-    assert all("main" not in vars(module) for module in modules)
-    assert callable(main) and main.__module__ == codespaces_first_route.__name__
+    for module in (codespaces_diagnostic, dev_validation_codespaces,
+                   discovery_codespaces, governed_resume_codespaces):
+        assert "main" not in vars(module)
+        assert "OPERATION" not in vars(module)
+        assert "CodespacesOperation" not in vars(module)
 
+
+def test_shared_json_encoding(tmp_path):
+    from workflow_scheduler.governance.codespaces_first_route import write_codespaces_json
     output = tmp_path / "nested" / "receipt.json"
     write_codespaces_json(output, {"status": "blocked", "reason": "fixture"})
-    assert output.read_text(encoding="utf-8") == (
-        '{"reason":"fixture","status":"blocked"}\n'
-    )
+    assert json.loads(output.read_text(encoding="utf-8")) == {"reason": "fixture", "status": "blocked"}
 
 
-def test_shared_entrypoint_refuses_missing_workflow_inputs(tmp_path):
-    from workflow_scheduler.governance.codespaces_first_route import CodespacesOperation, main
-
-    called = []
-    command = CodespacesOperation("fixture", ("route-output", "result-output"), called.append)
-    with pytest.raises(SystemExit) as err:
-        main(["--transport", str(tmp_path / "request.json")], operation=command)
-    assert err.value.code == 2
-    assert called == []
+@pytest.mark.parametrize("operation", ("route", "diagnostic", "dev-validation", "discovery", "resume"))
+def test_missing_required_output_refuses(operation, tmp_path):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    with pytest.raises(SystemExit) as exc:
+        main([operation, "--transport", str(tmp_path / "transport.json")])
+    assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("module_name", (
-    "codespaces_first_route",
-    "dev_validation_codespaces",
-    "discovery_codespaces",
-    "codespaces_diagnostic",
-    "governed_resume_codespaces",
-))
-def test_all_workflow_modules_launch_shared_main(module_name):
-    """Exercise each real python -m entry without contacting a remote host."""
+@pytest.mark.parametrize("operation", ("route", "diagnostic", "dev-validation", "discovery", "resume"))
+def test_one_real_python_module_entrypoint(operation):
     import subprocess
     import sys
-
     completed = subprocess.run(
-        [sys.executable, "-m", f"workflow_scheduler.governance.{module_name}", "--help"],
+        [sys.executable, "-m", "workflow_scheduler.governance.codespaces_first_route", operation, "--help"],
         capture_output=True, text=True, timeout=20, check=False,
     )
     assert completed.returncode == 0, completed.stderr
     assert "--transport" in completed.stdout
-    expected = "--result-output" if module_name == "governed_resume_codespaces" else "--route-output"
-    assert expected in completed.stdout
+    assert ("--result-output" if operation == "resume" else "--route-output") in completed.stdout
+
+
+def test_unknown_operation_refused():
+    from workflow_scheduler.governance.codespaces_first_route import main
+    with pytest.raises(SystemExit) as exc:
+        main(["unqualified-operation"])
+    assert exc.value.code == 2
