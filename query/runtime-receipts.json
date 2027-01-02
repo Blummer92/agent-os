@@ -1,13 +1,13 @@
 {
  "collection": {
-  "collected_at": "2027-01-01T23:44:07Z",
+  "collected_at": "2027-01-02T00:25:26Z",
   "malformed_dropped": 0,
   "refused": {
    "operation-not-receipted": 14
   },
   "status": "collected"
  },
- "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+ "commit": "3485175d8ff170d7b82d9e397735093397c4e4f9",
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
@@ -41,7 +41,7 @@
    "selected_lesson_count": 0,
    "thread": 4571,
    "thread_kind": "pr",
-   "verified_at": "2027-01-01T23:44:07Z"
+   "verified_at": "2027-01-02T00:25:26Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -73,7 +73,7 @@
    "selected_lesson_count": 0,
    "thread": 4340,
    "thread_kind": "issue",
-   "verified_at": "2027-01-01T23:44:07Z"
+   "verified_at": "2027-01-02T00:25:26Z"
   },
   {
    "evidence_class": "runtime-verified",

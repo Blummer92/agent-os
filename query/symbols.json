@@ -1,5 +1,5 @@
 {
- "commit": "4423d37796815d9c2563df9fb249e51af447f388",
+ "commit": "3485175d8ff170d7b82d9e397735093397c4e4f9",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -6568,6 +6568,13 @@
     "workflow_scheduler.execution.executor.Executor._execute_claimed",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__executor.py.json",
     "method"
+   ]
+  ],
+  "_execute_command": [
+   [
+    "agent_os_execution_service.ckr6_hosted_auto_repair._execute_command",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_hosted_auto_repair.py.json",
+    "function"
    ]
   ],
   "_execute_governed": [
