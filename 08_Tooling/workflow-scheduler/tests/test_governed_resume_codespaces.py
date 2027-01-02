@@ -69,8 +69,7 @@ def test_codespaces_handoff_success_and_no_gce_fallback(monkeypatch):
     import workflow_scheduler.governance.governed_resume_codespaces as module
     monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
         selected=True, reason="codespaces-current", codespace_name=NAME,
-        state="Available", profile_id="agent-os-codespaces-v1",
-        execution_surface_id="codespace:" + NAME,
+        state="Available",
     ))
     calls = []
     def run(argv, *, timeout):
@@ -96,8 +95,7 @@ def test_stale_head_refuses_before_dispatch(monkeypatch):
     import workflow_scheduler.governance.governed_resume_codespaces as module
     monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
         selected=True, reason="codespaces-current", codespace_name=NAME,
-        state="Available", profile_id="agent-os-codespaces-v1",
-        execution_surface_id="codespace:" + NAME,
+        state="Available",
     ))
     calls = []
     def run(argv, *, timeout):
@@ -114,8 +112,7 @@ def test_remote_transport_failure_is_uncertain_not_retryable(monkeypatch):
     import workflow_scheduler.governance.governed_resume_codespaces as module
     monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
         selected=True, reason="codespaces-current", codespace_name=NAME,
-        state="Available", profile_id="agent-os-codespaces-v1",
-        execution_surface_id="codespace:" + NAME,
+        state="Available",
     ))
     def run(argv, *, timeout):
         if argv[:2] == ["gh", "api"]:
