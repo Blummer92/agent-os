@@ -1060,6 +1060,8 @@ def test_f26_status_only_failure_selects_repair(_admitted):
 def test_f29_preflight_validates_cli_before_claim(tmp_path, monkeypatch):
     import argparse
     args = argparse.Namespace()
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
+    monkeypatch.delenv("AGENT_OS_CKR6_PROTECTED_HOST_ENABLED", raising=False)
     for name in ("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "CKR4_MODEL_API_KEY",
                  "AGENT_OS_CLAUDE_EXECUTABLE", "AGENT_OS_CLAUDE_VERSION"):
         monkeypatch.delenv(name, raising=False)
