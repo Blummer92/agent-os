@@ -103,9 +103,13 @@ Most PRs have none. Passing QA or merging is never lesson approval.
    clauses: at least one affirmative task-specific case and an explicit separate
    exclusion beginning `Do not apply` or `Never`. Example:
    `Apply when refactoring ingress parsing across Codespaces routes; Do not apply to unrelated route handlers`.
-   Do not bury `not for` or `do not apply` in the middle of a positive sentence:
-   CKR2 parses exclusions only when they start their own clause. Each positive
-   case must be supported by distinctive task capability hints (not just the
+   Do not bury a veto (`not for`, `do not apply`, `never for`, `excludes`, …)
+   inside a positive clause after any punctuation, and do not lead a clause
+   with an unrecognized veto form (`Exclude`, `Avoid`, `Not for`, a bullet or
+   quote before `Never`): CKR2 parses exclusions only when a recognized form
+   starts its own clause, and the writer rejects the rest. Reviewed legacy
+   entries without an exclusion remain valid; new authoring must include one.
+   Each positive case must be supported by distinctive task capability hints (not just the
    lesson title, generic QA words, or the issue number); include real negative
    scenarios in the independent qualification. A checked `Surface Before Work?`
    flag only makes a lesson eligible, not automatically applicable or selected.

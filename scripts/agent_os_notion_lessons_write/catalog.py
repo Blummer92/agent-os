@@ -1451,6 +1451,27 @@ _CASE_EXCLUSION = re.compile(
     r"^(?:(?:do|must|should|shall) not|don't|never|not applicable|does not apply|excludes)\b",
     re.IGNORECASE,
 )
+# CKR2 normalizes before classifying (casefold, collapsed whitespace, curly
+# apostrophes); classify the same normalized text so both sides agree.
+_CASE_APOSTROPHES = str.maketrans({char: "'" for char in "‘’ʼ"})
+# An applicability-directed veto CKR2 would misread as positive text,
+# whether clause-leading in an unrecognized form (Exclude/Avoid/Not for, a
+# bullet or quote before Never) or buried inside a positive clause, whatever
+# punctuation precedes it. Directed phrases only: legitimate negative prose
+# ("a workflow run never appears", "guidance must not be invented") is not
+# a veto and stays valid.
+_CASE_EMBEDDED_VETO = re.compile(
+    r"\b(?:not for|do not apply|does not apply|not applicable)\b"
+    r"|\b(?:never|(?:do|must|should|shall) not|don't)\s+(?:apply|run|use|for|to)\b"
+    r"|(?:^|[\s,;:(\[\"'—–/-])(?:exclude|avoid|not apply|excludes)\b"
+)
+# CKR2 treats a path-shaped clause as file scope, never as the positive
+# case; a record whose only "positive" is a path is unselectable.
+_CASE_PATH_SHAPE = re.compile(r"(?:\S*[\\/]\S*|\S*\.[a-z0-9]\S*)")
+
+
+def _normalized_case(case: str) -> str:
+    return " ".join(case.casefold().split()).translate(_CASE_APOSTROPHES)
 
 
 def valid_supporting_cases(value: object) -> bool:
@@ -1459,22 +1480,22 @@ def valid_supporting_cases(value: object) -> bool:
             or any(not ch.isprintable() for ch in value) or "://" in value):
         return False
     cases = tuple(case.strip() for case in value.split(";"))
-    # CKR2 only treats clause-leading exclusions as vetoes.
+    normalized = tuple(_normalized_case(case) for case in cases)
+    # CKR2 only treats clause-leading exclusions as vetoes. Reject vetoes it
+    # would misread as positive text: unrecognized clause-leading synonyms,
+    # punctuation-prefixed exclusions, and directed vetoes embedded in a
+    # positive clause after any boundary (comma, period, dash, parenthesis,
+    # slash, or none).
     if any(
-        not _CASE_EXCLUSION.match(case)
-        and (
-            re.search(r"\b(?:not for|do not apply)\b", case, re.IGNORECASE)
-            or any(
-                _CASE_EXCLUSION.match(part.strip())
-                for part in re.split(r"[.!?]\s+|,\s+", case)[1:]
-            )
-        )
-        for case in cases
+        not _CASE_EXCLUSION.match(case) and _CASE_EMBEDDED_VETO.search(case)
+        for case in normalized
     ):
         return False
     return (1 <= len(cases) <= 8 and all(re.search(r"[A-Za-z]", case) for case in cases)
-            and len(set(map(str.casefold, cases))) == len(cases)
-            and any(not _CASE_EXCLUSION.match(case) and ":" not in case for case in cases))
+            and len(set(normalized)) == len(cases)
+            and any(not _CASE_EXCLUSION.match(case) and ":" not in case
+                    and not _CASE_PATH_SHAPE.fullmatch(case.removesuffix("."))
+                    for case in normalized))
 
 
 def _valid_value(name: str, value: object) -> bool:

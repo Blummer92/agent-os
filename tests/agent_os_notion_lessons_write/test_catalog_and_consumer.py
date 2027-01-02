@@ -154,6 +154,37 @@ EXCLUDE = "Do not apply to display-only logs"
     ("Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when ranking alone is disputed", True),
     ("Apply when a dispatched workflow run never appears despite a trigger comment containing extra prose", True),
     ("When reviewing ingress parsing, Never for unrelated routes", False),
+    # Embedded vetoes are rejected whatever punctuation precedes them, and
+    # unrecognized clause-leading veto synonyms/prefixes never invert.
+    ("When reviewing ingress parsing,Never for unrelated routes", False),
+    ("When reviewing ingress parsing.Never for unrelated routes", False),
+    ("When reviewing ingress parsing - never for unrelated routes", False),
+    ("When reviewing ingress parsing — never for unrelated routes", False),
+    ("When reviewing ingress parsing (never for unrelated routes)", False),
+    ("When reviewing ingress parsing / never for unrelated routes", False),
+    ("When reviewing ingress parsing but never for unrelated routes", False),
+    ("When reviewing ingress parsing never for unrelated routes", False),
+    ("When reviewing ingress parsing excludes unrelated routes", False),
+    ("Apply when reviewing ingress parsing; - Never for unrelated routes", False),
+    ('Apply when reviewing ingress parsing; "Never for unrelated routes"', False),
+    ("Apply when reviewing ingress parsing; (Never for unrelated routes)", False),
+    ("Apply when reviewing ingress parsing; Exclude unrelated routes", False),
+    ("Apply when reviewing ingress parsing; Avoid unrelated routes", False),
+    ("Apply when reviewing ingress parsing; Not apply to unrelated routes", False),
+    ("When reviewing ingress parsing, don’t apply to unrelated routes", False),
+    ("When reviewing ingress parsing, do  not  apply to unrelated routes", False),
+    # CKR2 normalization agreement: curly/double-space exclusions are real
+    # exclusions, so exclusion-only records have no positive case.
+    ("Apply when reviewing ingress parsing; Don’t apply to unrelated routes", True),
+    ("Apply when reviewing ingress parsing; Do  not  apply to unrelated routes", True),
+    ("Don’t apply to unrelated handlers", False),
+    ("Do  not  apply to unrelated handlers", False),
+    # A path-shaped clause is file scope to CKR2, never the positive case.
+    ("scripts/agent_os_notion_lessons_write/catalog.py; " + EXCLUDE, False),
+    ("catalog.py; " + EXCLUDE, False),
+    # Legitimate negative prose is not a veto.
+    ("Apply when a workflow run, never appears despite a trigger, needs triage; " + EXCLUDE, True),
+    ("Apply when guidance, must not be invented, is missing; " + EXCLUDE, True),
     ("x" * 512, True), ("x" * 513, False),
     ("; ".join(f"Case {n}" for n in "ABCDEFGH"), True),
     ("; ".join(f"Case {n}" for n in "ABCDEFGHI"), False),
