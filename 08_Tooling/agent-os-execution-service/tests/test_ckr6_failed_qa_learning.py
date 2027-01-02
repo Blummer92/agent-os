@@ -155,6 +155,26 @@ def publisher_admits(record):
     return True
 
 
+# ------------------------------------------------------ shared evidence owner
+@pytest.mark.parametrize("change,valid", [
+    ({}, True),
+    ({"assignment_id": "other-task"}, False),
+    ({"repository": "different/repo"}, False),
+    ({"issue_number": ISSUE + 1}, False),
+    ({"pr_number": PR + 1}, False),
+    ({"head_sha": REPAIRED}, False),
+    ({"head_sha": "not-a-sha"}, False),
+    ({"event_id": "bad event id"}, False),
+    ({"candidate": []}, False),
+    ({"base_sha": "not-a-sha"}, False),
+])
+def test_signed_qa_identity_reused_at_readback_completion_and_intake(change, valid):
+    outcome = fail_outcome(**change)
+    assert outcome.matches_binding(
+        assignment_id=TASK, repository=REPO, issue_number=ISSUE,
+        pr_number=PR, head_sha=HEAD) is valid
+
+
 # --------------------------------------------------------------- fail staging
 def test_signed_fail_stages_reviewable_proposal_that_publisher_cannot_publish():
     store = Store()
