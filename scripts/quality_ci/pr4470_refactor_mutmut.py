@@ -36,6 +36,12 @@ SCOPES = {
         ],
         "tests": [
             f"{SVC}/tests/test_ckr6_autonomous_e2e.py",
+            f"{SVC}/tests/test_ckr6_autonomy_lifecycle.py",
+            f"{SVC}/tests/test_ckr6_autonomy_authorization.py",
+            f"{SVC}/tests/test_ckr6_autonomy_producer.py",
+            f"{SVC}/tests/test_ckr6_autonomy_recovery.py",
+            f"{SVC}/tests/test_ckr6_autonomy_scheduler.py",
+            f"{SVC}/tests/test_ckr6_autonomy_completion.py",
             f"{SVC}/tests/test_ready_for_review_mcp_tool.py",
             f"{SVC}/tests/test_mcp_ready_host_gate_tools.py",
             f"{SVC}/tests/test_mcp_publication_profile.py",
