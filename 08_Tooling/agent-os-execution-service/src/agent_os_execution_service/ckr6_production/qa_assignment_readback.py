@@ -68,10 +68,9 @@ def resolve_verified_qa_for_pr(
             return None
         original = qa_reader(task)
         if (type(original) is not VerifiedEngineeringOutcome
-                or original.repository != _REPOSITORY
-                or original.pr_number != pr_number
-                or original.head_sha != head_sha
-                or original.assignment_id != task
+                or not original.matches_binding(
+                    assignment_id=task, repository=_REPOSITORY,
+                    pr_number=pr_number, head_sha=head_sha)
                 or original.qa_verdict not in verdicts):
             return None
         # The signed outcome is frozen, but its nested candidate dict is not.
