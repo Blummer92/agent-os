@@ -152,3 +152,25 @@ def test_shared_entrypoint_refuses_missing_workflow_inputs(tmp_path):
         main(["--transport", str(tmp_path / "request.json")], operation=command)
     assert err.value.code == 2
     assert called == []
+
+
+@pytest.mark.parametrize("module_name", (
+    "codespaces_first_route",
+    "dev_validation_codespaces",
+    "discovery_codespaces",
+    "codespaces_diagnostic",
+    "governed_resume_codespaces",
+))
+def test_all_workflow_modules_launch_shared_main(module_name):
+    """Exercise each real python -m entry without contacting a remote host."""
+    import subprocess
+    import sys
+
+    completed = subprocess.run(
+        [sys.executable, "-m", f"workflow_scheduler.governance.{module_name}", "--help"],
+        capture_output=True, text=True, timeout=20, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "--transport" in completed.stdout
+    expected = "--result-output" if module_name == "governed_resume_codespaces" else "--route-output"
+    assert expected in completed.stdout
