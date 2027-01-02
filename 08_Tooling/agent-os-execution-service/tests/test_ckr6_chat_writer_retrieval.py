@@ -1010,12 +1010,27 @@ def _start_call(transport, **over):
     return start_chat_coding_task(**values)
 
 
+def _start_entry(*, guidance=(), retrieval_status="not-needed", next_step="assess"):
+    """Use the actual verified-selector result contract, not a shape-only fake.
+
+    Production projects the ready handoff from this existing object.
+    """
+    return entry_mod.ChatWriterEntry(
+        schema="agent-os.chat-writer-entry.v2",
+        calling_agent="chatgpt", repository=REPO, pr_number=PR,
+        linked_issue_number=ISSUE, head_sha=HEAD,
+        request_comment_id=REQUEST_ID, task_digest="a" * 64,
+        selector_comment="selector", guidance=guidance,
+        retrieval_status=retrieval_status, next_step=next_step,
+    )
+
+
 def test_start_exact_ready_handoff(monkeypatch):
     from agent_os_execution_service.ckr_guidance_delivery import (
         SelectedLesson)
     lesson = SelectedLesson(LESSON_ID, REVISION, GUIDANCE)
-    entry = _NS(guidance=(lesson,), retrieval_status="sufficient",
-                next_step="consume")
+    entry = _start_entry(guidance=(lesson,), retrieval_status="sufficient",
+                         next_step="consume")
     observation = _NS(request_comment_id=REQUEST_ID,
                       reason="result-consumed",
                       result={"status": "sufficient"})
@@ -1158,8 +1173,7 @@ def test_start_exact_pending_and_refusals(monkeypatch):
     assert (params["max_polls"].default,
             params["poll_spacing_seconds"].default,
             params["deadline_seconds"].default) == (12, 30, 360)
-    entry = _NS(guidance=(), retrieval_status="not-needed",
-                next_step="assess")
+    entry = _start_entry()
     observation = _NS(request_comment_id=REQUEST_ID,
                       reason="result-consumed",
                       result={"status": "not-needed"})
@@ -1225,8 +1239,7 @@ def test_start_error_passthrough_exact(monkeypatch):
         _start_call(transport)
     assert str(exc.value) == "chat-writer-readback-unavailable"
     # Default poll budget reaches the observer exactly.
-    entry = _NS(guidance=(), retrieval_status="not-needed",
-                next_step="assess")
+    entry = _start_entry()
     observation = _NS(request_comment_id=REQUEST_ID,
                       reason="result-consumed",
                       result={"status": "not-needed"})
