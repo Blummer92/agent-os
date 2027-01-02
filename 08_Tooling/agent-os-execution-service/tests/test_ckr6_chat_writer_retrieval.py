@@ -888,6 +888,7 @@ def test_main_exact_outputs(monkeypatch, capsys):
         seen.update(kw)
         raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
     monkeypatch.setattr(entry_mod, "start_chat_coding_task", blocked)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
     assert entry_mod.main(_main_args("--request-journal-dir", "/tmp/j")) == 1
     assert capsys.readouterr().out == \
         '{"reason": "chat-writer-issue-mismatch", "state": "blocked"}\n'
@@ -896,14 +897,16 @@ def test_main_exact_outputs(monkeypatch, capsys):
         "linked_issue_number": ISSUE, "head_sha": HEAD,
         "task_summary": "Repair it.", "transport": "transport",
         "request_journal": ("j", "/tmp/j"),
-        "resume_request_comment_id": None}
+        "resume_request_comment_id": None,
+        "fetch_guidance_rows": None, "hints": {}}
     # Ready -> rc 0, pending -> rc 2; exact sorted JSON of to_dict.
     for state, rc in (("ready", 0), ("pending", 2)):
         monkeypatch.setattr(
             entry_mod, "start_chat_coding_task",
             lambda state=state, **kw: _NS(
                 state=state,
-                to_dict=lambda: {"state": state, "b": 1, "a": 2}))
+                to_dict=lambda: {"state": state, "b": 1, "a": 2,
+                                 "resolved_guidance": ("never printed",)}))
         assert entry_mod.main(_main_args()) == rc
         assert capsys.readouterr().out == \
             f'{{"a": 2, "b": 1, "state": "{state}"}}\n'
@@ -913,7 +916,8 @@ def test_main_exact_outputs(monkeypatch, capsys):
     seen.clear()
     def resumed(**kw):
         seen.update(kw)
-        return _NS(state="ready", to_dict=lambda: {"state": "ready"})
+        return _NS(state="ready", to_dict=lambda: {"state": "ready",
+                                                   "resolved_guidance": ()})
     monkeypatch.setattr(entry_mod, "start_chat_coding_task", resumed)
     assert entry_mod.main(
         _main_args("--resume-request-comment-id", "700")) == 0
@@ -1248,7 +1252,7 @@ def _start_call(transport, **over):
     return start_chat_coding_task(**values)
 
 
-def test_start_exact_ready_handoff(monkeypatch):
+def test_start_exact_handoff_without_guidance_text(monkeypatch):
     from agent_os_execution_service.ckr_guidance_delivery import (
         SelectedLesson)
     lesson = SelectedLesson(LESSON_ID, REVISION, GUIDANCE)
@@ -1268,9 +1272,9 @@ def test_start_exact_ready_handoff(monkeypatch):
             handoff.request_comment_id, handoff.retrieval_status,
             handoff.entry, handoff.guidance, handoff.resolved_guidance,
             handoff.next_step, handoff.execution_authorized) == (
-        "agent-os.chat-coding-handoff.v1", "ready", "chatgpt", REPO, PR,
-        ISSUE, HEAD, REQUEST_ID, "sufficient", entry, (lesson,), (),
-        "consume", False)
+        "agent-os.chat-coding-handoff.v1", "guidance-required", "chatgpt", REPO,
+        PR, ISSUE, HEAD, REQUEST_ID, "sufficient", entry, (lesson,), (),
+        "read-selected-lessons-then-resume-with-guidance", False)
     payload, compose_kw = calls["compose"]
     assert payload == {
         "operation": "issue-start", "repository": REPO,
@@ -1283,12 +1287,14 @@ def test_start_exact_ready_handoff(monkeypatch):
     assert calls["binding"] == ({"pull": PR}, PR, HEAD)
     assert calls["reader_for"] == (transport, "reader")
     observe = calls["observe"]
-    assert {k: v for k, v in observe.items() if k != "producer_ready"} == {
+    # Derived path hints stay out of the identity: the journal is caller-keyed.
+    assert observe["request_journal"]._journal == "journal"
+    assert {k: v for k, v in observe.items()
+            if k not in ("producer_ready", "request_journal")} == {
         "enabled": True, "verified_linked_issues": (ISSUE,),
         "request": payload, "read_issue": "read-issue",
         "post_comment": "post", "read_comment": "read-comment",
-        "read_comment_page": "read-page", "resume_request_comment_id": None,
-        "request_journal": "journal", "wait": "wait-fn", "max_polls": 3,
+        "read_comment_page": "read-page", "resume_request_comment_id": None, "wait": "wait-fn", "max_polls": 3,
         "poll_spacing_seconds": 1, "deadline_seconds": 60}
     assert calls["prepare"] == {
         "calling_agent": "chatgpt", "pr_number": PR,
@@ -1311,13 +1317,19 @@ def test_start_exact_ready_handoff(monkeypatch):
     assert observe["producer_ready"](REQUEST_ID, REQUEST_AT, "BODY", {}) \
         is False
     # Guidance resolution: exact rows passthrough and failure reason.
-    resolved = (_NS(lesson_id=LESSON_ID),)
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance)
+    resolved = (ResolvedGuidance(
+        LESSON_ID, REVISION, "Verify the producer.", "Never trust assertions.",
+        GUIDANCE),)
     fetch = lambda lesson_id: [{"row": lesson_id}]
     monkeypatch.setattr(entry_mod, "resolve_guidance",
                         lambda guidance, fetch_rows: (
                             guidance, fetch_rows) and resolved)
     handoff = _start_call(transport, fetch_guidance_rows=fetch)
     assert handoff.resolved_guidance == resolved
+    assert (handoff.state, handoff.next_step, handoff.guidance_delivery) == (
+        "ready", "consume", "content-verified-returned-to-caller")
     def refused(guidance, fetch_rows):
         raise entry_mod.DeliveryRefused("digest-mismatch")
     monkeypatch.setattr(entry_mod, "resolve_guidance", refused)
