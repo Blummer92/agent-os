@@ -214,3 +214,48 @@ def test_missing_or_invalid_remote_credential_never_dispatches(monkeypatch):
         assert result["scheduler_invoked"] is False
         assert len(commands) == 3
         assert not any("governed_resume_entrypoint" in str(command) for command in commands)
+
+
+def test_remote_authenticated_session_without_codespace_name(monkeypatch):
+    """Missing remote CODESPACE_NAME does not refute the verified SSH target."""
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME, state="Available",
+    ))
+    calls = []
+    def run(argv, *, timeout):
+        calls.append(argv)
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "rev-parse HEAD" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "gh auth status" in argv[-1]:
+            assert "${CODESPACE_NAME:-}" in argv[-1]
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        assert "governed_resume_entrypoint" in argv[-1]
+        return subprocess.CompletedProcess(argv, 0, json.dumps(host()), "")
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["dispatch_status"] == "dispatched"
+    assert result["scheduler_invoked"] is True
+    assert len(calls) == 4
+
+
+def test_conflicting_remote_codespace_name_refuses_before_dispatch(monkeypatch):
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME, state="Available",
+    ))
+    calls = []
+    def run(argv, *, timeout):
+        calls.append(argv)
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "rev-parse HEAD" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        assert "gh auth status" in argv[-1]
+        return subprocess.CompletedProcess(argv, 0, "wrong-codespace", "")
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["dispatch_status"] == "blocked"
+    assert result["dispatch_reason"] == "governed-resume-codespace-identity-mismatch"
+    assert result["scheduler_invoked"] is False
+    assert len(calls) == 3
