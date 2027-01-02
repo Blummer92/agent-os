@@ -34,18 +34,12 @@ def test_host_runtime_install_activation_is_retired_from_the_workflow() -> None:
     assert "host-install.stderr" not in text
 
 
-def test_gcp_auth_has_no_host_install_shortcut() -> None:
-    """Only accepted, specifically GCE-routed envelopes may authenticate."""
+def test_gcp_auth_and_vm_dispatch_are_retired() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    for step_name in (
-        "Authenticate bounded Agent OS transport",
-        "Install Google Cloud CLI",
-    ):
-        block = text.split(f"- name: {step_name}", 1)[1]
-        condition = block.split("if:", 1)[1].split("\n", 1)[0]
-        assert "host_install" not in condition
-        assert "steps.route.outputs.preferred == 'gce'" in condition
-        assert "steps.transport.outputs.accepted == 'true'" in condition
+    assert "google-github-actions/auth@" not in text
+    assert "google-github-actions/setup-gcloud@" not in text
+    assert "gce_gcloud_adapter" not in text
+    assert "id-token: write" not in text
 
 
 def test_source_sha_pin_survives_only_as_the_sudo_inspection_anchor() -> None:
@@ -63,7 +57,7 @@ def test_host_runtime_route_preserves_least_privilege_and_fixed_target() -> None
     text = WORKFLOW.read_text(encoding="utf-8")
     permissions = text.split("permissions:", 1)[1].split("concurrency:", 1)[0]
     assert "contents: read" in permissions
-    assert "id-token: write" in permissions
+    assert "id-token: write" not in permissions
     assert "issues:" not in permissions
     assert "contents: write" not in permissions
     assert "actions: write" not in permissions
