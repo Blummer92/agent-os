@@ -390,3 +390,41 @@ def test_host_evidence_schema_adversarial_boundary_matrix():
         assert _verify_host_evidence({**valid, "evidence_refs": refs}, HANDOFF) is not None
     for name in ("scheduler_invocation_id", "execution_id", "terminal_status"):
         assert _verify_host_evidence({**valid, name: "r" * 256}, HANDOFF) is not None
+
+def test_receipt_reconciliation_distinguishes_all_terminal_states():
+    from workflow_scheduler.governance.governed_resume_codespaces import _receipt_requires_reconciliation
+    completed = host()
+    assert _receipt_requires_reconciliation(completed) is False
+    assert _receipt_requires_reconciliation({**completed, "terminal_status": "validation-failed"}) is True
+    assert _receipt_requires_reconciliation({**completed, "reason_codes": ["completion-receipt-unrecorded"]}) is True
+    for key in ("scheduler_invocation_id", "execution_id"):
+        assert _receipt_requires_reconciliation({**completed, key: None}) is True
+    for status in ("blocked", "unexpected"):
+        assert _receipt_requires_reconciliation({**completed, "status": status}) is True
+    for status in ("failed", "cancelled", "timed-out", "quarantined"):
+        assert _receipt_requires_reconciliation({**completed, "status": status, "terminal_status": status}) is False
+    for status in ("blocked", "needs-decision"):
+        assert _receipt_requires_reconciliation(host(count=0, status=status)) is False
+    assert _receipt_requires_reconciliation({**completed, "status": "needs-decision"}) is False
+
+
+def test_conflicting_transport_file_cli_fails_before_codespaces(monkeypatch, tmp_path):
+    """Real CLI must reject conflicting serialized identities without provider IO."""
+    from workflow_scheduler.governance.codespaces_first_route import main
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace",
+                        lambda _: (_ for _ in ()).throw(AssertionError("provider contacted")))
+    original = ingress()
+    for extra in (
+        {"ppux_projection_branch_or_none": "forged"},
+        {"codespace_implementation_handoff_id_or_none": "forged"},
+        {"logical_trigger_id_or_none": "issue-comment-trigger:"},
+    ):
+        transport = tmp_path / "transport.json"
+        output = tmp_path / "nested" / "result.json"
+        transport.write_text(json.dumps({**original.to_dict(), **extra}), encoding="utf-8")
+        assert main(["resume", "--transport", str(transport), "--result-output", str(output)]) == 0
+        result = json.loads(output.read_text(encoding="utf-8"))
+        assert result["dispatch_status"] == "blocked"
+        assert result["dispatch_reason"] == "invalid-governed-resume-envelope"
+        assert result["scheduler_invoked"] is False
