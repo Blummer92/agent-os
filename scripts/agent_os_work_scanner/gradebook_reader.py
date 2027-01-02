@@ -211,6 +211,7 @@ def _decimal_text(value: Decimal) -> str:
     text = format(value.normalize(), "f")
     return "0" if text == "-0" else text
 
+
 def _normalize_platform_snapshot(platform: str, snapshot: Any) -> GradebookReaderResult:
     """Common provider-neutral projection; adapters own platform-specific type checks."""
     student = _platform_identity(platform, snapshot.student_candidates, "student")
