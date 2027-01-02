@@ -1,9 +1,9 @@
 {
- "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+ "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 126,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
      "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -35,10 +35,10 @@
      "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
      "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 134,
@@ -46,14 +46,14 @@
      "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
      "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L134"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L134"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "lease_directory"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L126"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L126"
   },
   {
    "fields": [],
@@ -66,19 +66,19 @@
    "line": 142,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.ProductionAdmissionProviders",
      "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L142"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L142"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L142"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L142"
   },
   {
    "fields": [],
@@ -91,7 +91,7 @@
    "line": 208,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 210,
@@ -99,10 +99,10 @@
      "source": "agent_os_execution_service.production_host_composition.read_canonical_codespace_selection",
      "target": "workflow_scheduler.governance.dev_validation_codespaces.CodespaceSelection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L210"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L210"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 224,
@@ -110,14 +110,14 @@
      "source": "agent_os_execution_service.production_host_composition.read_canonical_codespace_selection",
      "target": "workflow_scheduler.governance.dev_validation_codespaces.resolve_current_codespace",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L224"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resolve_selection"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L208"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L208"
   },
   {
    "fields": [],
@@ -125,7 +125,7 @@
    "id": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 503,
@@ -133,7 +133,7 @@
      "source": "agent_os_execution_service.production_host_bootstrap.ProductionHostBootstrap.governed_resume_bindings",
      "target": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L503"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L503"
     }
    ],
    "incoming_not_shown": 0,
@@ -142,7 +142,7 @@
    "line": 230,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 240,
@@ -150,10 +150,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L240"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 251,
@@ -161,10 +161,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L251"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 293,
@@ -172,10 +172,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L293"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L293"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 346,
@@ -183,10 +183,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L346"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L346"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 247,
@@ -194,10 +194,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L247"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L247"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 246,
@@ -205,10 +205,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "workflow_scheduler.execution.frozen_test_validation_adapter.ChangedPathsInspector",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L246"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L246"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 244,
@@ -216,10 +216,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L244"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -227,7 +227,7 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "workflow_scheduler.execution.single_issue_pilot.CancellationProbe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L243"
     }
    ],
    "outgoing_not_shown": 0,
@@ -252,7 +252,7 @@
     "runtime_configuration_provider",
     "runtime_request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L230"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L230"
   },
   {
    "fields": [],
@@ -260,17 +260,17 @@
    "id": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "host-callback-declaration",
      "evidence_class": "source-defined",
      "line": 418,
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "type": "declares-bound-dispatch-callback",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L418"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L418"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 346,
@@ -278,7 +278,7 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L346"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L346"
     }
    ],
    "incoming_not_shown": 0,
@@ -287,27 +287,27 @@
    "line": 300,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 328,
@@ -315,30 +315,30 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L328"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L328"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.frozen_test_validation_adapter.FrozenTestValidationAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.posix_process_adapter.PosixProcessExecutor",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 310,
@@ -346,10 +346,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.runtime_configuration.ConcreteRuntimeConfiguration",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L310"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L310"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 317,
@@ -357,20 +357,20 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.runtime_configuration.ConcreteRuntimeConfigurationError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L317"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.single_issue_pilot.CancellationProbe",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 301,
@@ -378,10 +378,10 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L301"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L301"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 336,
@@ -389,14 +389,14 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
      "target": "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L336"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L336"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "pilot_input"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L300"
   }
  ]
 }

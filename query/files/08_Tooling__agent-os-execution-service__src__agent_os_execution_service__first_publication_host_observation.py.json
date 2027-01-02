@@ -1,9 +1,9 @@
 {
- "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+ "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 554,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 556,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.first_publication_host_observation._git_evidence",
      "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L556"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L556"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 562,
@@ -35,7 +35,7 @@
      "source": "agent_os_execution_service.first_publication_host_observation._git_evidence",
      "target": "workflow_scheduler.execution.single_issue_pilot.pilot_workspace_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L562"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L562"
     }
    ],
    "outgoing_not_shown": 0,
@@ -46,7 +46,7 @@
     "config",
     "source"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L554"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L554"
   }
  ]
 }

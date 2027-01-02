@@ -1,9 +1,9 @@
 {
- "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+ "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
   },
   {
    "fields": [],
@@ -25,17 +25,17 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 47,
@@ -43,10 +43,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L47"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L47"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 40,
@@ -54,10 +54,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L40"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L40"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -65,7 +65,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L65"
     }
    ],
    "incoming_not_shown": 0,
@@ -75,7 +75,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L33"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L33"
   },
   {
    "fields": [],
@@ -83,17 +83,17 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 61,
@@ -101,10 +101,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L61"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L61"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -112,10 +112,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L99"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 83,
@@ -123,7 +123,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L83"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L83"
     }
    ],
    "incoming_not_shown": 0,
@@ -132,7 +132,7 @@
    "line": 37,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 40,
@@ -140,14 +140,14 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L40"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L40"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L37"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L37"
   },
   {
    "fields": [],
@@ -155,17 +155,17 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 68,
@@ -173,10 +173,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L68"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 107,
@@ -184,10 +184,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L107"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L107"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 85,
@@ -195,7 +195,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L85"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L85"
     }
    ],
    "incoming_not_shown": 0,
@@ -204,7 +204,7 @@
    "line": 44,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 47,
@@ -212,10 +212,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L47"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L47"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 48,
@@ -223,10 +223,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L48"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L48"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 48,
@@ -234,14 +234,14 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L48"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L48"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L44"
   },
   {
    "fields": [],
@@ -249,17 +249,17 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -267,7 +267,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L75"
     }
    ],
    "incoming_not_shown": 0,
@@ -276,7 +276,7 @@
    "line": 51,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -284,10 +284,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.ChallengeWiringInvalid",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L65"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 61,
@@ -295,10 +295,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L61"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L61"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 71,
@@ -306,14 +306,14 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L71"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L51"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L51"
   },
   {
    "fields": [],
@@ -321,7 +321,7 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 71,
@@ -329,7 +329,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L71"
     }
    ],
    "incoming_not_shown": 0,
@@ -338,7 +338,7 @@
    "line": 67,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 68,
@@ -346,7 +346,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env.sink",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L68"
     }
    ],
    "outgoing_not_shown": 0,
@@ -354,7 +354,7 @@
     "proposals",
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L67"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L67"
   },
   {
    "fields": [],
@@ -362,17 +362,17 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 74,
@@ -380,10 +380,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L74"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L74"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 317,
@@ -391,7 +391,7 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment._planned",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L317"
     }
    ],
    "incoming_not_shown": 0,
@@ -400,7 +400,7 @@
    "line": 74,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -408,14 +408,14 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.host_challenge_settings",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_sink_from_env",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L75"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L74"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L74"
   },
   {
    "fields": [],
@@ -423,7 +423,7 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 944,
@@ -431,17 +431,17 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli.main",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L944"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L944"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -450,7 +450,7 @@
    "line": 80,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 85,
@@ -458,10 +458,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L85"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L85"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 83,
@@ -469,7 +469,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.list_lesson_challenges",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L83"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L83"
     }
    ],
    "outgoing_not_shown": 0,
@@ -478,7 +478,7 @@
     "env",
     "limit"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L80"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L80"
   },
   {
    "fields": [],
@@ -486,7 +486,7 @@
    "id": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
    "incoming": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 946,
@@ -494,17 +494,17 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli.main",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L946"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L946"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -513,7 +513,7 @@
    "line": 89,
    "outgoing": [
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 107,
@@ -521,10 +521,10 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring._journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L107"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L107"
     },
     {
-     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -532,7 +532,7 @@
      "source": "agent_os_execution_service.ckr6_production.challenge_wiring.dispatch_owner_comment",
      "target": "agent_os_execution_service.ckr6_production.challenge_wiring.challenge_mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L99"
     }
    ],
    "outgoing_not_shown": 0,
@@ -542,7 +542,7 @@
     "event",
     "independent_factory"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L89"
+   "url": "https://github.com/Blummer92/agent-os/blob/c782b063bbcb0160fb6b9ae5608120c78233e797/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/challenge_wiring.py#L89"
   }
  ]
 }
