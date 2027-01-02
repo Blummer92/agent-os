@@ -1639,7 +1639,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
-    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr") or campaign == "pr4581-codespaces":
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
