@@ -405,3 +405,111 @@ def test_after_coding_uses_the_real_owner_check(ctx, monkeypatch, task_owner, co
     else:
         assert step is None
         assert consulted == []
+
+
+def test_terminal_exact_steps_and_record(ctx):
+    # Every terminal branch pins state, head, reason, and terminal exactly.
+    def step_tuple(step):
+        return (step.state, step.head_sha, step.reason, step.terminal)
+    assert step_tuple(ctx.completion.terminal(
+        ASSIGNMENT, _merged(merged=False))) == (
+        "pr-closed-unmerged", B, None, None)
+    for pull in ({"state": "merged"}, {"base": {"ref": "other"}},
+                 {"merge_commit_sha": "nope"}, {"merge_commit_sha": None},
+                 {"head": {"sha": "nope"}}, {"head": {"sha": None}},
+                 {"head": None}):
+        assert step_tuple(ctx.completion.terminal(
+            ASSIGNMENT, _merged(**pull))) == (
+            "merged-evidence-invalid", pull.get("head", {"sha": B}) and
+            (pull["head"] or {}).get("sha") if "head" in pull else B,
+            None, None), pull
+    ctx.task = None
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "merged-coding-unsettled", B, None, None)
+
+
+def test_terminal_exact_qa_learning_and_issue_branches(ctx):
+    def step_tuple(step):
+        return (step.state, step.head_sha, step.reason, step.terminal)
+    ctx.qa = None
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "merged-qa-unverified"
+    assert step.head_sha == B and step.terminal is None
+    assert isinstance(step.reason, str) and step.reason
+    ctx.qa = _outcome(qa_verdict="fail")
+    ctx.learning = "learning-proposal-staged"
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "merged-qa-not-passed", B, "learning-proposal-staged", None)
+    ctx.qa = _outcome()
+    ctx.learning = "learning-stage-unconfirmed"
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "learning-pending", B, "learning-stage-unconfirmed", None)
+    ctx.learning = "learning-proposal-staged"
+    ctx.transport.issue = {"number": ISSUE + 1, "state": "closed",
+                           "state_reason": "completed"}
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "merged-evidence-invalid", B, None, None)
+    ctx.transport.issue = {"number": ISSUE, "state": "closed",
+                           "state_reason": "completed",
+                           "pull_request": {}}
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "merged-evidence-invalid", B, None, None)
+    ctx.transport.issue = {"number": ISSUE, "state": "open",
+                           "state_reason": None}
+    assert step_tuple(ctx.completion.terminal(ASSIGNMENT, _merged())) == (
+        "merged-closure-pending", B, None, None)
+    # Exact terminal record, including non-string state_reason handling.
+    ctx.transport.issue = {"number": ISSUE, "state": "closed",
+                           "state_reason": "completed"}
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    expected = {
+        "event": "ckr6-assignment-terminal",
+        "schema": mod.TERMINAL_SCHEMA,
+        "terminal_id": mod.terminal_id(REPO, PR, M),
+        "assignment_id": CLAIM["assignment_id"],
+        "repository": REPO,
+        "issue_number": ISSUE,
+        "pr_number": PR,
+        "merged_head": B,
+        "merge_commit": M,
+        "issue_state": "closed",
+        "state_reason": "completed",
+        "qa_evidence_id": "qa-run:1.1:2",
+        "learning_status": "learning-proposal-staged",
+        "outcome": "terminal-completed",
+    }
+    assert (step.state, step.head_sha, step.reason) == (
+        "terminal-completed", B, None)
+    assert step.terminal == expected
+    assert ctx.audit == [expected]
+    ctx.transport.issue = {"number": ISSUE, "state": "closed",
+                           "state_reason": 7}
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "terminal-closed-unspecified"
+    assert step.terminal["state_reason"] is None
+    assert step.terminal["outcome"] == "terminal-closed-unspecified"
+    ctx.transport.issue = {"number": ISSUE, "state": "closed",
+                           "state_reason": ""}
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert step.state == "terminal-closed-unspecified"
+    assert step.terminal["state_reason"] == ""
+
+
+def test_terminal_unattributed_exact_and_learning_call_binding(ctx):
+    ctx.task.payload["result"]["coding_worker_result_sha"] = "c" * 40
+    step = ctx.completion.terminal(ASSIGNMENT, _merged())
+    assert (step.state, step.head_sha, step.reason, step.terminal) == (
+        "merged-coding-unattributed", B, None, None)
+    # The learning port receives this exact outcome and metadata.
+    ctx.task.payload["result"]["coding_worker_result_sha"] = B
+    seen = []
+    ctx.completion._host = SimpleNamespace(
+        after_verified_qa=lambda metadata, *, expected_outcome: (
+            seen.append((metadata, expected_outcome))
+            or "learning-proposal-staged"))
+    assert ctx.completion.terminal(ASSIGNMENT, _merged()).state == \
+        "terminal-completed"
+    assert len(seen) == 1
+    assert seen[0][1] is ctx.qa
+    assert seen[0][0].task_id == CLAIM["assignment_id"]
+    assert seen[0][0].repository == REPO

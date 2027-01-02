@@ -629,10 +629,10 @@ def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
     """
     chosen = directory or os.environ.get(_JOURNAL_ENV) or ""
     if not chosen:
-        state = os.environ.get("XDG_STATE_HOME") or ""
-        if not os.path.isabs(state):
-            home = os.environ.get("HOME") or ""
-            if not os.path.isabs(home):
+        state = os.environ.get("XDG_STATE_HOME")
+        if not state or not os.path.isabs(state):
+            home = os.environ.get("HOME")
+            if not home or not os.path.isabs(home):
                 raise JournalUnavailable("journal-dir-unavailable")
             state = os.path.join(home, ".local", "state")
         chosen = os.path.join(state, "agent-os", "ckr6-chat-entry-journal")

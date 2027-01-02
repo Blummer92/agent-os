@@ -241,3 +241,49 @@ def test_workflow_consumes_readiness_cli_single_source():
     assert "vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true'" \
         in sections["hosted-preflight"]
     assert "ckr6_actions_hosted_writer preflight" in sections["hosted-preflight"]
+
+
+def test_readiness_exact_shape_and_defaults():
+    # Exact dict: pins default protected/repair flags and every key name.
+    assert hosted_writer_readiness(
+        enabled=True, anthropic_present=True, openai_present=False) == {
+        "status": "hosted-writer-preflight-required",
+        "eligible_for_preflight": True,
+        "provider": "claude-coding-host",
+        "hosted_blockers": [],
+        "protected_lane_selected": False,
+        "repair_attempt": False,
+        "claim_reserved": False,
+        "worker_executed": False,
+        "publication_authorized": False,
+        "merge_authorized": False,
+    }
+
+
+def test_readiness_exact_refusal_reasons(monkeypatch):
+    with pytest.raises(ValueError) as bad_flag:
+        hosted_writer_readiness(
+            enabled=1, anthropic_present=True, openai_present=False)
+    assert str(bad_flag.value) == "hosted-writer-readiness-input-invalid"
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "yes")
+    with pytest.raises(hosted.HostedWriterBlocked) as bad_env:
+        hosted._cli_readiness(argparse.Namespace())
+    assert str(bad_env.value) == "hosted-writer-readiness-input-invalid"
+    # Both credentials unset (not merely blank) is credential-missing.
+    monkeypatch.delenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED")
+    with pytest.raises(hosted.HostedWriterBlocked) as missing:
+        hosted._provider_credentials()
+    assert str(missing.value) == \
+        "hosted-writer-provider-credential-missing"
+
+
+def test_cli_readiness_repair_attempt_env_excludes_protected(monkeypatch):
+    result = _readiness_cli(monkeypatch, {
+        "AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "true",
+        "AGENT_OS_CKR6_PROVIDER_CREDENTIAL": "k",
+        "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED": "true",
+        "AGENT_OS_CKR6_REPAIR_ATTEMPT": "true",
+    })
+    assert result["repair_attempt"] is True
+    assert result["protected_lane_selected"] is False
+    assert result["status"] == "hosted-writer-preflight-required"

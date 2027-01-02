@@ -1622,13 +1622,22 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
     return paths
 
 
+# Single source for readiness refusal/blocker reasons shared by the
+# classifier, the env-flag reader, and credential preflight.
+_CREDENTIAL_MISSING = "hosted-writer-provider-credential-missing"
+_READINESS_INPUT_INVALID = "hosted-writer-readiness-input-invalid"
+
+
+def _credential_value(name: str) -> str:
+    # Blank (whitespace-only) credentials are missing, not present.
+    return os.getenv(name, "").strip()
+
+
 def _provider_credentials() -> tuple[str, str]:
-    # Blank (whitespace-only) credentials are missing, not present: they
-    # must classify as credential-missing, never preflight-ok/unavailable.
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "").strip()
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "").strip()
+    credential = _credential_value(PROVIDER_CREDENTIAL_ENV)
+    openai_credential = _credential_value(OPENAI_CREDENTIAL_ENV)
     if not credential and not openai_credential:
-        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+        raise HostedWriterBlocked(_CREDENTIAL_MISSING)
     return credential, openai_credential
 
 
@@ -1673,12 +1682,12 @@ def hosted_writer_readiness(*, enabled: bool, anthropic_present: bool,
     flags = (enabled, anthropic_present, openai_present,
              protected_host_enabled, repair_attempt)
     if any(type(flag) is not bool for flag in flags):
-        raise ValueError("hosted-writer-readiness-input-invalid")
+        raise ValueError(_READINESS_INPUT_INVALID)
     blockers = []
     if not enabled:
         blockers.append("hosted-writer-disabled")
     if not (anthropic_present or openai_present):
-        blockers.append("hosted-writer-provider-credential-missing")
+        blockers.append(_CREDENTIAL_MISSING)
     protected_selected = protected_host_enabled and not repair_attempt
     if protected_selected:
         reason = "hosted-writer-protected-lane-selected"
@@ -1713,7 +1722,7 @@ def _env_flag(name: str) -> bool:
         return True
     if value in ("", "false"):
         return False
-    raise HostedWriterBlocked("hosted-writer-readiness-input-invalid")
+    raise HostedWriterBlocked(_READINESS_INPUT_INVALID)
 
 
 def _cli_readiness(args: argparse.Namespace) -> dict:
@@ -1727,8 +1736,8 @@ def _cli_readiness(args: argparse.Namespace) -> dict:
     """
     return hosted_writer_readiness(
         enabled=_env_flag(HOSTED_WRITER_ENABLED_ENV),
-        anthropic_present=bool(os.getenv(PROVIDER_CREDENTIAL_ENV, "").strip()),
-        openai_present=bool(os.getenv(OPENAI_CREDENTIAL_ENV, "").strip()),
+        anthropic_present=bool(_credential_value(PROVIDER_CREDENTIAL_ENV)),
+        openai_present=bool(_credential_value(OPENAI_CREDENTIAL_ENV)),
         protected_host_enabled=_env_flag(PROTECTED_HOST_ENABLED_ENV),
         repair_attempt=_env_flag(REPAIR_ATTEMPT_ENV),
     )
