@@ -12,7 +12,6 @@ ROOT = Path(__file__).parents[1]
 WORKFLOW = ROOT / ".github/workflows/agent-os-governed-invocation.yml"
 
 DISCOVERY_STEP = "Attempt Codespaces discovery"
-GCE_STEP = "Invoke exact governed GCE control path"
 SUMMARY_STEP = "Publish bounded invocation summary"
 ARTIFACT_STEP = "Publish bounded ingress evidence"
 
@@ -28,7 +27,7 @@ def _step_block(text: str, step_name: str, next_step_name: str) -> str:
 
 def test_discovery_step_preserves_payload_independently() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    block = _step_block(text, DISCOVERY_STEP, "Authenticate bounded Agent OS transport")
+    block = _step_block(text, DISCOVERY_STEP, SUMMARY_STEP)
     # The module still writes the live result.json (downstream readers and the
     # capable/not-capable outputs are unchanged).
     assert f'--result-output "$RUNNER_TEMP/agent-os-ingress/{LIVE_RESULT}"' in block
@@ -43,17 +42,14 @@ def test_preservation_is_scoped_to_the_discovery_step() -> None:
     # Only the discovery step may produce the preserved file; no other step
     # may write it (which would reintroduce clobbering or confusion).
     assert text.count(PRESERVED) >= 2, "preservation copy + summary read expected"
-    gce_block = _step_block(text, GCE_STEP, SUMMARY_STEP)
-    assert PRESERVED not in gce_block, (
-        "the explicit GCE step must not touch the preserved Codespaces payload"
-    )
+    assert "Invoke exact governed GCE control path" not in text
 
 
-def test_gce_step_keeps_writing_live_result_json() -> None:
+def test_gce_dispatch_is_absent_and_discovery_keeps_its_own_result() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    gce_block = _step_block(text, GCE_STEP, SUMMARY_STEP)
-    # Explicit GCE requests retain their own result contract.
-    assert f'--output "$RUNNER_TEMP/agent-os-ingress/{LIVE_RESULT}"' in gce_block
+    assert "Invoke exact governed GCE control path" not in text
+    assert "gce_gcloud_adapter" not in text
+    assert f'--result-output "$RUNNER_TEMP/agent-os-ingress/{LIVE_RESULT}"' in text
 
 
 def test_artifact_upload_publishes_the_preserved_payload() -> None:
