@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from .ckr6_actions_prewrite import _COMMAND, _pr_binding
+from .ckr6_actions_prewrite import _pr_binding, match_selector
 from .ckr6_chat_writer_entry import ChatWriterEntryBlocked, prepare_after_retrieval
 from .ckr6_github_bridge import GITHUB_REPOSITORY
 from .ckr6_hosted_qa_handoff import observe_signed_qa
@@ -76,7 +76,7 @@ def published_lineage(transport, pr: int, head: str) -> dict | None:
 def _root_owner_selector(transport, root: int, pr: int, issue: int) -> None:
     origin = transport.read_comment(root)
     user, body = origin.get("user") or {}, origin.get("body")
-    command = _COMMAND.fullmatch(body) if type(body) is str else None
+    command = match_selector(body)
     if (origin.get("id") != root
             or origin.get("created_at") != origin.get("updated_at")
             or user.get("id") != DEFAULT_ALLOWED_ACTOR_ID

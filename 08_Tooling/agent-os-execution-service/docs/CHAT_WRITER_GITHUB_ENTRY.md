@@ -184,7 +184,8 @@ neither cannot select anything.
   `--capability-keyword "hosted writer execution verification"`.
 
 A caller on a write host that appends the Claude Code attribution footer to
-comments is accepted; any other change to the posted request is refused.
+comments is accepted, for both the request and the `begin-coding` selector; any
+other change to either is refused.
 
 ## Getting the selected lesson text
 

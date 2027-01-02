@@ -18,7 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from . import ckr6_mutation_gate as gate
-from .ckr6_github_bridge import GITHUB_REPOSITORY, COMMAND_PREFIX, parse_envelope, _command_payload
+from .ckr6_github_bridge import (
+    ATTRIBUTION_TRAILER, GITHUB_REPOSITORY, COMMAND_PREFIX, parse_envelope, _command_payload,
+)
 from .ckr6_producer_verification import MAX_AGE, ProducerUnproven, utc_time, verify_producer
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
@@ -26,6 +28,16 @@ from .ckr6_production.http import UrllibHttpClient
 _COMMAND = re.compile(r"/agent-os begin-coding (?P<head>[0-9a-f]{40}) issue=(?P<issue>[1-9][0-9]{0,9}) request=(?P<request>[1-9][0-9]{0,19}) task=(?P<task>[0-9a-f]{64})(?: repair=(?P<repair>ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]{0,8}|qa-[1-9][0-9]{0,18}))?\Z", re.ASCII)
 _MAX_EVENT_BYTES = 1024 * 1024
 _MAX_REASON = 100
+
+
+def match_selector(body: object) -> re.Match[str] | None:
+    """One exact selector line, followed by at most the documented host trailer."""
+    if type(body) is not str:
+        return None
+    command, newline, rest = body.partition("\n")
+    if newline and ATTRIBUTION_TRAILER.fullmatch(newline + rest) is None:
+        return None
+    return _COMMAND.fullmatch(command)
 
 
 class PrewriteBlocked(ValueError):
@@ -66,7 +78,7 @@ def _event_identity(event: object) -> tuple[int, str, int, int, str]:
     body = comment.get("body")
     if type(body) is not str:
         raise PrewriteBlocked("prewrite-command-invalid")
-    match = _COMMAND.fullmatch(body)
+    match = match_selector(body)
     if match is None:
         raise PrewriteBlocked("prewrite-command-invalid")
     return (number, match.group("head"), int(match.group("issue")),
@@ -76,7 +88,7 @@ def _event_identity(event: object) -> tuple[int, str, int, int, str]:
 def _repair_attempt(event: object) -> str | None:
     """Read the optional exact attempt on an authenticated owner selector."""
     body = _record(_record(event).get("comment")).get("body")
-    match = _COMMAND.fullmatch(body) if type(body) is str else None
+    match = match_selector(body)
     if match is None:
         raise PrewriteBlocked("prewrite-command-invalid")
     return match.group("repair")
