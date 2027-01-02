@@ -118,6 +118,46 @@ class ArchitectureTest(unittest.TestCase):
         # identifier remains linked and in the element's description.
         self.assertIn("Pinned source", dsl)
 
+    def test_resume_boundary_edges_require_exact_declared_source(self):
+        """Only pinned workflow/SSH/callback/stdout source can join the views."""
+        ids = arch.RESUME_BOUNDARY_NODES
+        nodes = {name: {"id": name, "file": "source.py", "label": name.rsplit(".", 1)[-1]}
+                 for name in ids}
+        t = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/"
+             "governed_resume_codespaces.py")
+        h = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
+             "governed_resume_entrypoint.py")
+        c = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
+             "production_host_composition.py")
+        source = {
+            t: 'run(["gh", "codespace", "ssh"])\\n'
+               '"python3 -m agent_os_execution_service.governed_resume_entrypoint "--handoff-id"\\n'
+               'payload = json.loads(completed.stdout)\\n'
+               'host = _verify_host_evidence(payload, handoff_id)\\n',
+            h: 'pilot_result = bindings.dispatch(pilot_input)\\n'
+               'print(run_governed_resume(argv, bindings=bindings))\\n'
+               '_pilot_evidence(result)\\n_host_evidence(result)\\n',
+            c: 'def dispatch(pilot_input: object):\\n'
+               '    return run_single_issue_pilot(pilot_input)\\n'
+               'return GovernedResumeBindings(reconstruct, dispatch)\\n',
+        }
+        edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertEqual({e["type"] for e in edges}, {
+            "declares-ssh-module-entry",
+            "declares-bound-dispatch-callback",
+            "declares-ssh-stdout-evidence",
+        })
+        model = {"nodes": list(nodes.values()), "edges": edges}
+        self.assertEqual(len(arch._governed_resume_path(model)), len(ids))
+
+        # A missing SSH invocation is NOT bridged by a cosmetic call arrow.
+        source[t] = source[t].replace("python3 -m", "broken command")
+        edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertNotIn("declares-ssh-module-entry", {e["type"] for e in edges})
+        self.assertEqual(arch._governed_resume_path({"nodes": list(nodes.values()),
+                                                    "edges": edges}), [])
+
+
     def test_codespaces_resume_zoom_reuses_source_edges_and_links(self):
         """Synthetic graph tests projection, not a claimed live execution."""
         model = self.build()
