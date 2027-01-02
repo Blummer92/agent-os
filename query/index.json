@@ -1,8 +1,8 @@
 {
- "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+ "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
  "counts": {
-  "edges": 18033,
-  "nodes": 10109,
+  "edges": 18019,
+  "nodes": 10105,
   "source_files": 250
  },
  "evidence_classes": {
@@ -964,7 +964,7 @@
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
    "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
-   "symbols": 7
+   "symbols": 5
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_lifecycle.py",
@@ -1314,7 +1314,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2027-01-02T07:22:18Z",
+  "latest_verified_at": "2027-01-02T14:27:01Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",

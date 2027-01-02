@@ -1,9 +1,9 @@
 {
- "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+ "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 173,
    "outgoing": [
     {
-     "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+     "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 182,
@@ -24,14 +24,14 @@
      "source": "agent_os_execution_service.gate2_production_controller._admit_envelope",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "event"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L173"
+   "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L173"
   },
   {
    "fields": [],
@@ -44,7 +44,7 @@
    "line": 321,
    "outgoing": [
     {
-     "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+     "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 350,
@@ -52,10 +52,10 @@
      "source": "agent_os_execution_service.gate2_production_controller._build_bound_bootstrap",
      "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L350"
+     "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L350"
     },
     {
-     "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+     "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 347,
@@ -63,17 +63,17 @@
      "source": "agent_os_execution_service.gate2_production_controller._build_bound_bootstrap",
      "target": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L347"
+     "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L347"
     },
     {
-     "commit": "e5a208543e33ed3155c5f2b1b729c722164ef4ce",
+     "commit": "7103878ff0699199c31bccd07cefc3d8c3987cf6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.gate2_production_controller._build_bound_bootstrap",
      "target": "agent_os_execution_service.production_host_bootstrap.canonical_evaluated_at",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L321"
+     "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L321"
     }
    ],
    "outgoing_not_shown": 0,
@@ -81,7 +81,7 @@
     "configuration",
     "envelope"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/e5a208543e33ed3155c5f2b1b729c722164ef4ce/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L321"
+   "url": "https://github.com/Blummer92/agent-os/blob/7103878ff0699199c31bccd07cefc3d8c3987cf6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L321"
   }
  ]
 }
