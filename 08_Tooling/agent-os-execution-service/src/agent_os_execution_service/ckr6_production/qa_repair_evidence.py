@@ -12,6 +12,7 @@ import re
 from scripts.agent_os_required_check import INDEPENDENT_QA_STATUS_CONTEXT, select_trusted_status
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .debugging import VerifiedDebuggingFailure
+from .github_transport import bind_live_pull_request
 from .qa_attestation import _raw_github_job_matches, _raw_github_run_matches
 from .qa_dispatch_provenance import _WORKFLOW as _QA_WORKFLOW
 from .qa_findings import summarize_qa_findings
@@ -94,10 +95,15 @@ def read_hosted_qa_failure(transport, metadata, pr: int, attempt_id: str) -> Ver
         if (_commitment(repository=GITHUB_REPOSITORY, assignment=assignment, issue=issue, pr=pr,
                         head=head, evidence=f"qa-run:{run_id}.{run_attempt}:{job_id}",
                         findings=findings) != stamp[4]
-                or transport.read_pull(pr).get("head", {}).get("sha") != head
                 or transport.read_workflow_run(str(run_id)) != run
                 or select_trusted_status(transport.list_commit_statuses(head), INDEPENDENT_QA_STATUS_CONTEXT) != status):
             return None
+        # Reuse the canonical live PR binder: the head alone does not prove
+        # repository ownership, the original linked issue, or an open PR.
+        bind_live_pull_request(
+            transport.read_pull(pr), repository=GITHUB_REPOSITORY,
+            pr_number=pr, head_sha=head, issue_number=issue,
+        )
         failure = VerifiedDebuggingFailure(
             task_id=metadata.task_id, repository=GITHUB_REPOSITORY, issue_number=issue,
             task_reference=metadata.task_reference, pr_number=pr, head_sha=head, attempt_id=attempt_id,
