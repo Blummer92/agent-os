@@ -30,11 +30,15 @@ from .github_issue_comment_ingress import (
     IssueCommentIngressResult,
     ingress_result_from_file,
 )
+from .governed_resume_evidence_contract import (
+    HOST_EVIDENCE_SCHEMA,
+    MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH,
+)
 
 REPOSITORY = "Blummer92/agent-os"
 OWNER = "Blummer92"
 ROOT = "/workspaces/agent-os"
-HOST_SCHEMA = "agent-os-governed-resume-host-evidence/v1"
+HOST_SCHEMA = HOST_EVIDENCE_SCHEMA
 HANDOFF = re.compile(r"executor-handoff:[0-9a-f]{64}", re.ASCII)
 SHA40 = re.compile(r"[0-9a-f]{40}", re.ASCII)
 MAX_HOST_STDOUT = 65536
@@ -145,11 +149,11 @@ def _verify_host_evidence(payload: object, handoff_id: str) -> dict[str, object]
         if type(payload.get(key)) is not bool:
             return None
     refs = payload.get("evidence_refs")
-    if type(refs) is not list or len(refs) > 32 or any(type(x) is not str or len(x) > 256 for x in refs):
+    if type(refs) is not list or len(refs) > 32 or any(type(x) is not str or len(x) > MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH for x in refs):
         return None
     for key in ("scheduler_invocation_id", "execution_id", "terminal_status"):
         if payload.get(key) is not None and (
-            type(payload[key]) is not str or len(payload[key]) > 256
+            type(payload[key]) is not str or len(payload[key]) > MAX_HOST_EVIDENCE_IDENTIFIER_LENGTH
         ):
             return None
     if count == 0 and (payload.get("scheduler_invocation_id") or payload.get("execution_id")):
@@ -235,6 +239,12 @@ def execute_governed_resume(
     if host is None:
         return _result(ingress, "needs-decision", "governed-resume-evidence-invalid",
                        uncertain=True, codespace_name=name)
+    # The remote host may have dispatched and then lost the ability to bind
+    # its outcome to an acceptable identifier. Never flatten its explicit
+    # needs-decision into a green dispatch merely because count == 1.
+    if host["status"] == "needs-decision":
+        return _result(ingress, "needs-decision", "governed-resume-host-needs-decision",
+                       host=host, uncertain=True, codespace_name=name)
     if host["scheduler_dispatch_count"] == 1:
         if (
             host["retained_lease"] or not host["cleanup_complete"]
