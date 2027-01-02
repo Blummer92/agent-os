@@ -14,6 +14,7 @@ from workflow_scheduler.governance.governed_resume_codespaces import (
 
 HANDOFF = "executor-handoff:" + "a" * 64
 ENV = {
+    "GH_TOKEN": "fixture-read-token",
     "AGENT_OS_CHECKPOINT_STORE_ROOT": "/workspaces/agent-os-state/checkpoints",
     "AGENT_OS_REPOSITORY_ROOT": "/workspaces/agent-os",
     "AGENT_OS_WORKSPACE_PARENT": "/workspaces",
