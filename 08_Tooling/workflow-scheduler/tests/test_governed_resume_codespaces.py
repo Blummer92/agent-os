@@ -177,8 +177,7 @@ def test_cli_transport_and_result_output_contract(tmp_path, monkeypatch, capsys)
 
     from workflow_scheduler.governance.codespaces_first_route import main
 
-    assert main(["--transport", str(transport), "--result-output", str(output)],
-                operation=module.OPERATION) == 0
+    assert main(["resume", "--transport", str(transport), "--result-output", str(output)]) == 0
     assert observed == [transport]
     assert json.loads(output.read_text(encoding="utf-8")) == {
         "dispatch_status": "blocked", "dispatch_reason": "fixture-blocked"
