@@ -1010,3 +1010,129 @@ def test_ci_failure_keeps_ordinary_step_names(step_name):
         "Validation run 9001 failed: Run validation plan (failed step: "
         + step_name + ")"
     )
+
+
+class HostedRunTransport(RunTransport):
+    """Hosted publisher dispatch: Validation run on main, bound to the PR
+    head only by display title plus the authoritative aggregate status."""
+
+    def __init__(self):
+        super().__init__()
+        self.run_overrides = {}
+        self.final_run_overrides = {}
+        self.status_state = "failure"
+        self.status_attempt = 2
+        self.status_flip_state = None
+        self.status_reads = []
+        self._run_reads = 0
+
+    def read_workflow_run(self, run_id):
+        self.reads.append("run")
+        self._run_reads += 1
+        run = dict(
+            id=int(run_id), path=".github/workflows/agent-os-validation.yml",
+            event="workflow_dispatch", head_sha="c" * 40, head_branch="main",
+            display_title=f"agent-os-hosted-validation:{PR}:{HEAD_A}",
+            run_attempt=2, status="completed", conclusion="failure",
+            pull_requests=[],
+        )
+        run.update(self.run_overrides)
+        if self._run_reads > 1:
+            run.update(self.final_run_overrides)
+        return run
+
+    def read_json(self, path, params):
+        self.status_reads.append((path, params))
+        state = self.status_state
+        if self.status_flip_state is not None and len(self.status_reads) > 1:
+            state = self.status_flip_state
+        return [{
+            "context": "agent-os/authoritative-aggregate",
+            "creator": {"id": 41898282, "login": "github-actions[bot]"},
+            "state": state,
+            "target_url": (
+                "https://github.com/Blummer92/agent-os/actions/runs/9001"
+                f"/attempts/{self.status_attempt}"
+            ),
+        }]
+
+
+def test_hosted_dispatch_failure_is_bound_by_title_and_current_status():
+    transport = HostedRunTransport()
+    failure = TrustedCIFailureSource(transport).read_hosted_failure(
+        meta(), PR, "ci-9001-attempt-2")
+    assert failure is not None
+    assert failure.attempt_id == "ci-9001-attempt-2"
+    assert failure.head_sha == HEAD_A
+    assert "Run validation plan" in failure.result_summary
+    assert transport.reads == ["pull", "run", "jobs", "run"]
+    # The authoritative status is read for the PR head, before the jobs
+    # read and again on the final re-read, never for the run's main SHA.
+    assert transport.status_reads == [
+        (f"/repos/Blummer92/agent-os/commits/{HEAD_A}/statuses",
+         {"per_page": "100"}),
+    ] * 2
+
+
+@pytest.mark.parametrize("overrides", [
+    # Exact title and branch cannot bind a non-dispatch event.
+    {"event": "push"},
+    {"event": "pull_request"},
+    {"head_branch": "topic"},
+    {"display_title": f"agent-os-hosted-validation:{PR + 1}:{HEAD_A}"},
+    {"display_title": f"agent-os-hosted-validation:{PR}:{HEAD_B}"},
+    {"display_title": "agent-os-hosted-validation"},
+])
+def test_hosted_dispatch_refuses_each_binding_field_wrong_alone(overrides):
+    transport = HostedRunTransport()
+    transport.run_overrides = overrides
+    assert TrustedCIFailureSource(transport).read_hosted_failure(
+        meta(), PR, "ci-9001-attempt-2") is None
+    assert "jobs" not in transport.reads
+
+
+def test_hosted_dispatch_without_hosted_attempt_is_not_registered():
+    """The ordinary register path must not accept a dispatched run: only
+    read_hosted_failure supplies the attempt the status binds to."""
+    transport = HostedRunTransport()
+    assert TrustedCIFailureSource(transport).register(meta(), PR, "9001") is None
+    assert "jobs" not in transport.reads
+
+
+@pytest.mark.parametrize("change", [
+    # Run moved to a newer attempt than the status-bound hosted attempt.
+    {"run_overrides": {"run_attempt": 3}},
+    # Status no longer reports this attempt as the current failure.
+    {"status_state": "success"},
+    {"status_state": "pending"},
+    {"status_attempt": 1},
+    {"status_attempt": 3},
+])
+def test_hosted_dispatch_refuses_stale_attempt_or_status(change):
+    transport = HostedRunTransport()
+    for key, value in change.items():
+        setattr(transport, key, value)
+    assert TrustedCIFailureSource(transport).read_hosted_failure(
+        meta(), PR, "ci-9001-attempt-2") is None
+    assert "jobs" not in transport.reads
+
+
+@pytest.mark.parametrize("final_overrides", [
+    {"head_branch": "topic"},
+    {"display_title": f"agent-os-hosted-validation:{PR}:{HEAD_B}"},
+])
+def test_hosted_dispatch_refuses_final_reread_binding_change(final_overrides):
+    transport = HostedRunTransport()
+    transport.final_run_overrides = final_overrides
+    assert TrustedCIFailureSource(transport).read_hosted_failure(
+        meta(), PR, "ci-9001-attempt-2") is None
+    assert transport.reads == ["pull", "run", "jobs", "run"]
+
+
+def test_hosted_dispatch_refuses_status_flip_before_final_reread():
+    transport = HostedRunTransport()
+    transport.status_flip_state = "success"
+    assert TrustedCIFailureSource(transport).read_hosted_failure(
+        meta(), PR, "ci-9001-attempt-2") is None
+    assert transport.reads == ["pull", "run", "jobs", "run"]
+    assert len(transport.status_reads) == 2

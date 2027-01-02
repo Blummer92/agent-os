@@ -83,6 +83,8 @@ def resolve_ingress_route(transport: dict[str, Any]) -> dict[str, Any]:
 
 def _execute_route_cli(args: argparse.Namespace) -> None:
     transport = json.loads(args.transport.read_text(encoding="utf-8"))
+    if type(transport) is not dict:
+        raise ValueError("transport-not-object")
     route = resolve_ingress_route(transport)
     write_codespaces_json(args.route_output, route)
     print(json.dumps(route, sort_keys=True))

@@ -391,3 +391,29 @@ def test_cli_help_explains_non_gce_governed_route(capsys):
         main(["--help"])
     assert stopped.value.code == 0
     assert "Resolve governed invocation without a GCE execution route" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("payload", ["[]", '"accepted"', "1", "null", "true"])
+def test_non_object_transport_writes_bounded_failing_evidence(tmp_path, payload):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    transport = tmp_path / "transport.json"
+    transport.write_text(payload, encoding="utf-8")
+    route = tmp_path / "route.json"
+    assert main(["route", "--transport", str(transport),
+                 "--route-output", str(route)]) == 2
+    result = json.loads(route.read_text(encoding="utf-8"))
+    assert result["dispatch_status"] == "needs-decision"
+    assert result["dispatch_reason"] == "codespaces-cli-operation-failed"
+    assert result["execution_authorized"] is False
+
+
+def test_non_object_transport_refusal_reason_is_exact(tmp_path):
+    from types import SimpleNamespace
+
+    from workflow_scheduler.governance.codespaces_first_route import _execute_route_cli
+    transport = tmp_path / "transport.json"
+    transport.write_text("[]", encoding="utf-8")
+    args = SimpleNamespace(transport=transport, route_output=tmp_path / "route.json")
+    with pytest.raises(ValueError, match="^transport-not-object$"):
+        _execute_route_cli(args)
+    assert not args.route_output.exists()
