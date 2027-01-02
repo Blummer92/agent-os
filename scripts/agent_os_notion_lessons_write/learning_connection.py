@@ -107,6 +107,11 @@ def staged_create_entry(stage):
 
     if not _valid_stage(stage):
         raise WriteBlocked("learning-stage-invalid")
+    # A record staged from failed QA can never become publishable by
+    # rewriting its outcome: the retained verdict holds it until a later
+    # repair plus passing re-QA stages its own proposal.
+    if stage.get("qa_verdict") == "fail":
+        raise WriteBlocked("learning-proposal-invalid")
     if lesson_decision(stage["outcome"])["label"] != NEW_LESSON_CANDIDATE:
         raise WriteBlocked("learning-proposal-invalid")
     entry = stage["outcome"]["lesson_proposal"].get("catalog_entry_draft")
