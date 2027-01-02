@@ -8,8 +8,11 @@ import json
 import pytest
 
 from agent_os_execution_service.ckr6_chat_writer_entry import (
-    CALLING_AGENTS, ChatWriterEntryBlocked, prepare_chat_writer_entry,
+    CALLING_AGENTS, ChatWriterEntryBlocked, VerifiedRetrieval,
+    _VERIFIED_KEY, prepare_chat_writer_entry,
 )
+from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson
+from datetime import datetime, timezone
 from agent_os_execution_service.ckr6_actions_prewrite import _COMMAND
 from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 
@@ -64,11 +67,30 @@ class Transport:
         return deepcopy(value)
 
 
+NOW = datetime(2026, 12, 31, 5, 2, tzinfo=timezone.utc)
+
+
+def _verified(agent="chatgpt"):
+    # Selector-grammar fixture only: canonical producer proof itself is
+    # exercised end-to-end in test_ckr6_chat_writer_retrieval.py.
+    return VerifiedRetrieval(
+        calling_agent=agent, pr_number=PR, linked_issue_number=ISSUE,
+        head_sha=HEAD, request_comment_id=REQUEST_ID,
+        task_digest=hashlib.sha256(BODY.encode("utf-8")).hexdigest(),
+        status="sufficient", result_comment_id=900,
+        guidance=(SelectedLesson("LL-87", "2026-08-24T13:45:32Z", "d" * 64),),
+        verified_at=NOW.isoformat(),
+        expires_at="2027-01-01T05:00:00+00:00", _key=_VERIFIED_KEY)
+
+
 def entry(*, transport=None, **overrides):
     values = dict(calling_agent="chatgpt", pr_number=PR, linked_issue_number=ISSUE,
                   head_sha=HEAD, request_comment_id=REQUEST_ID,
-                  transport=transport or Transport())
+                  transport=transport or Transport(), now=NOW)
     values.update(overrides)
+    values.setdefault("verified", _verified(values["calling_agent"]
+                                             if values["calling_agent"] in CALLING_AGENTS
+                                             else "chatgpt"))
     return prepare_chat_writer_entry(**values)
 
 
@@ -83,7 +105,7 @@ def test_every_caller_uses_same_canonical_protected_entry(agent):
     assert _COMMAND.fullmatch(prepared.selector_comment) is not None
     assert prepared.task_digest == digest
     assert prepared.calling_agent == agent
-    assert prepared.next_step == "post-owner-comment-on-pr"
+    assert prepared.next_step == "post-owner-comment-on-pr-and-consume-guidance"
     assert all(prepared.to_dict()[field] is False for field in (
         "execution_authorized", "worker_executed", "publication_authorized",
         "merge_authorized",
@@ -113,7 +135,7 @@ def test_invalid_id_or_head_blocks_before_github_read(changes):
 
 def test_wrong_linked_issue_blocks_before_request_read():
     transport = Transport()
-    with pytest.raises(ChatWriterEntryBlocked, match="chat-writer-issue-mismatch"):
+    with pytest.raises(ChatWriterEntryBlocked, match="chat-writer-retrieval-unverified"):
         entry(transport=transport, linked_issue_number=ISSUE + 1)
     assert transport.comment_reads == 0
 

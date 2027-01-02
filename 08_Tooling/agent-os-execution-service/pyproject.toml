@@ -58,6 +58,11 @@ agent-os-host-run-authorized-validation = "agent_os_execution_service.host_ingre
 # Guarded CKR6 startup caller for a protected host to invoke at task start;
 # installing grants no deployment, credential, or dispatch authority.
 agent-os-ckr6-startup = "agent_os_execution_service.ckr6_startup_caller:main"
+# Shared chat host entry (ChatGPT/Claude/Muse/Instinct): posts the canonical
+# CKR6 request, proves producer retrieval, returns selector + guidance
+# digests. Installing grants no credential, enablement, or coding authority;
+# the CLI refuses without --confirm-pr repeating the PR number.
+agent-os-ckr6-chat-entry = "agent_os_execution_service.ckr6_chat_writer_entry:main"
 
 # The ``scripts.*`` packages below stay canonical where they are and are
 # imported only by this distribution's runtime (``agent_os_candidate_packet``

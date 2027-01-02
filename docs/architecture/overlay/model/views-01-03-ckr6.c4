@@ -7,6 +7,11 @@ model {
     description "Procedural preflight route in #4441 docs; no new MCP server, no native intercept. Evidence required: host trace binding request/result to session."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Pinned source"
   }
+  v01_host_entry = method "start_chat_coding_task (#4577 repair)" {
+    #candidate
+    description "Shared chat host entry (chatgpt/claude/muse/instinct) + agent-os-ckr6-chat-entry CLI: composes/posts canonical issue-start request on linked issue, polls producer via observe_task_start, proves result via verify_producer, returns selector + digest-bound guidance or distinct not-needed. No caller assertion accepted. Host adoption (client invoking it) is a deployment dependency."
+    link https://github.com/Blummer92/agent-os/pull/4577 "Repair PR"
+  }
   v01_composer = method "compose_request_comment" {
     #source_defined
     description "Main composer for issue-start envelope; #4441 CLI adds --linked-issue-number. Exact grammar, sorted keys."
@@ -64,7 +69,7 @@ model {
   }
   v01_unknown_context = state "UNKNOWN: result bound into ChatGPT coding context" {
     #unknown
-    description "Procedural only. Evidence required: correlated request/result/session trace at pinned head."
+    description "Host entry returns digest-bound guidance selection to the calling surface; binding into a specific chat session still depends on host adoption. Evidence required: correlated request/result/session trace at pinned head."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Pinned source"
   }
   v02_run_startup = method "run_startup (#4441 caller)" {
@@ -216,6 +221,18 @@ model {
     #missing
     description "By design absent: authority flags false. Evidence required: separate Scheduler claim plus provider binding, not receipt alone."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L24 "Pinned source"
+  }
+  v01_chatgpt_connector -> v01_host_entry "PROPOSED: host invokes shared entry; adoption is deployment wiring" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/pull/4577 "Repair PR"
+  }
+  v01_host_entry -> v01_composer "SOURCE-DEFINED: composes canonical issue-start request, posts owner comment, polls producer" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/pull/4577 "Repair PR"
+  }
+  v01_verified_result -> v01_host_entry "SOURCE-DEFINED: verified guidance selection returned before selector" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/pull/4577 "Repair PR"
   }
   v01_chatgpt_connector -> v01_composer "PROPOSED: procedural compose step in #4441 docs" {
     #proposed
@@ -371,6 +388,7 @@ views {
     title "01 — CKR6 connector request to verified result"
     description "Evidence ceiling: SOURCE-DEFINED on main b95ac8c0 plus #4441 candidate docs/producer proof at 589b8aa3; ChatGPT side procedural, zero runtime-verified edges. No MCP server node as existing."
     include v01_chatgpt_connector
+    include v01_host_entry
     include v01_composer
     include v01_request_comment
     include v01_classify_job
