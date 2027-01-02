@@ -1459,6 +1459,13 @@ def valid_supporting_cases(value: object) -> bool:
             or any(not ch.isprintable() for ch in value) or "://" in value):
         return False
     cases = tuple(case.strip() for case in value.split(";"))
+    # An exclusion embedded in a positive clause is not parsed as a veto by CKR2.
+    if any(
+        re.search(r"\\b(?:not for|do not apply)\\b", case, re.IGNORECASE)
+        and not _CASE_EXCLUSION.match(case)
+        for case in cases
+    ):
+        return False
     return (1 <= len(cases) <= 8 and all(re.search(r"[A-Za-z]", case) for case in cases)
             and len(set(map(str.casefold, cases))) == len(cases)
             and any(not _CASE_EXCLUSION.match(case) and ":" not in case for case in cases))
