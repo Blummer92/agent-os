@@ -290,29 +290,31 @@ def _build_cli() -> argparse.ArgumentParser:
     return parser
 
 
+def _execute_command(args: argparse.Namespace, event: dict,
+                     transport: GitHubRestTransport) -> dict:
+    """Execute the chosen hosted repair command; parsing stays in main."""
+    if args.command == "plan":
+        return plan(event, transport)
+    if args.command == "verify-owner":
+        transport._verified_owner_token()
+        return {"state": "owner-delegation-verified"}
+
+    receipt = _read(args.receipt)
+    if args.command == "post-request":
+        return post_request(event, transport, receipt,
+                            os.environ.get("GITHUB_SHA", ""))
+    request_id = _read(args.request)["request_comment_id"]
+    if args.command == "selector":
+        return {"selector": selector(event, transport, receipt, request_id)}
+    return post_selector(event, transport, receipt, request_id,
+                         _read(args.selector)["selector"])
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
     try:
         event, transport = _read(args.event, max_bytes=1024 * 1024), _transport()
-        if args.command == "plan":
-            output = plan(event, transport)
-        elif args.command == "verify-owner":
-            transport._verified_owner_token()
-            output = {"state": "owner-delegation-verified"}
-        else:
-            receipt = _read(args.receipt)
-            if args.command == "post-request":
-                output = post_request(event, transport, receipt,
-                                      os.environ.get("GITHUB_SHA", ""))
-            else:
-                request_id = _read(args.request)["request_comment_id"]
-                if args.command == "selector":
-                    output = {"selector": selector(
-                        event, transport, receipt, request_id)}
-                else:
-                    output = post_selector(
-                        event, transport, receipt, request_id,
-                        _read(args.selector)["selector"])
+        output = _execute_command(args, event, transport)
         print(json.dumps(output, sort_keys=True))
         return 0
     except Exception as exc:
