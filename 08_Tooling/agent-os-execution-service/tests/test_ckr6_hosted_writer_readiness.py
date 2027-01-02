@@ -186,6 +186,24 @@ def test_readiness_to_preflight_integration(monkeypatch):
     assert preflight["claim_reserved"] is False
 
 
+@pytest.mark.parametrize("env,status", [
+    ({"CKR4_MODEL_API_KEY": "k"}, "hosted-writer-disabled"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "true",
+      "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED": "true",
+      "CKR4_MODEL_API_KEY": "k"}, "hosted-writer-protected-lane-selected"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "true"},
+     "hosted-writer-provider-credential-missing"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "invalid",
+      "CKR4_MODEL_API_KEY": "k"}, "hosted-writer-readiness-input-invalid"),
+])
+def test_provider_preflight_reuses_readiness_refusals(monkeypatch, env, status):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(hosted.HostedWriterBlocked) as err:
+        hosted._cli_preflight(argparse.Namespace())
+    assert str(err.value) == status
+
+
 def test_blank_credentials_missing_in_readiness_and_preflight(monkeypatch):
     monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "   ")
@@ -241,6 +259,12 @@ def test_workflow_consumes_readiness_cli_single_source():
     assert "vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true'" \
         in sections["hosted-preflight"]
     assert "ckr6_actions_hosted_writer preflight" in sections["hosted-preflight"]
+    preflight_step = sections["hosted-preflight"].split(
+        "- name: Validate provider CLI before claim", 1)[1]
+    for key in ("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED",
+                "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED",
+                "AGENT_OS_CKR6_REPAIR_ATTEMPT"):
+        assert key in preflight_step.split("python -m ", 1)[0]
 
 
 def test_readiness_exact_shape_and_defaults():
