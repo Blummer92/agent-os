@@ -435,6 +435,9 @@ jobs:
           test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
       - name: Validate provider CLI before claim
         env:
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
