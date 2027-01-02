@@ -105,7 +105,7 @@ def test_remote_host_needs_decision_is_not_reported_as_dispatched(monkeypatch):
 
     def run(argv, *, timeout):
         if argv[:2] == ["gh", "api"] or "rev-parse HEAD" in argv[-1]:
-            return subprocess.CompletedProcess(argv, 0, SHA + "\\n", "")
+            return subprocess.CompletedProcess(argv, 0, SHA + chr(10), "")
         if "printf %s" in argv[-1]:
             return subprocess.CompletedProcess(argv, 0, NAME, "")
         assert "governed_resume_entrypoint" in argv[-1]
