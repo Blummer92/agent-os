@@ -160,6 +160,48 @@ def test_duplicate_release_and_generation_fencing(tmp_path: Path) -> None:
     assert adapter.release(second).released is True
 
 
+@pytest.mark.parametrize("target", ["active", "generation"])
+@pytest.mark.parametrize("fault", ["short", "zero"])
+def test_acquire_handles_incomplete_metadata_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, fault: str
+) -> None:
+    adapter = _adapter(tmp_path)
+    request = _request()
+    _, generation_path = adapter._paths(pilot_lease_identity(request))
+    generation_path.write_bytes(b"10")
+    original_write = os.write
+    injected = False
+
+    def write_with_fault(fd: int, data: bytes | memoryview) -> int:
+        nonlocal injected
+        payload = bytes(data)
+        matches = payload.startswith(b"{") if target == "active" else payload == b"11"
+        if matches and not injected:
+            injected = True
+            if fault == "zero":
+                return 0
+            return original_write(fd, payload[:1])
+        return original_write(fd, data)
+
+    monkeypatch.setattr(os, "write", write_with_fault)
+
+    if fault == "zero":
+        with pytest.raises(OSError, match="lease metadata write made no progress"):
+            adapter.acquire(request)
+        assert generation_path.read_bytes() == b"10"
+        observation = adapter.inspect(request)
+        assert observation.active and observation.ambiguous
+        assert not adapter.acquire(request).acquired
+    else:
+        grant = adapter.acquire(request)
+        assert grant.acquired and grant.generation == 11
+        observation = adapter.inspect(request)
+        assert observation.active and not observation.ambiguous
+        assert observation.generation == 11
+        assert adapter.release(grant).released
+    assert injected
+
+
 def test_wrong_holder_and_generation_cannot_release(tmp_path: Path) -> None:
     adapter = _adapter(tmp_path)
     grant = adapter.acquire(_request())
