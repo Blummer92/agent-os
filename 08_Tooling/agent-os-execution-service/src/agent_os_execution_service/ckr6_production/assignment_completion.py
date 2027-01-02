@@ -50,12 +50,10 @@ def verify_task_qa_outcome(
     if outcome is None:
         return "learning-qa-evidence-unavailable", None
     if (type(outcome) is not VerifiedEngineeringOutcome
-            or outcome.assignment_id != task_id
-            or outcome.repository != metadata.repository
-            or outcome.issue_number != metadata.linked_issue_numbers[0]
-            or outcome.pr_number != pr or outcome.head_sha != head
-            or type(outcome.event_id) is not str or not outcome.event_id
-            or type(outcome.candidate) is not dict):
+            or not outcome.matches_binding(
+                assignment_id=task_id, repository=metadata.repository,
+                issue_number=metadata.linked_issue_numbers[0],
+                pr_number=pr, head_sha=head)):
         return "learning-qa-evidence-binding-invalid", None
     # Both properties come from the authenticated v2 independent-QA record.
     # A legacy verdict-less outcome must not get through.
@@ -244,9 +242,14 @@ class AssignmentCompletion:
         status, outcome = self._verified_qa(head)
         if outcome is None:
             return CompletionStep("merged-qa-unverified", head, status)
-        if outcome.qa_verdict != "pass":
-            return CompletionStep("merged-qa-not-passed", head)
+        # Stage the QA outcome for learning on both verdicts: a merged
+        # fail stages its finding for review even on the terminal route
+        # (after_coding may never have run for this head), held
+        # activation-blocked until repair plus passing re-QA, and
+        # retirement still refuses it below.
         learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
+        if outcome.qa_verdict != "pass":
+            return CompletionStep("merged-qa-not-passed", head, learning)
         if learning not in _STAGED_LEARNING:
             return CompletionStep("learning-pending", head, learning)
         issue_number = self._claim["issue_number"]

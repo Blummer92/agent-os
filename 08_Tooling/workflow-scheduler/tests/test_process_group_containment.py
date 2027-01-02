@@ -220,8 +220,12 @@ def test_graceful_sigterm_kills_a_multiprocess_group(tmp_path: Path) -> None:
     grandchild_pid_file = tmp_path / "grandchild.pid"
     script = (
         "import os, subprocess, time\n"
+        "from pathlib import Path\n"
         "grandchild = subprocess.Popen(['/bin/sleep', '30'])\n"
-        f"open({str(grandchild_pid_file)!r}, 'w').write(str(grandchild.pid))\n"
+        f"pid_file = Path({str(grandchild_pid_file)!r})\n"
+        "staged_pid = pid_file.with_suffix('.tmp')\n"
+        "staged_pid.write_text(str(grandchild.pid), encoding='utf-8')\n"
+        "staged_pid.replace(pid_file)\n"
         "time.sleep(30)\n"
     )
     with InvocationProcessGroup.launch(
@@ -230,7 +234,8 @@ def test_graceful_sigterm_kills_a_multiprocess_group(tmp_path: Path) -> None:
         deadline = time.monotonic() + 5.0
         while not grandchild_pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
-        grandchild_pid = int(grandchild_pid_file.read_text())
+        assert grandchild_pid_file.exists(), "child never published its grandchild PID"
+        grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8"))
         inv.terminate(grace_seconds=2.0)
         record = inv.containment_record()
         assert record["survivor_scan"] == 0

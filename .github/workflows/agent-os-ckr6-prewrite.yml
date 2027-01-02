@@ -291,16 +291,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
       pull-requests: write
     steps:
+      - name: Check out trusted default-branch code without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      # Single classification source: the readiness CLI mode. No provider
+      # secret is passed to this job; presence is not needed to report
+      # disabled, and readiness never names a provider unless eligible.
+      - name: Classify hosted writer readiness
+        id: readiness
+        env:
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer readiness \
+            > "$RUNNER_TEMP/hosted-readiness.json"
+          cat "$RUNNER_TEMP/hosted-readiness.json"
+          echo "status=$(jq -r '.status' "$RUNNER_TEMP/hosted-readiness.json")" >> "$GITHUB_OUTPUT"
       - name: Comment admitted, not executed, with reason
         env:
           GH_TOKEN: ${{ github.token }}
+          READINESS_STATUS: ${{ steps.readiness.outputs.status }}
         run: |
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.issue.number }}/comments" \
-            -f body="CKR6 admission succeeded, but coding was **not executed**: the hosted writer is disabled (AGENT_OS_CKR6_HOSTED_WRITER_ENABLED is not true) and no protected host is enabled. A green admission is not execution."
+            -f body="CKR6 admission succeeded, but coding was **not executed**: hosted writer readiness is \`${READINESS_STATUS}\` (AGENT_OS_CKR6_HOSTED_WRITER_ENABLED is not true and no protected host is enabled). A green admission is not execution."
 
   hosted-preflight:
     name: Hosted writer credential and CLI preflight (before claim)
@@ -323,27 +347,39 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Require provider credential before burning the claim
+      - name: Install verified default-branch runtime
+        uses: ./.github/actions/install-ckr6-runtime
+      # Single classification source: the readiness CLI mode reads
+      # enablement/protected variables and credential PRESENCE itself
+      # (blank = missing); values never leave this step and are never
+      # emitted. The secret-free CLI install below gates on the
+      # anthropic_present output derived from the classification.
+      - name: Classify hosted writer readiness before burning the claim
         id: credential
         env:
-          PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
-          OPENAI_CREDENTIAL: ${{ secrets.CKR4_MODEL_API_KEY }}
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
+          AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
+          CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
           set -euo pipefail
-          # Presence booleans only; values never leave this step. The
-          # secret-free install step below gates on anthropic_present.
-          if [ -n "$PROVIDER_CREDENTIAL" ]; then
+          python -m agent_os_execution_service.ckr6_actions_hosted_writer readiness \
+            > "$RUNNER_TEMP/hosted-readiness.json"
+          cat "$RUNNER_TEMP/hosted-readiness.json"
+          status="$(jq -r '.status' "$RUNNER_TEMP/hosted-readiness.json")"
+          provider="$(jq -r '.provider // ""' "$RUNNER_TEMP/hosted-readiness.json")"
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
+          if [ "$provider" = "claude-coding-host" ]; then
             echo "anthropic_present=true" >> "$GITHUB_OUTPUT"
           else
             echo "anthropic_present=false" >> "$GITHUB_OUTPUT"
           fi
-          if [ -z "$PROVIDER_CREDENTIAL" ] && [ -z "$OPENAI_CREDENTIAL" ]; then
+          if [ "$status" = "hosted-writer-provider-credential-missing" ]; then
             echo "missing=true" >> "$GITHUB_OUTPUT"
             echo "hosted-writer-provider-credential-missing" >&2
           else
             echo "missing=false" >> "$GITHUB_OUTPUT"
-            echo "anthropic credential present: $([ -n "$PROVIDER_CREDENTIAL" ] && echo true || echo false)"
-            echo "openai credential present: $([ -n "$OPENAI_CREDENTIAL" ] && echo true || echo false)"
           fi
       # F51: a missing credential is reported on the PR, not only in the log.
       - name: Comment missing provider credential on the PR
@@ -359,8 +395,6 @@ jobs:
         run: exit 1
       # F29: install and validate the provider CLI here, before the claim
       # job, so an npm or version failure burns no one-use claim.
-      - name: Install verified default-branch runtime
-        uses: ./.github/actions/install-ckr6-runtime
       # H2: npm lifecycle code runs in this step only, with no provider
       # secret in env; it gates on the presence boolean above.
       - name: Install pinned provider CLI before claim (secret-free)
@@ -401,6 +435,9 @@ jobs:
           test "$(claude --version | awk '{print $1}')" = "$AGENT_OS_CLAUDE_CODE_VERSION"
       - name: Validate provider CLI before claim
         env:
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
         run: |
@@ -587,6 +624,9 @@ jobs:
       - name: Run writer (provider holds no GitHub write or Notion token)
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
           AGENT_OS_HOSTED_WRITER_MODEL: ${{ vars.AGENT_OS_HOSTED_WRITER_MODEL }}

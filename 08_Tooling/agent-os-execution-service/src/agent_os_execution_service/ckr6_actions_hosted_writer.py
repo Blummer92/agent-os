@@ -57,6 +57,9 @@ from .lesson_publication_review import _jaccard
 
 PROVIDER_CREDENTIAL_ENV = "AGENT_OS_CKR6_PROVIDER_CREDENTIAL"
 OPENAI_CREDENTIAL_ENV = "CKR4_MODEL_API_KEY"
+HOSTED_WRITER_ENABLED_ENV = "AGENT_OS_CKR6_HOSTED_WRITER_ENABLED"
+PROTECTED_HOST_ENABLED_ENV = "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED"
+REPAIR_ATTEMPT_ENV = "AGENT_OS_CKR6_REPAIR_ATTEMPT"
 OPENAI_MODEL_ENV = "AGENT_OS_HOSTED_WRITER_MODEL"
 OPENAI_DEFAULT_MODEL = "gpt-6-astra"
 _MAX_JSON_BYTES = 1024 * 1024
@@ -1619,11 +1622,22 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
     return paths
 
 
+# Single source for readiness refusal/blocker reasons shared by the
+# classifier, the env-flag reader, and credential preflight.
+_CREDENTIAL_MISSING = "hosted-writer-provider-credential-missing"
+_READINESS_INPUT_INVALID = "hosted-writer-readiness-input-invalid"
+
+
+def _credential_value(name: str) -> str:
+    # Blank (whitespace-only) credentials are missing, not present.
+    return os.getenv(name, "").strip()
+
+
 def _provider_credentials() -> tuple[str, str]:
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    credential = _credential_value(PROVIDER_CREDENTIAL_ENV)
+    openai_credential = _credential_value(OPENAI_CREDENTIAL_ENV)
     if not credential and not openai_credential:
-        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+        raise HostedWriterBlocked(_CREDENTIAL_MISSING)
     return credential, openai_credential
 
 
@@ -1644,6 +1658,91 @@ def _lesson_challenge_sink() -> tuple[list[dict], Callable]:
     return lesson_challenges, challenge_sink
 
 
+def hosted_writer_readiness(*, enabled: bool, anthropic_present: bool,
+                            openai_present: bool,
+                            protected_host_enabled: bool = False,
+                            repair_attempt: bool = False
+                            ) -> dict[str, object]:
+    """Secret-free eligibility classification, not proof of execution.
+
+    Callers supply presence booleans, never credential values. Provider and
+    claim preflight remain authoritative after this advisory classification.
+
+    Precedence (matching the prewrite workflow's job gating): a selected
+    protected lane wins over hosted-writer state, because claim-bound-coding
+    runs on the protected host regardless of hosted enablement/credential.
+    "Selected" is configuration only -- it does not prove a protected host
+    is provisioned, available, or executed; hosted blockers are still
+    listed so the selection never masks them. Repair attempts are excluded
+    from the protected lane (the workflow's ` repair=` exclusion), so a
+    repair attempt falls through to hosted classification. The provider is
+    named only when eligible for preflight; in every other state it is
+    None so readiness never discloses which credential is configured.
+    """
+    flags = (enabled, anthropic_present, openai_present,
+             protected_host_enabled, repair_attempt)
+    if any(type(flag) is not bool for flag in flags):
+        raise ValueError(_READINESS_INPUT_INVALID)
+    blockers = []
+    if not enabled:
+        blockers.append("hosted-writer-disabled")
+    if not (anthropic_present or openai_present):
+        blockers.append(_CREDENTIAL_MISSING)
+    protected_selected = protected_host_enabled and not repair_attempt
+    if protected_selected:
+        reason = "hosted-writer-protected-lane-selected"
+    elif blockers:
+        reason = blockers[0]
+    else:
+        reason = "hosted-writer-preflight-required"
+    eligible = reason == "hosted-writer-preflight-required"
+    return {
+        "status": reason,
+        "eligible_for_preflight": eligible,
+        "provider": (("claude-coding-host" if anthropic_present
+                      else "openai-responses") if eligible else None),
+        "hosted_blockers": blockers,
+        "protected_lane_selected": protected_selected,
+        "repair_attempt": repair_attempt,
+        "claim_reserved": False,
+        "worker_executed": False,
+        "publication_authorized": False,
+        "merge_authorized": False,
+    }
+
+
+def _env_flag(name: str) -> bool:
+    """Workflow-variable flag: exact 'true' enables, anything else refuses.
+
+    Mirrors the workflow's `vars.X == 'true'` gating; unset/'false' is off,
+    any other value is a configuration error, never silently enabled.
+    """
+    value = os.getenv(name, "")
+    if value == "true":
+        return True
+    if value in ("", "false"):
+        return False
+    raise HostedWriterBlocked(_READINESS_INPUT_INVALID)
+
+
+def _cli_readiness(args: argparse.Namespace) -> dict:
+    """Classify readiness from the environment; presence only, never values.
+
+    The single classification source the prewrite workflow consumes
+    (hosted-disabled-notice and hosted-preflight). Credential values are
+    read only to test non-blank presence and are never emitted. This
+    reserves no claim and executes nothing; `preflight` remains the
+    authoritative gate before any claim.
+    """
+    return hosted_writer_readiness(
+        enabled=_env_flag(HOSTED_WRITER_ENABLED_ENV),
+        anthropic_present=bool(_credential_value(PROVIDER_CREDENTIAL_ENV)),
+        openai_present=bool(_credential_value(OPENAI_CREDENTIAL_ENV)),
+        protected_host_enabled=_env_flag(PROTECTED_HOST_ENABLED_ENV),
+        repair_attempt=_env_flag(REPAIR_ATTEMPT_ENV),
+    )
+
+
 def _cli_preflight(args: argparse.Namespace) -> dict:
     """Validate credential + provider CLI before the claim exists (F29/F51).
 
@@ -1651,9 +1750,13 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
     failed npm install (the workflow step before this one), a missing
     executable or a too-old CLI version therefore burns no claim.
     """
-    credential, openai_credential = _provider_credentials()
+    readiness = _cli_readiness(args)
+    if not readiness["eligible_for_preflight"]:
+        raise HostedWriterBlocked(readiness["status"])
+    # Preflight validates the provider selected by the same readiness result
+    # used by the workflow, rather than independently selecting another.
     version = None
-    if credential:
+    if readiness["provider"] == "claude-coding-host":
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable or not Path(executable).exists():
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
@@ -1661,7 +1764,7 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
             os.getenv("AGENT_OS_CLAUDE_VERSION", ""),
             expected=os.getenv("AGENT_OS_CLAUDE_CODE_VERSION") or None)
     return {"status": "preflight-ok",
-            "provider": "claude-coding-host" if credential else "openai-responses",
+            "provider": readiness["provider"],
             "claude_version": version,
             "claim_reserved": False}
 
@@ -1754,6 +1857,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     if os.getenv("NOTION_TOKEN"):
         # The Notion credential is scoped to the separate trusted read step.
         raise HostedWriterBlocked("hosted-writer-coding-notion-token-refused")
+    readiness = _cli_readiness(args)
+    if not readiness["eligible_for_preflight"]:
+        raise HostedWriterBlocked(readiness["status"])
     credential, openai_credential = _provider_credentials()
     event, receipt, transport, reader = _revalidated(args)
     workspace = Path(args.workspace).resolve()
@@ -1791,7 +1897,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
 
     lesson_challenges, challenge_sink = _lesson_challenge_sink()
 
-    if credential:
+    if readiness["provider"] == "claude-coding-host":
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable:
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
@@ -1874,7 +1980,8 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     outcome["lesson_challenge_count"] = len(lesson_challenges)
     outcome["lesson_challenge_status"] = (
         "staged-for-owner-review" if lesson_challenges
-        else "none" if credential else "unavailable-openai-lane")
+        else "none" if readiness["provider"] == "claude-coding-host"
+        else "unavailable-openai-lane")
     if lesson_challenges:
         (out_dir / "lesson-challenges.json").write_text(json.dumps({
             "status": "staged-for-owner-review",
@@ -3447,7 +3554,29 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             "result_sha256": hashlib.sha256(result_raw).hexdigest(),
             "patch_sha256": hashlib.sha256(patch_bytes).hexdigest()}
 
-def main(argv: list[str] | None = None) -> int:
+def _cli_chat_entry(args: argparse.Namespace) -> dict:
+    """Use the canonical chat entry operation through this CLI's dispatcher."""
+    from . import ckr6_chat_writer_entry as entry
+
+    if args.confirm_pr != args.pr_number:
+        raise entry.ChatWriterEntryBlocked("confirm-pr-mismatch")
+    journal = None
+    if args.resume_request_comment_id is None:
+        try:
+            journal = entry._cli_journal(args.request_journal_dir)
+        except (entry.JournalUnavailable, ValueError):
+            raise entry.ChatWriterEntryBlocked(
+                "chat-writer-journal-unavailable") from None
+    return entry.start_chat_coding_task(
+        calling_agent=args.calling_agent, pr_number=args.pr_number,
+        linked_issue_number=args.linked_issue_number,
+        head_sha=args.head_sha, task_summary=args.task_summary,
+        transport=entry.default_transport(), request_journal=journal,
+        resume_request_comment_id=args.resume_request_comment_id,
+    ).to_dict()
+
+
+def main(argv: list[str] | None = None, *, legacy_chat_entry: bool = False) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
 
@@ -3464,6 +3593,24 @@ def main(argv: list[str] | None = None) -> int:
     required(sub.add_parser("publish"), "--event",
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
+    sub.add_parser("readiness")
+    # The existing CLI owns all command parsing; the chat module owns
+    # only the verified, non-authorizing task-start operation.
+    from .ckr6_chat_writer_entry import CALLING_AGENTS, _JOURNAL_ENV
+    chat = sub.add_parser("chat-entry")
+    if legacy_chat_entry:
+        chat.prog = "agent-os-ckr6-chat-entry"
+    chat.add_argument("--calling-agent", required=True,
+                      choices=sorted(CALLING_AGENTS))
+    chat.add_argument("--pr-number", type=int, required=True)
+    chat.add_argument("--confirm-pr", type=int)
+    chat.add_argument("--linked-issue-number", type=int, required=True)
+    chat.add_argument("--head-sha", required=True)
+    chat.add_argument("--task-summary", required=True)
+    chat.add_argument("--resume-request-comment-id", type=int)
+    chat.add_argument("--request-journal-dir",
+                      help="durable request journal directory "
+                           f"(default: ${_JOURNAL_ENV} or XDG state dir)")
     gf = sub.add_parser("guidance-fetch")
     required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
@@ -3475,8 +3622,10 @@ def main(argv: list[str] | None = None) -> int:
     required(lp, "--event", "--result", "--receipt", "--patch", "--publish-result")
     args = parser.parse_args(argv)
     try:
-        result = {"reserve": _cli_reserve, "code": _cli_code,
+        result = {"chat-entry": _cli_chat_entry,
+                  "reserve": _cli_reserve, "code": _cli_code,
                   "preflight": _cli_preflight,
+                  "readiness": _cli_readiness,
                   "guidance-fetch": _cli_guidance_fetch,
                   "publish": _cli_publish, "canary": _cli_canary,
                   "provider-probe": _cli_provider_probe,
@@ -3484,14 +3633,18 @@ def main(argv: list[str] | None = None) -> int:
                   "lesson-canary": _cli_lesson_canary,
                   "lesson-propose": _cli_lesson_propose}[args.mode](args)
     except Exception as exc:
-        # F55: surface the bounded refusal code (ckr6-guidance-required,
-        # ckr6-failed-repair-reentry-unconnected, ...), not one generic
-        # reason for every internal refusal.
+        if args.mode == "chat-entry":
+            from .ckr6_chat_writer_entry import ChatWriterEntryBlocked
+            reason = str(exc) if isinstance(exc, ChatWriterEntryBlocked) else "chat-writer-unavailable"
+            print(json.dumps({"state": "blocked", "reason": reason},
+                             sort_keys=True))
+            return 1
+        # F55: preserve the bounded refusal vocabulary for hosted operations.
         print(json.dumps({"status": "blocked", "reason": bounded_reason(exc)},
                          sort_keys=True))
         return 1
     print(json.dumps(result, sort_keys=True, default=str))
-    return 0
+    return 2 if args.mode == "chat-entry" and result["state"] == "pending" else 0
 
 
 if __name__ == "__main__":

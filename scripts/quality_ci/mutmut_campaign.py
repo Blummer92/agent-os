@@ -1201,7 +1201,7 @@ CAMPAIGNS["ckr6-pr4374"] = {
 
 # PR #4564 hosted writer: the module no CI mutmut campaign covered (QA
 # F52). Scoped to the guard/evidence functions the hosted-writer tests pin
-# exactly; both lanes share that one test module.
+# exactly; both lanes now run the original and split repair-contract suites.
 CAMPAIGNS["ckr6-pr4564"] = {
     "positive": {
         "targets": {
@@ -1213,6 +1213,7 @@ CAMPAIGNS["ckr6-pr4564"] = {
         },
         "tests": [
             SERVICE + "/tests/test_ckr6_actions_hosted_writer.py",
+            SERVICE + "/tests/test_ckr6_actions_hosted_writer_repair_contracts.py",
         ],
         "intent": "failing-check evidence (incl. cancelled/timed_out), repair packet, CLI version parsing and retrievable supporting cases are exact",
     },
@@ -1231,6 +1232,7 @@ CAMPAIGNS["ckr6-pr4564"] = {
         },
         "tests": [
             SERVICE + "/tests/test_ckr6_actions_hosted_writer.py",
+            SERVICE + "/tests/test_ckr6_actions_hosted_writer_repair_contracts.py",
         ],
         "intent": "secret-looking values are refused/redacted, untrusted events and out-of-scope or .github patch paths fail closed; tampered publish patches, staged-tree disagreement, secret-bearing git children, coder git config, and unbound lesson writes fail closed",
     },
