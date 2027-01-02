@@ -1,6 +1,6 @@
 {
  "collection": {
-  "collected_at": "2027-01-02T16:49:46Z",
+  "collected_at": "2027-01-02T17:20:18Z",
   "malformed_dropped": 0,
   "refused": {
    "ckr6-producer-result-blocked": 2,
@@ -9,10 +9,74 @@
   },
   "status": "collected"
  },
- "commit": "33a43b0744aae1437e9d44514d043d2836081314",
+ "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
+  {
+   "evidence_class": "runtime-verified",
+   "lesson_source_read": true,
+   "operation": "issue-start",
+   "producer_run_attempt": 1,
+   "producer_run_id": 53329218257,
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/53329218257",
+   "proves": {
+    "ckr6-lesson-retrieval-and-delivery": [
+     "CKR6 bridge",
+     "lesson catalogue"
+    ],
+    "issue-to-coding-task": [
+     "CKR6 request comment",
+     "classify job",
+     "CKR6 bridge",
+     "execute job",
+     "producer attestation"
+    ]
+   },
+   "request_comment_id": 8312070056,
+   "request_created_at": "2027-01-02T17:05:15Z",
+   "request_url": "https://github.com/Blummer92/agent-os/pull/4585#issuecomment-8312070056",
+   "result_comment_id": 8312094299,
+   "result_created_at": "2027-01-02T17:06:27Z",
+   "result_sha256": "b5f1d456d06c7e1dea10843e8f1ea3adedc9bd17966ac7a74e024990203682ea",
+   "result_url": "https://github.com/Blummer92/agent-os/pull/4585#issuecomment-8312094299",
+   "selected_lesson_count": 0,
+   "thread": 4585,
+   "thread_kind": "pr",
+   "verified_at": "2027-01-02T17:20:18Z"
+  },
+  {
+   "evidence_class": "runtime-verified",
+   "lesson_source_read": true,
+   "operation": "issue-start",
+   "producer_run_attempt": 1,
+   "producer_run_id": 53327801481,
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/53327801481",
+   "proves": {
+    "ckr6-lesson-retrieval-and-delivery": [
+     "CKR6 bridge",
+     "lesson catalogue"
+    ],
+    "issue-to-coding-task": [
+     "CKR6 request comment",
+     "classify job",
+     "CKR6 bridge",
+     "execute job",
+     "producer attestation"
+    ]
+   },
+   "request_comment_id": 8311839831,
+   "request_created_at": "2027-01-02T16:53:33Z",
+   "request_url": "https://github.com/Blummer92/agent-os/pull/4585#issuecomment-8311839831",
+   "result_comment_id": 8311856783,
+   "result_created_at": "2027-01-02T16:54:24Z",
+   "result_sha256": "742a7789443220df7624b05420bc65ce921637153665e2f067dabb7bbe7d7404",
+   "result_url": "https://github.com/Blummer92/agent-os/pull/4585#issuecomment-8311856783",
+   "selected_lesson_count": 1,
+   "thread": 4585,
+   "thread_kind": "pr",
+   "verified_at": "2027-01-02T17:20:18Z"
+  },
   {
    "evidence_class": "runtime-verified",
    "lesson_source_read": true,
@@ -43,7 +107,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -75,7 +139,7 @@
    "selected_lesson_count": 2,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -107,7 +171,7 @@
    "selected_lesson_count": 1,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -139,7 +203,7 @@
    "selected_lesson_count": 0,
    "thread": 4269,
    "thread_kind": "issue",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -171,7 +235,7 @@
    "selected_lesson_count": 1,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -203,7 +267,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -235,7 +299,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -267,7 +331,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -299,7 +363,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -331,7 +395,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T16:49:46Z"
+   "verified_at": "2027-01-02T17:20:18Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -1545,70 +1609,6 @@
    "result_sha256": "df215aa6feb03468a838b619484b25d4957c7cb4056ecd66afe243d6634ef39e",
    "result_url": "https://github.com/Blummer92/agent-os/issues/4563#issuecomment-8264901011",
    "selected_lesson_count": 0,
-   "thread": 4563,
-   "thread_kind": "issue",
-   "verified_at": "2027-01-01T07:20:47Z"
-  },
-  {
-   "evidence_class": "runtime-verified",
-   "lesson_source_read": true,
-   "operation": "issue-start",
-   "producer_run_attempt": 1,
-   "producer_run_id": 53034343050,
-   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/53034343050",
-   "proves": {
-    "ckr6-lesson-retrieval-and-delivery": [
-     "CKR6 bridge",
-     "lesson catalogue"
-    ],
-    "issue-to-coding-task": [
-     "CKR6 request comment",
-     "classify job",
-     "CKR6 bridge",
-     "execute job",
-     "producer attestation"
-    ]
-   },
-   "request_comment_id": 8264832094,
-   "request_created_at": "2026-12-31T20:35:22Z",
-   "request_url": "https://github.com/Blummer92/agent-os/issues/4563#issuecomment-8264832094",
-   "result_comment_id": 8264863219,
-   "result_created_at": "2026-12-31T20:36:58Z",
-   "result_sha256": "0e79b7ffae98fb4f21a1a55aa7be294194423fb44738db02e7cb2e978a87edfe",
-   "result_url": "https://github.com/Blummer92/agent-os/issues/4563#issuecomment-8264863219",
-   "selected_lesson_count": 1,
-   "thread": 4563,
-   "thread_kind": "issue",
-   "verified_at": "2027-01-01T07:20:47Z"
-  },
-  {
-   "evidence_class": "runtime-verified",
-   "lesson_source_read": true,
-   "operation": "issue-start",
-   "producer_run_attempt": 1,
-   "producer_run_id": 53032470733,
-   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/53032470733",
-   "proves": {
-    "ckr6-lesson-retrieval-and-delivery": [
-     "CKR6 bridge",
-     "lesson catalogue"
-    ],
-    "issue-to-coding-task": [
-     "CKR6 request comment",
-     "classify job",
-     "CKR6 bridge",
-     "execute job",
-     "producer attestation"
-    ]
-   },
-   "request_comment_id": 8264556025,
-   "request_created_at": "2026-12-31T20:21:10Z",
-   "request_url": "https://github.com/Blummer92/agent-os/issues/4563#issuecomment-8264556025",
-   "result_comment_id": 8264597494,
-   "result_created_at": "2026-12-31T20:23:17Z",
-   "result_sha256": "0e79b7ffae98fb4f21a1a55aa7be294194423fb44738db02e7cb2e978a87edfe",
-   "result_url": "https://github.com/Blummer92/agent-os/issues/4563#issuecomment-8264597494",
-   "selected_lesson_count": 1,
    "thread": 4563,
    "thread_kind": "issue",
    "verified_at": "2027-01-01T07:20:47Z"
