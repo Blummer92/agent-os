@@ -1281,6 +1281,20 @@ LESSONS = MappingProxyType({
         }),
     }),
 
+    # Proposed from PR #4586. Not enrolled; Notion publication requires separate review.
+    "ckr4586-host-comment-trailer-20270102": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Read back posted text from each real host before trusting an exact match",
+            "What Happened": "Claude Code cloud appended an attribution footer to every posted comment. The CKR6 chat entry then refused its own request, and the begin-coding selector and lost-post recovery also required an exact body. In-memory transports stored text unchanged, so tests passed; a live run exposed it.",
+            "What To Do Next Time": "When code posts text and reads it back, run one live round trip from each supported host. Compare with one shared helper that accepts the documented host trailer and nothing else, and hash the stored text when proving provenance.",
+            "Guardrail": "Never loosen a readback to prefix, substring or trimmed matching. Only the exact documented trailer may follow; any other difference stays refused.",
+            "Supporting Cases": "Apply when code compares a posted GitHub comment with the text it composed; Do not apply to merge authorization, which rejects attribution",
+            "Area": "Automation",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4586",
+        }),
+    }),
     # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
     "ckr4189-workflow-owner-20261217": MappingProxyType({
         "target_lesson_id": None,
