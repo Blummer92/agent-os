@@ -1,34 +1,45 @@
 {
- "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+ "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
  "symbols": [
   {
    "fields": [],
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
    "id": "workflow_scheduler.governance.codespaces_first_route",
-   "incoming": [],
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_diagnostic",
+     "target": "workflow_scheduler.governance.codespaces_first_route",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py"
+    }
+   ],
    "incoming_not_shown": 0,
    "kind": "module",
    "label": "codespaces_first_route",
    "line": null,
    "outgoing": [
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.codespaces_first_route",
      "target": "workflow_scheduler.governance.codespaces_first_route.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
   },
   {
    "fields": [],
@@ -36,37 +47,86 @@
    "id": "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route",
    "incoming": [
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.codespaces_first_route",
      "target": "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
     },
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 108,
+     "line": 86,
      "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.codespaces_first_route.main",
+     "source": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
      "target": "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L86"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "resolve_ingress_route",
-   "line": 55,
+   "line": 56,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L55"
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L56"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
+   "id": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_first_route",
+     "target": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_execute_route_cli",
+   "line": 84,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L84"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 86,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+     "target": "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L86"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "args"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L84"
   },
   {
    "fields": [],
@@ -74,58 +134,57 @@
    "id": "workflow_scheduler.governance.codespaces_first_route.main",
    "incoming": [
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 552,
+     "line": 688,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
      "target": "workflow_scheduler.governance.codespaces_first_route.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/.github/workflows/agent-os-governed-invocation.yml#L552"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/.github/workflows/agent-os-governed-invocation.yml#L688"
     },
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.codespaces_first_route",
      "target": "workflow_scheduler.governance.codespaces_first_route.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
     },
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.codespaces_first_route",
      "target": "workflow_scheduler.governance.codespaces_first_route.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "main",
-   "line": 102,
+   "line": 101,
    "outgoing": [
     {
-     "commit": "ef2474123477d91486e8f2ae96fa62cac5d8b9e9",
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 108,
-     "location": "reference-in-source",
+     "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.codespaces_first_route.main",
-     "target": "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L101"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/ef2474123477d91486e8f2ae96fa62cac5d8b9e9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L102"
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L101"
   }
  ]
 }

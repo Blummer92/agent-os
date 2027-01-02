@@ -1,0 +1,92 @@
+{
+ "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py",
+   "id": "workflow_scheduler.governance._json_evidence",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "_json_evidence",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py",
+   "id": "workflow_scheduler.governance._json_evidence.write_json",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance._json_evidence",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance._validation_dispatch.emit_receipt",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_validation_dispatch.py#L338"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_diagnostic._execute_diagnostic_cli",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L679"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L84"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_first_route.main",
+     "target": "workflow_scheduler.governance._json_evidence.write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py#L101"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "write_json",
+   "line": 8,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_json_evidence.py#L8"
+  }
+ ]
+}

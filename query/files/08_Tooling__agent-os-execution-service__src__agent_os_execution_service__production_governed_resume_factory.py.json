@@ -1,0 +1,1101 @@
+{
+ "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "production_governed_resume_factory",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 350,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.gate2_production_controller._build_bound_bootstrap",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L350"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 540,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.governed_resume_entrypoint.main",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L540"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L150"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 177,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L177"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 400,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L400"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 370,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L370"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 408,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._required_text",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L408"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 350,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L350"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L291"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L136"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L121"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ProductionGovernedResumeFactoryError",
+   "line": 61,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L61"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 347,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.gate2_production_controller._build_bound_bootstrap",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L347"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L133"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_production_host_bootstrap_for_handoff",
+   "line": 65,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L65"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.host_github_read_transport.build_host_github_read_transport_from_environment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L111"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L121"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 94,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L94"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 100,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L100"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 112,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_host_bootstrap.build_production_host_bootstrap",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L112"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 116,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_host_bootstrap.build_subprocess_verifier_runner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L116"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 88,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_host_bootstrap.canonical_evaluated_at",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L88"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 86,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_host_bootstrap.load_production_host_configuration",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L86"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L65"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.runtime_execution_request.load_runtime_execution_request_or_legacy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L89"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "configuration",
+    "evaluated_at",
+    "handoff_id"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L65"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 539,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.governed_resume_entrypoint.main",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L539"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_production_governed_resume_bindings_for_handoff",
+   "line": 129,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 131,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L131"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L136"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._no_cancellation_requested",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L135"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L133"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handoff_id"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L129"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 94,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L94"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bind_descriptor_and_capsule",
+   "line": 144,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 146,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L146"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L150"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 155,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "target": "agent_os_execution_service.runtime_execution_request.RuntimeExecutionRequest.handoff_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L155"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "capsule",
+    "descriptor",
+    "handoff_id"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L144"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 100,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L100"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_rebuild_advisory_result",
+   "line": 170,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 172,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L172"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule.validation_bundle_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L174"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 177,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L177"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 200,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L200"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 189,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L189"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L175"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "capsule",
+    "descriptor"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L170"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 200,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L200"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L338"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_evaluate_stored_advisory",
+   "line": 216,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 227,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L227"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 231,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._required_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L231"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 253,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L253"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 257,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L257"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "bundle_id",
+    "identity",
+    "invocation_id",
+    "payload",
+    "plan",
+    "plan_id",
+    "source_sha"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L216"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 257,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L257"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 581,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L581"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_validation_expectations",
+   "line": 261,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "evidence_type",
+    "identity",
+    "invocation_id",
+    "payload",
+    "plan",
+    "plan_id"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L261"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L175"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 577,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L577"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 327,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L327"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_validation_plan",
+   "line": 288,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L291"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L288"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 253,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L253"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 580,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
+     "target": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L580"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_supplied_command_results",
+   "line": 345,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 350,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L350"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L345"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 189,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L189"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 330,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L330"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 362,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_handoff_publication._repository_observation",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L362"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_repository_identity",
+   "line": 368,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 370,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L370"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L368"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 227,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L227"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_repository_evidence_type",
+   "line": 396,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 400,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._repository_evidence_type",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L400"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L396"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._required_text",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._required_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 231,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._required_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L231"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_required_text",
+   "line": 405,
+   "outgoing": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 408,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._required_text",
+     "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L408"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L405"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py",
+   "id": "agent_os_execution_service.production_governed_resume_factory._no_cancellation_requested",
+   "incoming": [
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory",
+     "target": "agent_os_execution_service.production_governed_resume_factory._no_cancellation_requested",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py"
+    },
+    {
+     "commit": "b9485a176e552a4755bf6b8dc179ec3a9f98b66d",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
+     "target": "agent_os_execution_service.production_governed_resume_factory._no_cancellation_requested",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_no_cancellation_requested",
+   "line": 414,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "checkpoint"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b9485a176e552a4755bf6b8dc179ec3a9f98b66d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L414"
+  }
+ ]
+}
