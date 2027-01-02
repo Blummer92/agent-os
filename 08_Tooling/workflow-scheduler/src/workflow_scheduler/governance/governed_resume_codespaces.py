@@ -201,11 +201,20 @@ def execute_governed_resume(
         )
         if remote.returncode != 0 or remote.stdout.strip() != main.stdout.strip():
             return _result(ingress, "blocked", "governed-resume-remote-head-stale", codespace_name=name)
+        # The local Actions GH_TOKEN cannot authenticate a remote process.
+        # Check the Codespace's own credential before starting the host;
+        # never print, forward or substitute the local token.
         identity = run(
             ["gh", "codespace", "ssh", "-c", name, "--",
-             'printf %s "$CODESPACE_NAME"'],
+             'if [ -z "$GH_TOKEN" ] && [ -z "$GITHUB_TOKEN" ]; '
+             'then printf missing-host-credential; '
+             'elif ! gh auth status >/dev/null 2>&1; '
+             'then printf invalid-host-credential; '
+             'else printf %s "$CODESPACE_NAME"; fi'],
             timeout=120,
         )
+        if identity.stdout in ("missing-host-credential", "invalid-host-credential"):
+            return _result(ingress, "blocked", "governed-resume-remote-credential-unavailable", codespace_name=name)
         if identity.returncode != 0 or identity.stdout != name:
             return _result(ingress, "blocked", "governed-resume-codespace-identity-mismatch", codespace_name=name)
     except (OSError, subprocess.SubprocessError):

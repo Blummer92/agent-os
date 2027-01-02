@@ -183,3 +183,31 @@ def test_cli_transport_and_result_output_contract(tmp_path, monkeypatch, capsys)
     assert json.loads(capsys.readouterr().out) == {
         "dispatch_status": "blocked", "dispatch_reason": "fixture-blocked"
     }
+
+
+def test_missing_or_invalid_remote_credential_never_dispatches(monkeypatch):
+    """A local GH_TOKEN does not prove the Codespace has its own token."""
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME,
+        state="Available",
+    ))
+    for response in ("missing-host-credential", "invalid-host-credential"):
+        commands = []
+
+        def run(argv, *, timeout):
+            commands.append(argv)
+            if argv[:2] == ["gh", "api"]:
+                return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+            if "rev-parse HEAD" in argv[-1]:
+                return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+            assert "gh auth status" in argv[-1]
+            return subprocess.CompletedProcess(argv, 0, response, "")
+
+        result = execute_governed_resume(ingress(), run=run, environ=ENV)
+        assert result["dispatch_status"] == "blocked"
+        assert result["dispatch_reason"] == "governed-resume-remote-credential-unavailable"
+        assert result["scheduler_invoked"] is False
+        assert len(commands) == 3
+        assert not any("governed_resume_entrypoint" in str(command) for command in commands)
