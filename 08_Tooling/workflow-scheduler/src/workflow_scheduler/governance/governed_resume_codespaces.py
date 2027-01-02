@@ -235,14 +235,17 @@ def execute_governed_resume(
     if host is None:
         return _result(ingress, "needs-decision", "governed-resume-evidence-invalid",
                        uncertain=True, codespace_name=name)
-    if (
-        host["scheduler_dispatch_count"] == 1
-        and (host["retained_lease"] or not host["cleanup_complete"] or not host["lease_released"])
-    ):
-        return _result(ingress, "needs-decision", "governed-resume-reconciliation-required",
+    if host["scheduler_dispatch_count"] == 1:
+        if (
+            host["retained_lease"] or not host["cleanup_complete"]
+            or not host["lease_released"] or not host["termination_confirmed"]
+            or host["quarantined"]
+        ):
+            return _result(ingress, "needs-decision", "governed-resume-reconciliation-required",
+                           host=host, codespace_name=name)
+        return _result(ingress, "dispatched", "governed-resume-host-evidence-received",
                        host=host, codespace_name=name)
-    status = "dispatched" if host["scheduler_dispatch_count"] == 1 else "blocked"
-    return _result(ingress, status, "governed-resume-host-evidence-received",
+    return _result(ingress, "blocked", "governed-resume-host-blocked",
                    host=host, codespace_name=name)
 
 
