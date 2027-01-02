@@ -94,3 +94,19 @@ content-bound implementation. Missing capability, credentials, currentness, or
 any of those invariants remains a fail-closed stop. This exception grants no
 generic ruleset, branch-protection, permission, credential, IAM, or secrets
 authority.
+
+## Finite CI Workflow Authorization Continuation
+
+When a repository-owner instruction has separately authorized a specific,
+finite GitHub Actions advisory-workflow change, that same current grant may be
+carried through the authorized implementation, directly corresponding tests,
+validation, and Draft PR handoff. Do not request a second owner decision solely
+because the same bounded work advances to the next internal stage. The canonical
+GitHub Service Agent remains the sole repository writer.
+
+This is not standing workflow-write authorization. Reacquire the source and
+scope before mutation, follow the current excluded-surface contract, and stop
+for a changed or missing grant, unexpected paths, changed permissions/triggers,
+required checks, status authority, protected settings, or other material drift.
+No merge, issue closure, production action, or external write is authorized by
+this continuation rule.

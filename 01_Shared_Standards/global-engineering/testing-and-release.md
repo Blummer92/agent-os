@@ -1,5 +1,30 @@
 # Testing And Release
 
+## CI Pilot Completion and Coverage Truth
+
+A successfully completed scanner command, green advisory job, merged pilot PR,
+or closed implementation issue proves only the specifically tested pilot scope.
+It does not certify repository-wide analysis, useful defect detection, artifact
+consumption, or readiness for a required gate.
+
+Before describing a CI capability as operational or complete, its owner must
+identify the eligible source population, actual scanned file set, justified
+exclusions, analyzer version, exact source revision, run/attempt, artifact
+status, and consumer. Distinguish clean execution, findings, scanner error,
+unsupported scope, missing or truncated evidence, and not executed. A green
+workflow status must not override a narrower or failed scanner receipt.
+
+A bounded pilot may be completed honestly when its scoped acceptance tests
+pass. Report that as **pilot complete / broader coverage not qualified**, and
+record the unqualified coverage and operational promotion conditions explicitly.
+Do not silently convert a pilot's bounded evidence into full-system CI claims.
+
+Promotion to a required gate needs independent positive and negative tests,
+source-coverage reconciliation, fail-closed missing/invalid evidence behavior,
+performance measurement, exact-head hosted qualification, and separate approval
+for any workflow, status, or required-check changes. Advisory findings never
+independently authorize code deletion, merge, or closure.
+
 ## Developer Loop Validation
 
 - After a change, run the smallest relevant focused tests that cover the changed or directly affected behavior when a capable authorized developer-loop executor is available.
