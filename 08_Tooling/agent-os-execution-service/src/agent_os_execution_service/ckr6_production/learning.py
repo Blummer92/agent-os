@@ -15,6 +15,7 @@ from ..ckr6_task_start import TaskStartObservation
 from .autonomous_aggregate import AggregateReceipt
 from .journal import JournalUnavailable
 from .lesson_review import ReviewUnavailable, reviewed_candidate
+from .qa_findings import bounded_repair_findings
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -110,32 +111,6 @@ class VerifiedEngineeringOutcome:
     repair_findings: list[dict[str, str]] | None = None
 
 
-_FINDING_IDENTITY = re.compile(r"[A-Za-z0-9_.:/\[\],=+@ ()-]{1,160}\Z", re.ASCII)
-
-
-def _bounded_repair_findings(findings: object) -> list[dict[str, str]] | None:
-    """The signed fail's actionable batch, or None; never truncated or widened.
-
-    Mirrors ``qa_repair_evidence.summarize_qa_findings`` bounds without
-    importing it: that module reaches ``scripts.*`` packages this
-    distribution does not ship, and the intake must run packaged.
-    """
-    if type(findings) is not list or not 0 < len(findings) <= 12:
-        return None
-    rows = []
-    for row in findings:
-        if (type(row) is not dict or set(row) != {"kind", "suite", "test_id"}
-                or row["kind"] not in ("failed-test", "missing-test")
-                or any(type(row[k]) is not str
-                       or _FINDING_IDENTITY.fullmatch(row[k]) is None
-                       for k in ("suite", "test_id"))):
-            return None
-        rows.append(f"{row['kind']} {row['suite']} {row['test_id']}")
-    if len(set(rows)) != len(rows) or len("; ".join(sorted(rows))) > 480:
-        return None
-    return deepcopy(findings)
-
-
 def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
                             exact_head: str) -> dict[str, object]:
     """Reviewable proposal from signed failed QA; activation stays blocked.
@@ -147,7 +122,7 @@ def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
     holds as insufficient evidence instead of being discarded as
     non-reusable or, worse, qualified from candidate assertions.
     """
-    findings = _bounded_repair_findings(outcome.repair_findings)
+    findings = bounded_repair_findings(outcome.repair_findings)
     candidate = outcome.candidate
     summary = candidate.get("lesson_summary")
     happened = candidate.get("what_happened")
