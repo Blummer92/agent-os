@@ -99,8 +99,23 @@ Most PRs have none. Passing QA or merging is never lesson approval.
    The file holds `head_sha` (the revision QA tested), `candidate` (the CKR5
    `lesson-candidate` fields), `metadata` (`Area`, `Supporting Cases`, optional
    `Applies To`) and `evidence` (`finding`, `finding_url`, `fix`, `fix_commit`,
-   `verification`, `verification_url`). CKR5 decides whether the finding is
-   reusable; if not, the command prints `No lesson` and there is nothing to post.
+   `verification`, `verification_url`). Author `Supporting Cases` as semicolon-separated
+   clauses: at least one affirmative task-specific case and an explicit separate
+   exclusion beginning `Do not apply` or `Never`. Example:
+   `Apply when refactoring ingress parsing across Codespaces routes; Do not apply to unrelated route handlers`.
+   Do not bury a veto (`not for`, `do not apply`, `never for`, `excludes`, …)
+   inside a positive clause after any punctuation, and do not lead a clause
+   with an unrecognized veto form (`Exclude`, `Avoid`, `Not for`, a bullet or
+   quote before `Never`): CKR2 parses exclusions only when a recognized form
+   starts its own clause, and the writer rejects known unrecognized forms.
+   Reviewed legacy entries without an exclusion remain valid; new authoring
+   must include one.
+   Each positive case must be supported by distinctive task capability hints (not just the
+   lesson title, generic QA words, or the issue number); include real negative
+   scenarios in the independent qualification. A checked `Surface Before Work?`
+   flag only makes a lesson eligible, not automatically applicable or selected.
+   CKR5 decides whether the finding is reusable; if not, the command prints
+   `No lesson` and there is nothing to post.
    It only reads GitHub. Post its output unchanged as a comment on the PR.
 2. The owner posts one of the commands shown in that comment: approve, reject or
    edit. For an edit, run the command again with `--revise <digest>` and post the
