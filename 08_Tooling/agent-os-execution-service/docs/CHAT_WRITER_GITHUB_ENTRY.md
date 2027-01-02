@@ -172,6 +172,20 @@ authorize a provider. Only the separately installed host owns that selection.
    A stale run, a newer status, an unrelated failing job, a plain selector,
    or a failed/incomplete lesson read cannot launch repair.
 
+## What lesson selection matches on
+
+Selection reads keywords and file paths, not the task summary. A request with
+neither cannot select anything.
+
+- **Paths** are sent automatically: the PR's changed files, sorted, at most 20.
+  `--target-path` replaces them.
+- **Keywords** come only from the caller: pass `--capability-keyword` once per
+  short phrase that names the work, such as
+  `--capability-keyword "hosted writer execution verification"`.
+
+A caller on a write host that appends the Claude Code attribution footer to
+comments is accepted; any other change to the posted request is refused.
+
 ## Getting the selected lesson text
 
 A selection is only IDs and digests. The entry returns `ready` with

@@ -37,6 +37,8 @@ from .ckr6_actions_prewrite import (
     default_transport,
 )
 from .ckr6_github_bridge import (
+    MAX_HINTS,
+    MAX_TEXT,
     ckr6_result_admits_boundary,
     select_ckr6_result_comment,
 )
@@ -66,6 +68,8 @@ CALLING_AGENTS = frozenset({"chatgpt", "claude", "instinct", "muse"})
 _SCHEMA = "agent-os.chat-writer-entry.v2"
 _HANDOFF_SCHEMA = "agent-os.chat-coding-handoff.v1"
 _MAX_COMMENT_BYTES = 16 * 1024
+# GitHub's compare view stops listing files here, so a full list is not proven.
+_COMPARE_FILE_LIMIT = 300
 _MAX_ROWS_FILE_BYTES = 512 * 1024
 # What reached the calling agent. Neither value says a provider consumed the
 # text or that the agent applied it.
@@ -525,6 +529,27 @@ def prepare_after_retrieval(
     )
 
 
+def _changed_paths(transport: Any, pr_number: int, head_sha: str) -> list[str]:
+    """The PR's changed files at this head, as lesson-matching path hints.
+
+    Without a path or keyword the matcher has no signal and selects nothing.
+    Advisory relevance only: a truncated or unusable listing adds nothing.
+    """
+    base = transport.read_pull(pr_number).get("base")
+    base_sha = base.get("sha") if isinstance(base, Mapping) else None
+    if type(base_sha) is not str:
+        return []
+    comparison = transport.read_base_comparison(base_sha, head_sha)
+    files = comparison.get("files") if isinstance(comparison, Mapping) else None
+    if type(files) is not list or len(files) >= _COMPARE_FILE_LIMIT:
+        return []
+    names = [item.get("filename") for item in files if isinstance(item, Mapping)]
+    return sorted(
+        name for name in names
+        if type(name) is str and 0 < len(name) <= MAX_TEXT
+    )[:MAX_HINTS]
+
+
 def start_chat_coding_task(
     *, calling_agent: str, pr_number: int, linked_issue_number: int,
     head_sha: str, task_summary: str, transport: Any,
@@ -572,6 +597,11 @@ def start_chat_coding_task(
         if type(values) is str or not isinstance(values, Sequence):
             raise ChatWriterEntryBlocked("chat-writer-hints-invalid")
         payload[name] = list(values)
+    if "target_path_hints" not in payload:
+        with _entry_errors("chat-writer-readback-unavailable", compose=True):
+            changed = _changed_paths(transport, pr_number, head_sha)
+        if changed:
+            payload["target_path_hints"] = changed
     with _entry_errors("chat-writer-readback-unavailable", compose=True):
         # Validate the exact PR/head/issue binding before any write; the
         # task-start observer recomposes the identical body deterministically.
@@ -724,6 +754,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--linked-issue-number", type=int, required=True)
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--task-summary", required=True)
+    parser.add_argument("--capability-keyword", action="append",
+                        help="Short phrase for the work, e.g. 'hosted writer execution "
+                             "verification'. Repeatable; lesson selection matches on these.")
+    parser.add_argument("--target-path", action="append",
+                        help="File the task will change. Repeatable; defaults to the "
+                             "PR's changed files.")
     parser.add_argument("--resume-request-comment-id", type=int)
     parser.add_argument("--request-journal-dir",
                         help="durable request journal directory "
@@ -761,6 +797,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             request_journal=journal,
             resume_request_comment_id=args.resume_request_comment_id,
             fetch_guidance_rows=fetch_rows,
+            hints={name: values for name, values in (
+                ("capability_keywords", args.capability_keyword),
+                ("target_path_hints", args.target_path)) if values},
         )
     except ChatWriterEntryBlocked as exc:
         print(json.dumps({"state": "blocked", "reason": str(exc)},
