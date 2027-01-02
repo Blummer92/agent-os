@@ -311,3 +311,82 @@ def test_host_receipt_and_terminal_inconsistency_require_reconciliation(monkeypa
         assert result["scheduler_invoked"] is None
         assert result["host_terminal_status"] == evidence["terminal_status"]
     assert result["completion_receipt_status"] == "not-independently-verified"
+
+def test_all_governed_resume_security_identity_fields_refuse_conflicts(tmp_path):
+    """Round-trip all declared operation selectors, not only a hand-picked set."""
+    from dataclasses import fields
+    from workflow_scheduler.governance.governed_resume_codespaces import _valid_ingress
+    original = ingress()
+    path = tmp_path / "transport.json"
+    assert _valid_ingress(original)
+    for field in fields(original):
+        if not field.init or not field.name.endswith("_or_none"):
+            continue
+        if field.name in ("handoff_id_or_none", "logical_trigger_id_or_none"):
+            continue
+        candidate = replace(original, **{field.name: "conflicting-selector"})
+        path.write_text(json.dumps(candidate.to_dict()), encoding="utf-8")
+        assert not _valid_ingress(ingress_result_from_file(path)), field.name
+    for key, value in (
+        ("schema_version", "2.0"), ("status", "blocked"),
+        ("reason", "accepted-dev-validation-envelope"),
+        ("repository", "attacker/repo"), ("actor", "mallory"),
+        ("comment_id", 0), ("comment_id", True),
+        ("issue_number", "3101"), ("issue_number", True),
+        ("run_attempt", 2), ("run_attempt", True),
+        ("handoff_id_or_none", "executor-handoff:" + "B" * 64),
+        ("logical_trigger_id_or_none", "issue-comment-trigger:" + "0" * 64),
+    ):
+        candidate = replace(original, **{key: value})
+        path.write_text(json.dumps(candidate.to_dict()), encoding="utf-8")
+        assert not _valid_ingress(ingress_result_from_file(path)), key
+    # Matching digest isolates issue-number boundaries from digest rejection.
+    for issue, admitted in ((0, False), (1, True)):
+        candidate = replace(
+            original, issue_number=issue,
+            logical_trigger_id_or_none=_logical_trigger_id("Blummer92/agent-os", issue, HANDOFF),
+        )
+        assert _valid_ingress(candidate) is admitted
+
+
+def test_host_evidence_schema_adversarial_boundary_matrix():
+    """Malformed identities, flags, sizes and counts must never validate."""
+    valid = host()
+    blocked = host(count=0, status="blocked")
+    assert _verify_host_evidence(valid, HANDOFF) is not None
+    assert _verify_host_evidence(blocked, HANDOFF) is not None
+    for key, invalid in (
+        ("scheduler_dispatch_count", 2), ("scheduler_dispatch_count", -1),
+        ("scheduler_dispatch_count", True), ("accepted", 1),
+        ("status", ""), ("status", "s" * 81), ("status", 1),
+        ("reason_codes", "bad"), ("reason_codes", None),
+        ("reason_codes", ["valid"] * 33), ("reason_codes", [""]),
+        ("reason_codes", ["r" * 161]), ("reason_codes", [1]),
+        ("reason_codes", [None]), ("evidence_refs", "bad"),
+        ("evidence_refs", None), ("evidence_refs", ["a"] * 33),
+        ("evidence_refs", [None]), ("evidence_refs", ["r" * 257]),
+        ("scheduler_invocation_id", 3), ("execution_id", 3),
+        ("terminal_status", 3), ("scheduler_invocation_id", "r" * 257),
+        ("execution_id", "r" * 257), ("terminal_status", "r" * 257),
+    ):
+        candidate = {**valid, key: invalid}
+        assert _verify_host_evidence(candidate, HANDOFF) is None, key
+    for name in ("termination_confirmed", "lease_released", "cleanup_complete",
+                 "retained_lease", "quarantined"):
+        assert _verify_host_evidence({**valid, name: None}, HANDOFF) is None
+    for name, bad in (
+        ("scheduler_invocation_id", "invocation"),
+        ("execution_id", "execution"),
+        ("retained_lease", True), ("quarantined", True),
+    ):
+        assert _verify_host_evidence({**blocked, name: bad}, HANDOFF) is None, name
+    for name in ("retained_lease", "quarantined"):
+        assert _verify_host_evidence({**valid, name: True}, HANDOFF) is not None
+    for status in ("s", "s" * 80):
+        assert _verify_host_evidence({**valid, "status": status}, HANDOFF) is not None
+    for reasons in (["r"] * 32, ["r" * 160]):
+        assert _verify_host_evidence({**valid, "reason_codes": reasons}, HANDOFF) is not None
+    for refs in (["r"] * 32, ["r" * 256]):
+        assert _verify_host_evidence({**valid, "evidence_refs": refs}, HANDOFF) is not None
+    for name in ("scheduler_invocation_id", "execution_id", "terminal_status"):
+        assert _verify_host_evidence({**valid, name: "r" * 256}, HANDOFF) is not None
