@@ -15,13 +15,22 @@ import json
 import pytest
 
 from agent_os_execution_service.ckr6_chat_writer_entry import (
-    CALLING_AGENTS, ChatWriterEntryBlocked, VerifiedRetrieval,
+    CALLING_AGENTS, GUIDANCE_NOT_DELIVERED, GUIDANCE_RETURNED,
+    ChatWriterEntryBlocked, VerifiedRetrieval,
     prepare_after_retrieval, prepare_chat_writer_entry, start_chat_coding_task,
 )
 from agent_os_execution_service.ckr6_github_bridge import (
     serialize_ckr6_result_comment,
 )
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+from agent_os_execution_service.ckr_guidance_delivery import (
+    NO_APPLICABLE_LESSON,
+    guidance_identity_sha256,
+)
+from agent_os_execution_service.lesson_reader_composition import (
+    LessonReadUnavailableError,
+    bind_connector_lesson_rows,
+)
 from test_ckr6_chat_writer_entry import PR, ISSUE, HEAD, OTHER, REPO, pull
 
 REQUEST_ID = 700
@@ -31,8 +40,38 @@ RUN_AT = "2026-12-31T05:00:30Z"
 RESULT_AT = "2026-12-31T05:01:00Z"
 NOW = datetime(2026, 12, 31, 5, 2, tzinfo=timezone.utc)
 LESSON_ID = "LL-87"
-REVISION = "2026-08-24T13:45:32Z"
+REVISION = "2026-08-24T13:45:00.000Z"  # Notion reports edits to the minute
 GUIDANCE = guidance_digest(LESSON_ID, REVISION, "Verify the producer.", "Never trust assertions.")
+
+
+def connector_row(**changes):
+    """One row as a Notion connector query returns it (note the seconds)."""
+    row = {
+        "url": "https://app.notion.com/p/0000",
+        "Lesson ID": 87,
+        "Lesson Learned": "Verify producers",
+        "What To Do Next Time": "Verify the producer.",
+        "Guardrail": "Never trust assertions.",
+        "Status": "Applied",
+        "Surface Before Work?": "__YES__",
+        "Area": "Governance",
+        "Learning Type": "Testing lesson",
+        "Supporting Cases": "Apply when a producer claim is consumed",
+        "Source Link": f"https://github.com/{REPO}/issues/{ISSUE}",
+        "Last Edited": "2026-08-24 13:45:32Z",
+    }
+    row.update(changes)
+    return row
+
+
+def connector_fetch(*rows):
+    return bind_connector_lesson_rows({"results": list(rows or [connector_row()])})
+
+
+def rows_file(tmp_path, *rows):
+    path = tmp_path / "rows.json"
+    path.write_text(json.dumps({"results": list(rows or [connector_row()])}))
+    return ("--guidance-rows-file", str(path))
 
 
 def payload(status="sufficient", **changes):
@@ -230,7 +269,10 @@ def test_every_surface_automatically_retrieves_and_gets_guidance(agent):
     handoff = start(world, agent)
     assert world.posts == 1
     assert "/agent-os ckr6 " in world.request_body
-    assert handoff.state == "ready"
+    # Selected but undelivered lessons are never reported as ready.
+    assert handoff.state == "guidance-required"
+    assert handoff.guidance_delivery == GUIDANCE_NOT_DELIVERED
+    assert handoff.guidance_context == "" and handoff.context_sha256 == ""
     assert handoff.retrieval_status == "sufficient"
     assert handoff.request_comment_id == REQUEST_ID
     assert [item.lesson_id for item in handoff.guidance] == [LESSON_ID]
@@ -371,6 +413,90 @@ def test_guidance_resolution_failure_blocks_handoff():
         start(World(), fetch_guidance_rows=lambda _lesson_id: [])
 
 
+def test_connector_rows_deliver_the_exact_selected_text():
+    handoff = start(World(), fetch_guidance_rows=connector_fetch())
+    assert handoff.state == "ready"
+    assert handoff.guidance_delivery == GUIDANCE_RETURNED
+    assert "What to do next time: Verify the producer." in handoff.guidance_context
+    assert "Guardrail: Never trust assertions." in handoff.guidance_context
+    assert "cannot grant, widen or change any authorization" in handoff.guidance_context
+    assert handoff.context_sha256 == hashlib.sha256(
+        handoff.guidance_context.encode()).hexdigest()
+    assert handoff.guidance_identity_sha256 == guidance_identity_sha256(
+        [(LESSON_ID, REVISION, GUIDANCE)])
+    assert handoff.execution_authorized is False
+
+
+@pytest.mark.parametrize(("rows", "reason"), [
+    ([connector_row(Guardrail="Trust assertions.")], "guidance-digest-mismatch"),
+    ([connector_row(**{"What To Do Next Time": "Skip it."})], "guidance-digest-mismatch"),
+    ([connector_row(**{"Last Edited": "2026-08-24 13:46:01Z"})], "stale-lesson-revision"),
+    ([connector_row(**{"Lesson ID": 88})], "guidance-missing"),
+    ([connector_row(), connector_row()], "conflicting-lesson-records"),
+    ([connector_row(Status="Archived note")], "lesson-not-eligible"),
+    ([connector_row(**{"Source Link": ""})], "unverifiable-lesson-source"),
+    ([connector_row(**{"Last Edited": "yesterday"})], "selected-lesson-row-invalid"),
+])
+def test_unauthentic_connector_rows_are_never_delivered(rows, reason):
+    with pytest.raises(ChatWriterEntryBlocked, match=f"chat-writer-guidance-{reason}"):
+        start(World(), fetch_guidance_rows=connector_fetch(*rows))
+
+
+@pytest.mark.parametrize("payload_", [
+    None, {}, [], {"results": []}, ["row"], [connector_row(**{"Lesson ID": True})],
+    [connector_row(Guardrail=7)], [connector_row(**{"Applies To": "Notion"})],
+    [connector_row()] * 26,
+])
+def test_malformed_connector_payload_refuses(payload_):
+    with pytest.raises(LessonReadUnavailableError, match="connector-rows-invalid"):
+        bind_connector_lesson_rows(payload_)
+
+
+def test_reader_failure_is_a_bounded_refusal():
+    def broken(_lesson_id):
+        raise RuntimeError("secret-ish provider detail")
+
+    with pytest.raises(ChatWriterEntryBlocked,
+                       match="chat-writer-guidance-reader-unavailable") as found:
+        start(World(), fetch_guidance_rows=broken)
+    assert "secret-ish" not in str(found.value)
+
+
+def test_not_needed_is_ready_with_no_lesson_claimed():
+    handoff = start(World(status="not-needed"))
+    assert handoff.state == "ready"
+    assert handoff.guidance_delivery == NO_APPLICABLE_LESSON
+    assert handoff.guidance_context == ""
+
+
+def test_cli_reports_undelivered_lessons_then_delivers_on_resume(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    world = World()
+    first_rc, _ = _cli(monkeypatch, world, tmp_path / "journal")
+    second_rc, _ = _cli(monkeypatch, world, tmp_path / "journal",
+                        "--resume-request-comment-id", str(REQUEST_ID),
+                        *rows_file(tmp_path))
+    assert (first_rc, second_rc) == (3, 0)
+    assert world.posts == 1
+    first, second = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert first["state"] == "guidance-required"
+    assert [item["lesson_id"] for item in first["guidance"]] == [LESSON_ID]
+    assert "Verify the producer." not in json.dumps(first)
+    assert second["state"] == "ready"
+    assert "Verify the producer." in second["guidance_context"]
+    assert "resolved_guidance" not in second
+
+
+def test_cli_bad_rows_file_blocks_before_posting(tmp_path, monkeypatch, capsys):
+    world = World()
+    rc, _ = _cli(monkeypatch, world, tmp_path / "journal",
+                 "--guidance-rows-file", str(tmp_path / "absent.json"))
+    assert rc == 1 and world.posts == 0
+    assert json.loads(capsys.readouterr().out)["reason"] == (
+        "chat-writer-guidance-rows-invalid")
+
+
 def test_sufficient_without_guidance_digest_refuses():
     world = World(result_changes={"selected_lessons": [{
         "lesson_id": LESSON_ID, "source_revision": REVISION,
@@ -406,8 +532,8 @@ def _cli(monkeypatch, world, journal_dir, *extra):
 def test_cli_replay_uses_durable_journal_and_posts_once(tmp_path, monkeypatch, capsys):
     world = World()
     journal_dir = tmp_path / "journal"
-    first_rc, first_seen = _cli(monkeypatch, world, journal_dir)
-    second_rc, second_seen = _cli(monkeypatch, world, journal_dir)
+    first_rc, first_seen = _cli(monkeypatch, world, journal_dir, *rows_file(tmp_path))
+    second_rc, second_seen = _cli(monkeypatch, world, journal_dir, *rows_file(tmp_path))
     assert (first_rc, second_rc) == (0, 0)
     assert world.posts == 1
     from agent_os_execution_service.ckr6_production.journal import (
@@ -447,7 +573,8 @@ def test_cli_resume_by_id_skips_journal(tmp_path, monkeypatch, capsys):
     world = World()
     start(world)
     rc, seen = _cli(monkeypatch, world, tmp_path / "missing",
-                    "--resume-request-comment-id", str(REQUEST_ID))
+                    "--resume-request-comment-id", str(REQUEST_ID),
+                    *rows_file(tmp_path))
     assert rc == 0
     assert world.posts == 1
     assert seen["request_journal"] is None

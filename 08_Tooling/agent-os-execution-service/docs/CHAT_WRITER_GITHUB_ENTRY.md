@@ -132,9 +132,11 @@ authorize a provider. Only the separately installed host owns that selection.
    must pass `request_journal` (or a resume ID) for the same guarantee. `not-needed` is a complete-assessment no-match with no guidance,
    **not** coding authorization, and is returned distinctly from
    `sufficient`.
-3. Consume the returned guidance selection (lesson IDs, revisions, guidance
-   digests; verified lesson text when the host supplies a lesson reader)
-   before implementation, and take the selector from the handoff entry.
+3. Read `guidance_context` before implementation, and take the selector from
+   the handoff entry. A `guidance-required` handoff (CLI exit 3) means lessons
+   were selected but their text has not reached you: follow **Getting the
+   selected lesson text** below, then resume. Do not edit before it says
+   `ready`.
    There is no supported path that constructs a selector from a
    caller-asserted retrieval result. The GitHub Actions gate then
    independently verifies every input and refuses unsupported or stale
@@ -169,6 +171,45 @@ authorize a provider. Only the separately installed host owns that selection.
    issue-start only and explicitly excludes repair attempts.
    A stale run, a newer status, an unrelated failing job, a plain selector,
    or a failed/incomplete lesson read cannot launch repair.
+
+## Getting the selected lesson text
+
+A selection is only IDs and digests. The entry returns `ready` with
+`guidance_context` only after every selected lesson's text matches the
+revision and digest in the producer result. Text that was edited since
+selection, retyped, cut short or invented is refused.
+
+- **Notion reader configured** (`NOTION_TOKEN` and
+  `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID`): the CLI reads the lessons
+  itself. Nothing else to do.
+- **Chat client with its own Notion connector**: query the Lessons Learned
+  data source for the IDs in `guidance`, save the raw query result as JSON,
+  and rerun with `--resume-request-comment-id <id> --guidance-rows-file
+  <path>`. Select these columns by their exact names: `url`, `Lesson ID`,
+  `Lesson Learned`, `What To Do Next Time`, `Guardrail`, `Status`,
+  `Surface Before Work?`, `Area`, `Learning Type`, `Applies To`,
+  `Supporting Cases`, `Source Link`, `Supporting Source Links`,
+  `Last Edited`.
+
+`guidance_delivery` says what reached the caller:
+`content-verified-returned-to-caller`, `selected-content-not-delivered` or
+`no-applicable-lesson`. None of them says a model read the text or that the
+work applied it. Lesson text is private: do not copy it into GitHub.
+
+## What the hosted writer records
+
+`writer-result.json` carries `guidance_delivery` for a run that launched with
+lessons, and the publish comment shows its classification and digests.
+
+| Classification | Lane | What it establishes |
+|---|---|---|
+| `launch-bound-provider-receipt-unverified` | Claude host, or OpenAI without a receipt | The prompt the host launched with carried the resolved guidance |
+| `provider-received-verified` | OpenAI Responses | The transmitted bytes carried it and the provider answered with its request ID |
+| none recorded | either | No lesson was bound, or the launch did not complete |
+
+Neither classification establishes that the coder applied a lesson. That stays
+with the head-bound use receipt and independent QA
+(`ckr6_application_review`).
 
 ## Verified and unverified boundaries
 

@@ -1259,17 +1259,23 @@ class OpenAIResponsesCodingProvider:
     def __init__(self, *, request: CodingWorkerRequest, packet: dict,
                  workspace: Path, credential: str, model: str,
                  receipt_writer: Callable, receipt_reader: Callable,
-                 complete: Callable[[str], str] | None = None):
+                 complete: Callable[[str], str] | None = None,
+                 complete_with_receipt: Callable | None = None):
         self.request, self.packet, self.workspace = request, packet, workspace
         self._receipt_writer, self._receipt_reader = receipt_writer, receipt_reader
         self.model = model
+        # Set only when the provider acknowledged a request whose transmitted
+        # bytes carried exactly the guidance this launch was built with.
+        self.provider_delivery: dict | None = None
         if complete is None:
             from .ckr6_model_gateway.provider import HttpProviderBackend
             backend = HttpProviderBackend(
                 "api.openai.com", 443, credential, timeout=120.0,
                 wire="openai-responses", model=model, max_tokens=32768)
             complete = backend.complete
+            complete_with_receipt = backend.complete_with_receipt
         self._complete = complete
+        self._observed = complete_with_receipt
 
     def _prompt(self, guidance_context: str = "") -> str:
         from .ckr6_model_gateway.contract import canonical_json
@@ -1325,11 +1331,29 @@ class OpenAIResponsesCodingProvider:
             + _PACKET_MARKER + canonical_json(packet)
         )
 
-    def _run(self, prompt: str):
+    def _call(self, prompt: str, carriage: Any) -> str:
+        """One provider request, with a receipt when the backend can give one."""
+        if carriage is None or not callable(self._observed):
+            return self._complete(prompt)
+        from .ckr_guidance_delivery import PROVIDER_RECEIVED, verify_launch_guidance
+        text, delivery = self._observed(prompt)
+        if (delivery.provider_request_id is not None
+                and verify_launch_guidance(delivery.received_prompt, carriage.guidance,
+                                           carriage.context_sha256) is None):
+            self.provider_delivery = {
+                "classification": PROVIDER_RECEIVED,
+                "guidance_identity_sha256": carriage.identity_sha256,
+                "launch_context_sha256": carriage.context_sha256,
+                "request_body_sha256": delivery.request_body_sha256,
+                "provider_request_id": delivery.provider_request_id,
+            }
+        return text
+
+    def _run(self, prompt: str, carriage: Any = None):
         from .coding_worker_contract import CodingWorkerResult, CodingWorkerStatus
         if workspace_changed_paths(self.workspace):
             raise HostedWriterBlocked("hosted-writer-workspace-dirty")
-        text = self._complete(prompt).strip()
+        text = self._call(prompt, carriage).strip()
         if text.startswith("```"):
             text = text.strip("`")
             text = text.split("\n", 1)[1] if "\n" in text else ""
@@ -1376,7 +1400,8 @@ class OpenAIResponsesCodingProvider:
         if request is not self.request:
             raise ValueError("guided-openai-launch-unbound")
         prompt = self._prompt(str(getattr(carriage, "context", "") or ""))
-        return prompt, lambda: self._run(prompt)
+        guided = carriage if getattr(carriage, "guidance", None) else None
+        return prompt, lambda: self._run(prompt, guided)
 
     def verify(self, request: CodingWorkerRequest, result: Any) -> bool:
         from .coding_worker_contract import CodingWorkerResult
@@ -1497,6 +1522,27 @@ def guidance_reader_from_bundle(bundle: object, receipt: dict) -> Callable:
     return read
 
 
+def _observed_launcher(guided_launcher: Callable, delivered: dict) -> Callable:
+    """Keep the text-free binding of a guided launch that actually ran.
+
+    The Scheduler store dies with the job and drops its launch record when the
+    task ends. It calls ``run`` only after checking the prompt carries the
+    resolved guidance and recording that under the claim. A launch that raises
+    proves no delivery, so it leaves nothing behind.
+    """
+    def launcher(request: CodingWorkerRequest, carriage: Any):
+        prompt, run = guided_launcher(request, carriage)
+
+        def observed():
+            result = run()
+            delivered.update(carriage.binding() or {})
+            return result
+
+        return prompt, observed
+
+    return launcher
+
+
 def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: Any,
                      workspace: Path, state_dir: Path, allowed_paths: tuple[str, ...],
                      provider_invoke: Callable, verify_result: Callable,
@@ -1524,6 +1570,7 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
         if not repair_evidence_is_bound(repair_evidence, receipt, event, request):
             raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
     repository = prepare_scheduler(state_dir, receipt, request)
+    delivered: dict = {}
     try:
         outcome = run_admitted_coding_stage(
             receipt, event,
@@ -1532,7 +1579,9 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
             transport=transport, reader=reader,
             provider_invoke=provider_invoke, verify_result=verify_result,
             read_result=read_result, guidance_reader=guidance_reader,
-            guided_launcher=guided_launcher, repair_evidence=repair_evidence,
+            guided_launcher=(None if guided_launcher is None else
+                             _observed_launcher(guided_launcher, delivered)),
+            repair_evidence=repair_evidence,
         )
     finally:
         repository.close()
@@ -1552,6 +1601,7 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
         "changed_paths": list(changed),
         "patch": patch,
         "worker_executed": executed,
+        "guidance_delivery": delivered or None,
         "merge_authorized": False,
         "publication_authorized": False,
     }
@@ -1806,6 +1856,36 @@ def _consume_guidance_file(path: Path, receipt: dict) -> Callable:
     return guidance_reader_from_bundle(strict_json_loads(raw, max_bytes=_MAX_JSON_BYTES), receipt)
 
 
+def _delivery_evidence(launch: object, receipt: object) -> dict | None:
+    """The strongest delivery record for this run, or None.
+
+    A provider receipt counts only for the launch the Scheduler recorded.
+    """
+    if type(launch) is not dict:
+        return None
+    if type(receipt) is dict and all(
+            receipt.get(key) == launch.get(key)
+            for key in ("guidance_identity_sha256", "launch_context_sha256")):
+        return dict(receipt)
+    return dict(launch)
+
+
+def _delivery_line(delivery: object) -> str:
+    """One public, text-free line; the artifact is untrusted, so re-validate."""
+    from .ckr_guidance_delivery import LAUNCH_BOUND, PROVIDER_RECEIVED
+
+    digest = re.compile(r"[0-9a-f]{64}")
+    if (type(delivery) is not dict
+            or delivery.get("classification") not in (LAUNCH_BOUND, PROVIDER_RECEIVED)
+            or not all(type(delivery.get(key)) is str and digest.fullmatch(delivery[key])
+                       for key in ("guidance_identity_sha256", "launch_context_sha256"))):
+        return "- Lesson guidance: none recorded for this run.\n"
+    return (f"- Lesson guidance: `{delivery['classification']}`, identity "
+            f"`{delivery['guidance_identity_sha256']}`, context "
+            f"`{delivery['launch_context_sha256']}`. Whether the coder applied "
+            "it is not established.\n")
+
+
 def _write_writer_outcome(out_dir: Path, outcome: dict) -> None:
     (out_dir / "writer.patch").write_bytes(outcome.pop("patch"))
     (out_dir / "writer-result.json").write_text(json.dumps(outcome, sort_keys=True))
@@ -1915,6 +1995,8 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         provider_invoke, verify_result = host._invoke, host._verify
         guided = host.guided_launcher
         provider_name = "claude-coding-host"
+        # The CLI sends its own requests; launch-bound is all the host sees.
+        receipted = None
     else:
         # No Anthropic secret: explicit OpenAI Responses provider reusing the
         # CKR4_MODEL_API_KEY secret (absent at 2026-12-31 probe).
@@ -1926,6 +2008,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         provider_invoke, verify_result = provider.invoke, provider.verify
         guided = provider.guided_launcher
         provider_name = f"openai-responses:{provider.model}"
+        receipted = provider
     # The trusted read step leaves a private file. Consume and remove it
     # before any provider invocation.
     guidance_reader = None
@@ -1961,6 +2044,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             "merge_authorized": False,
             "publication_authorized": False,
         }
+    outcome["guidance_delivery"] = _delivery_evidence(
+        outcome.get("guidance_delivery"),
+        getattr(receipted, "provider_delivery", None))
     outcome["lesson_challenge_count"] = len(lesson_challenges)
     outcome["lesson_challenge_status"] = (
         "staged-for-owner-review" if lesson_challenges
@@ -3501,6 +3587,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
             f"- Changed paths: {', '.join(_safe_paths(list(derived_paths)))}\n"
             + mismatch_line
+            + _delivery_line(result.get("guidance_delivery"))
             + (f"- Lesson challenge staged for owner review: "
                f"{result['lesson_challenge_count']} proposal(s); the "
                "challenged lesson stays Applied until the owner review "

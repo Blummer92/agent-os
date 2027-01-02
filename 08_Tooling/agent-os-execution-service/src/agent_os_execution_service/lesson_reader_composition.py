@@ -15,6 +15,7 @@ remains the compatibility wrapper used by existing callers.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -265,6 +266,94 @@ def resolve_lesson_read_route(
         execute_read=execute_read,
         reason_code="configured-canonical-reader",
     )
+
+
+_CONNECTOR_TIME = re.compile(
+    r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}):\d{2}(?:\.\d+)?(?:Z|\+00:00)"
+)
+_MAX_CONNECTOR_ROWS = 25
+
+
+def _connector_text(value: object, kind: str = "rich_text") -> dict[str, Any]:
+    if value is not None and type(value) is not str:
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    items = [{"plain_text": value}] if value else []
+    return {"type": kind, kind: items}
+
+
+def _connector_page(row: object) -> tuple[str, dict[str, Any]]:
+    """One connector row as the page shape the canonical row validation reads."""
+    if not isinstance(row, Mapping):
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    identity = row.get("Lesson ID")
+    if type(identity) is int:
+        identity = f"LL-{identity}"
+    if type(identity) is not str or not _SELECTED_LESSON_ID.fullmatch(identity):
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    applies = row.get("Applies To") or []
+    if type(applies) is str:
+        try:
+            applies = json.loads(applies)
+        except ValueError:
+            raise LessonReadUnavailableError("connector-rows-invalid") from None
+    if type(applies) is not list:
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    cases = row.get("Supporting Cases") or ""
+    if type(cases) is not str:
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    edited = row.get("Last Edited")
+    stamp = _CONNECTOR_TIME.fullmatch(edited) if type(edited) is str else None
+    surface = row.get("Surface Before Work?")
+    select = lambda name: {"type": "select", "select": {"name": row.get(name)}}
+    return identity, {
+        "object": "page",
+        "url": row.get("url"),
+        # The Notion API reports last_edited_time to the minute; connectors add seconds.
+        "last_edited_time": f"{stamp[1]}T{stamp[2]}:00.000Z" if stamp else "",
+        "properties": {
+            "Lesson ID": _connector_text(identity),
+            "Lesson Learned": _connector_text(row.get("Lesson Learned"), "title"),
+            "Status": select("Status"),
+            "Area": select("Area"),
+            "Learning Type": select("Learning Type"),
+            "Surface Before Work?": {
+                "type": "checkbox",
+                "checkbox": {"__YES__": True, "__NO__": False}.get(surface, surface)
+                if type(surface) is str else surface,
+            },
+            "Applies To": {"type": "multi_select",
+                           "multi_select": [{"name": name} for name in applies]},
+            "Source Link": {"type": "url", "url": row.get("Source Link")},
+            "Supporting Source Links": _connector_text(row.get("Supporting Source Links")),
+            "Supporting Cases": {"type": "rich_text", "rich_text": (
+                [{"type": "text", "text": {"content": cases}, "plain_text": cases}]
+                if cases else [])},
+            "What To Do Next Time": _connector_text(row.get("What To Do Next Time")),
+            "Guardrail": _connector_text(row.get("Guardrail")),
+        },
+    }
+
+
+def bind_connector_lesson_rows(payload: object) -> Callable[[str], tuple[Mapping[str, Any], ...]]:
+    """Rows a calling agent read through its own Notion connector.
+
+    Takes a connector query result (``{"results": [...]}`` or the row list)
+    keyed by the data source's column names. It adds no trust: callers pass it
+    to ``resolve_guidance``, which requires the selection's exact revision and
+    guidance digest, so edited, truncated or invented text is refused.
+    """
+    rows = payload.get("results") if isinstance(payload, Mapping) else payload
+    if type(rows) is not list or not rows or len(rows) > _MAX_CONNECTOR_ROWS:
+        raise LessonReadUnavailableError("connector-rows-invalid")
+    pages: dict[str, list[Mapping[str, Any]]] = {}
+    for row in rows:
+        identity, page = _connector_page(row)
+        pages.setdefault(identity, []).append(page)
+
+    def fetch(lesson_id: str) -> tuple[Mapping[str, Any], ...]:
+        return tuple(pages.get(lesson_id, ()))
+
+    return fetch
 
 
 def build_lesson_read_executor(
@@ -634,6 +723,7 @@ __all__ = [
     "preview_lessons_by_area",
     "SelectedLessonRowReader",
     "BoundedExistingLessonCatalogue",
+    "bind_connector_lesson_rows",
     "bind_existing_lesson_catalogue",
     "bind_selected_lesson_row_reader",
     "build_lesson_read_executor",

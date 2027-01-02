@@ -46,17 +46,31 @@ from .ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
 from .ckr6_request_composer import ComposeBlocked, compose_request_comment
 from .ckr6_task_start import TaskRequestJournal, observe_task_start
 from .ckr_guidance_delivery import (
+    NO_APPLICABLE_LESSON,
     DeliveryRefused,
     ResolvedGuidance,
     SelectedLesson,
+    advisory_context,
+    guidance_identity_sha256,
     resolve_guidance,
     selection_from_verified_result,
+)
+from .lesson_reader_composition import (
+    LessonReadUnavailableError,
+    bind_connector_lesson_rows,
+    bind_selected_lesson_row_reader,
+    build_lesson_read_executor,
 )
 
 CALLING_AGENTS = frozenset({"chatgpt", "claude", "instinct", "muse"})
 _SCHEMA = "agent-os.chat-writer-entry.v2"
 _HANDOFF_SCHEMA = "agent-os.chat-coding-handoff.v1"
 _MAX_COMMENT_BYTES = 16 * 1024
+_MAX_ROWS_FILE_BYTES = 512 * 1024
+# What reached the calling agent. Neither value says a provider consumed the
+# text or that the agent applied it.
+GUIDANCE_RETURNED = "content-verified-returned-to-caller"
+GUIDANCE_NOT_DELIVERED = "selected-content-not-delivered"
 _ADMITTING_STATUSES = ("sufficient", "not-needed")
 # Construction key: VerifiedRetrieval instances exist only where this module
 # ran canonical producer verification. It is passed as an InitVar and stored
@@ -161,12 +175,15 @@ class ChatWriterEntry(_NonAuthorizingResult):
 class ChatCodingHandoff(_NonAuthorizingResult):
     """What a chat host gets back before implementation begins.
 
-    ``state`` is ``ready`` only when canonical retrieval was verified and a
-    selector issued; ``pending`` means the request is posted and the
-    producer result has not been proven yet (resume with
-    ``request_comment_id``, never repost). ``guidance`` is the digest-bound
-    selection the coding session must consume; ``resolved_guidance`` carries
-    the verified lesson text when the host supplied a lesson reader.
+    ``state`` is ``ready`` only when canonical retrieval was verified, a
+    selector issued, and every selected lesson's verified text is in
+    ``guidance_context`` (or the complete search selected none).
+    ``guidance-required`` means lessons were selected but their text never
+    reached this caller: read them and resume before editing. ``pending``
+    means the request is posted and the producer result has not been proven
+    yet (resume with ``request_comment_id``, never repost).
+    ``guidance_delivery`` records only what this entry returned to the
+    caller, never provider receipt or application.
     """
 
     schema: str
@@ -181,6 +198,31 @@ class ChatCodingHandoff(_NonAuthorizingResult):
     entry: ChatWriterEntry | None = None
     guidance: tuple[SelectedLesson, ...] = ()
     resolved_guidance: tuple[ResolvedGuidance, ...] = ()
+    guidance_delivery: str | None = None
+    guidance_context: str = ""
+    context_sha256: str = ""
+    guidance_identity_sha256: str = ""
+
+
+def _delivery(
+    selected: tuple[SelectedLesson, ...],
+    resolved: tuple[ResolvedGuidance, ...],
+) -> dict[str, str]:
+    """Handoff fields stating exactly what reached the caller."""
+    if not selected:
+        return {"state": "ready", "guidance_delivery": NO_APPLICABLE_LESSON}
+    if not resolved:
+        return {"state": "guidance-required",
+                "guidance_delivery": GUIDANCE_NOT_DELIVERED}
+    context = advisory_context(resolved)
+    return {
+        "state": "ready",
+        "guidance_delivery": GUIDANCE_RETURNED,
+        "guidance_context": context,
+        "context_sha256": hashlib.sha256(context.encode("utf-8")).hexdigest(),
+        "guidance_identity_sha256": guidance_identity_sha256(
+            [(g.lesson_id, g.source_revision, g.digest) for g in resolved]),
+    }
 
 
 def _validate_identity(calling_agent: object, pr_number: object,
@@ -603,20 +645,37 @@ def start_chat_coding_task(
     )
     resolved: tuple[ResolvedGuidance, ...] = ()
     if entry.guidance and fetch_guidance_rows is not None:
-        try:
+        with _entry_errors("chat-writer-guidance-reader-unavailable",
+                           delivery=True):
             resolved = resolve_guidance(entry.guidance, fetch_guidance_rows)
-        except DeliveryRefused as exc:
-            raise ChatWriterEntryBlocked(
-                f"chat-writer-guidance-{exc.reason}") from None
+    delivery = _delivery(entry.guidance, resolved)
     return ChatCodingHandoff(
-        schema=_HANDOFF_SCHEMA, state="ready",
+        schema=_HANDOFF_SCHEMA,
         calling_agent=calling_agent, repository=GITHUB_REPOSITORY,
         pr_number=pr_number, linked_issue_number=linked_issue_number,
         head_sha=head_sha, request_comment_id=request_id,
         retrieval_status=entry.retrieval_status, entry=entry,
         guidance=entry.guidance, resolved_guidance=resolved,
-        next_step=entry.next_step,
+        next_step=(entry.next_step if delivery["state"] == "ready"
+                   else "read-selected-lessons-then-resume-with-guidance"),
+        **delivery,
     )
+
+
+def _cli_guidance_rows(
+    path: str | None,
+) -> Callable[[str], Sequence[Mapping[str, Any]]] | None:
+    """The caller's connector rows file, else the configured canonical reader."""
+    if path is not None:
+        with open(path, "rb") as stream:
+            data = stream.read(_MAX_ROWS_FILE_BYTES + 1)
+        if len(data) > _MAX_ROWS_FILE_BYTES:
+            raise LessonReadUnavailableError("connector-rows-invalid")
+        return bind_connector_lesson_rows(json.loads(data))
+    if not os.environ.get("NOTION_TOKEN"):
+        return None
+    executor = build_lesson_read_executor()
+    return None if executor is None else bind_selected_lesson_row_reader(executor)
 
 
 def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
@@ -647,7 +706,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     Posts a real owner request comment, so it refuses unless
     ``--confirm-pr`` repeats the PR number. The owner token comes from the
     existing transport environment source; no credential is printed. Output
-    is the JSON handoff (selector + guidance digests, never lesson text).
+    is the JSON handoff. When lessons are selected, their verified text is in
+    ``guidance_context`` for the calling agent to read before editing (from
+    ``--guidance-rows-file`` or the configured Notion reader); do not copy it
+    into GitHub. Exit codes: 0 ready, 1 blocked, 2 pending, 3 selected
+    lesson text still required.
     Unless resuming by request ID, a durable request journal (see
     :func:`_cli_journal`) makes replay idempotent: a second invocation for
     the same task resumes the recorded request and never reposts. An
@@ -665,10 +728,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--request-journal-dir",
                         help="durable request journal directory "
                              f"(default: ${_JOURNAL_ENV} or XDG state dir)")
+    parser.add_argument("--guidance-rows-file",
+                        help="lesson rows read through the caller's Notion "
+                             "connector (query result JSON)")
     args = parser.parse_args(argv)
     if args.confirm_pr != args.pr_number:
         print(json.dumps({"state": "blocked",
                           "reason": "confirm-pr-mismatch"}, sort_keys=True))
+        return 1
+    try:
+        fetch_rows = _cli_guidance_rows(args.guidance_rows_file)
+    except (OSError, ValueError, LessonReadUnavailableError):
+        print(json.dumps({"state": "blocked",
+                          "reason": "chat-writer-guidance-rows-invalid"},
+                         sort_keys=True))
         return 1
     journal = None
     if args.resume_request_comment_id is None:
@@ -687,13 +760,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             transport=default_transport(),
             request_journal=journal,
             resume_request_comment_id=args.resume_request_comment_id,
+            fetch_guidance_rows=fetch_rows,
         )
     except ChatWriterEntryBlocked as exc:
         print(json.dumps({"state": "blocked", "reason": str(exc)},
                          sort_keys=True))
         return 1
-    print(json.dumps(handoff.to_dict(), sort_keys=True))
-    return 0 if handoff.state == "ready" else 2
+    result = handoff.to_dict()
+    # ``guidance_context`` is the escaped rendering; never print raw fields too.
+    result.pop("resolved_guidance")
+    print(json.dumps(result, sort_keys=True))
+    return {"ready": 0, "guidance-required": 3}.get(handoff.state, 2)
 
 
 if __name__ == "__main__":
