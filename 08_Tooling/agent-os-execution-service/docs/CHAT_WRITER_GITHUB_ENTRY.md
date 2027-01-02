@@ -19,12 +19,13 @@ never calls it. The prewrite gate re-verifies everything independently.
 
 **Existing CLI and object reuse (PR #4584):** The established hosted writer
 dispatcher, `python -m agent_os_execution_service.ckr6_actions_hosted_writer`,
-also accepts `chat-entry --calling-agent ...` with the same flags, guarded
-request operation, journal and JSON/exit codes as the installed compatibility
-command `agent-os-ckr6-chat-entry`. Both routes call the **same**
-`ckr6_chat_writer_entry.run_chat_entry_arguments`; this does not create
-a second model executor. The existing `ChatWriterEntry` owns the verified
-selector and projects a ready `ChatCodingHandoff` from its own fields;
+is the **only parser and command dispatcher** for `chat-entry --calling-agent ...`.
+The installed legacy `agent-os-ckr6-chat-entry` command is a thin alias
+that invokes this same parser, operation, journal, JSON response and exit-code
+path; it has no separate argument declarations or handler. The chat entry
+module retains the verified request operation, not a second coding writer.
+The existing `ChatWriterEntry` owns the verified selector and the ready
+`ChatCodingHandoff` derives common fields from this same dataclass;
 `pending` remains distinct because it has no verified selector yet.
 The existing `hosted_writer_readiness` evaluator already owns the secret-free
 hosted eligibility decision used by both prewrite workflow jobs. The separate
