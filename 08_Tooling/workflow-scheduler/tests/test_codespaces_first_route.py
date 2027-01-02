@@ -247,3 +247,69 @@ def test_json_writer_canonical_deep_parent_and_sorted_bytes(tmp_path):
     path = tmp_path / "missing" / "nested" / "deeper" / "record.json"
     write_codespaces_json(path, {"z": "é", "a": 1})
     assert path.read_bytes() == b'{"a":1,"z":"\\u00e9"}\n'
+
+
+@pytest.mark.parametrize(
+    ("operation", "module_name", "handler_name", "outputs"),
+    [
+        ("route", "codespaces_first_route", "_execute_route_cli", ("route_output",)),
+        ("diagnostic", "codespaces_diagnostic", "_execute_diagnostic_cli", ("route_output", "result_output")),
+        ("dev-validation", "dev_validation_codespaces", "_execute_dev_validation_cli", ("route_output", "result_output")),
+        ("discovery", "discovery_codespaces", "_execute_discovery_cli", ("route_output", "result_output")),
+        ("resume", "governed_resume_codespaces", "_execute_resume_cli", ("result_output",)),
+    ],
+)
+def test_cli_exact_fixed_operation_handler_binding(
+    operation, module_name, handler_name, outputs, tmp_path, monkeypatch
+):
+    """Verify dynamic import and getattr invoke only the fixed operation once."""
+    from importlib import import_module
+    from workflow_scheduler.governance.codespaces_first_route import main
+    target = import_module("workflow_scheduler.governance." + module_name)
+    calls = []
+    transport = tmp_path / "ingress.json"
+    argv = [operation, "--transport", str(transport)]
+    expected = {}
+    for key in outputs:
+        expected[key] = tmp_path / (key + ".json")
+        argv.extend(["--" + key.replace("_", "-"), str(expected[key])])
+
+    def selected(args):
+        calls.append(args)
+        assert args.operation == operation
+        assert args.transport == transport
+        assert {key: getattr(args, key) for key in outputs} == expected
+
+    monkeypatch.setattr(target, handler_name, selected)
+    assert main(argv) == 0
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("exception_type", [OSError, ValueError, TypeError, UnicodeError])
+def test_cli_handler_error_emits_bounded_uncertain_evidence(
+    exception_type, tmp_path, monkeypatch, capsys
+):
+    """An unexpected operation error must not leak details or claim no effects."""
+    from workflow_scheduler.governance import codespaces_first_route as module
+    target = tmp_path / "nested" / "result.json"
+
+    def fail(_):
+        raise exception_type("secret-error-details")
+
+    monkeypatch.setattr(module, "_execute_route_cli", fail)
+    assert module.main([
+        "route", "--transport", str(tmp_path / "ingress.json"),
+        "--route-output", str(target),
+    ]) == 2
+    value = json.loads(target.read_text(encoding="utf-8"))
+    assert value == {
+        "schema_version": "1.0",
+        "dispatch_status": "needs-decision",
+        "dispatch_reason": "codespaces-cli-operation-failed",
+        "outcome_uncertain": True,
+        "scheduler_invoked": None,
+        "execution_authorized": False,
+        "github_writes_authorized": False,
+    }
+    assert capsys.readouterr().out.strip() == json.dumps(value, sort_keys=True)
+    assert "secret-error-details" not in target.read_text(encoding="utf-8")
