@@ -24,7 +24,7 @@ import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import InitVar, asdict, dataclass, field
+from dataclasses import InitVar, asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from time import sleep
 from typing import Any, Callable, Mapping, NotRequired, Sequence, TypedDict, Unpack
@@ -156,23 +156,6 @@ class ChatWriterEntry(_NonAuthorizingResult):
     expires_at: str = ""
     next_step: str = "post-owner-comment-on-pr"
 
-    def ready_handoff(
-        self, resolved_guidance: tuple[ResolvedGuidance, ...] = (),
-    ) -> "ChatCodingHandoff":
-        """Project the verified selector into a ready result, not another writer.
-
-        This single object remains the source for identity and guidance.
-        Pending results cannot use it because no selector exists yet.
-        """
-        return ChatCodingHandoff(
-            schema=_HANDOFF_SCHEMA, state="ready",
-            calling_agent=self.calling_agent, repository=self.repository,
-            pr_number=self.pr_number, linked_issue_number=self.linked_issue_number,
-            head_sha=self.head_sha, request_comment_id=self.request_comment_id,
-            retrieval_status=self.retrieval_status, entry=self,
-            guidance=self.guidance, resolved_guidance=resolved_guidance,
-            next_step=self.next_step,
-        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -626,7 +609,15 @@ def start_chat_coding_task(
         except DeliveryRefused as exc:
             raise ChatWriterEntryBlocked(
                 f"chat-writer-guidance-{exc.reason}") from None
-    return entry.ready_handoff(resolved)
+    # The verified selector is the source of the ready handoff's shared
+    # fields. Keep the existing wire contract without another copy routine.
+    shared = {f.name for f in fields(ChatWriterEntry)}
+    return ChatCodingHandoff(
+        **{f.name: getattr(entry, f.name) for f in fields(ChatCodingHandoff)
+           if f.name in shared and f.name != "schema"},
+        schema=_HANDOFF_SCHEMA, state="ready", entry=entry,
+        resolved_guidance=resolved,
+    )
 
 
 def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
