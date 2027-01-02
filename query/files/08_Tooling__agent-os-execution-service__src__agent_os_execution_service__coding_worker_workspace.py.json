@@ -1,9 +1,9 @@
 {
- "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+ "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
   },
   {
    "fields": [],
@@ -25,17 +25,17 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 62,
@@ -43,10 +43,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L62"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 43,
@@ -54,10 +54,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L43"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L43"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 56,
@@ -65,10 +65,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L56"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -76,10 +76,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L75"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -87,10 +87,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L200"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -98,7 +98,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L161"
     }
    ],
    "incoming_not_shown": 0,
@@ -108,7 +108,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L29"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L29"
   },
   {
    "fields": [
@@ -121,7 +121,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 51,
@@ -129,10 +129,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L51"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L51"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 138,
@@ -140,20 +140,20 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.workspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L138"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L138"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 146,
@@ -161,7 +161,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
     }
    ],
    "incoming_not_shown": 0,
@@ -171,7 +171,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
   },
   {
    "fields": [],
@@ -179,7 +179,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__init__",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 138,
@@ -187,17 +187,17 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.workspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L138"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L138"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
     }
    ],
    "incoming_not_shown": 0,
@@ -206,7 +206,7 @@
    "line": 36,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 43,
@@ -214,7 +214,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L43"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L43"
     }
    ],
    "outgoing_not_shown": 0,
@@ -226,7 +226,7 @@
     "work_tree",
     "workspace_identity"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L36"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L36"
   },
   {
    "fields": [],
@@ -234,17 +234,17 @@
    "id": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 61,
@@ -252,7 +252,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L61"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L61"
     }
    ],
    "incoming_not_shown": 0,
@@ -261,7 +261,7 @@
    "line": 50,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 56,
@@ -269,14 +269,14 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L56"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "args"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L50"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L50"
   },
   {
    "fields": [],
@@ -284,14 +284,14 @@
    "id": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
     }
    ],
    "incoming_not_shown": 0,
@@ -300,7 +300,7 @@
    "line": 59,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -308,20 +308,20 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L66"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L59"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L59"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 61,
@@ -329,10 +329,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace._git",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L61"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L61"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 62,
@@ -340,14 +340,14 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L62"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L59"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L59"
   },
   {
    "fields": [],
@@ -355,17 +355,17 @@
    "id": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L33"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -373,10 +373,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 160,
@@ -384,7 +384,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L160"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L160"
     }
    ],
    "incoming_not_shown": 0,
@@ -393,7 +393,7 @@
    "line": 71,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -401,14 +401,14 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L75"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L71"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L71"
   },
   {
    "fields": [],
@@ -416,17 +416,17 @@
    "id": "agent_os_execution_service.coding_worker_workspace._lesson_evidence_settles",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace",
      "target": "agent_os_execution_service.coding_worker_workspace._lesson_evidence_settles",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 177,
@@ -434,7 +434,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_workspace._lesson_evidence_settles",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L177"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L177"
     }
    ],
    "incoming_not_shown": 0,
@@ -446,7 +446,7 @@
    "parameters": [
     "evidence"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L104"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L104"
   },
   {
    "fields": [
@@ -457,7 +457,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 70,
@@ -465,10 +465,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L70"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L70"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 659,
@@ -476,17 +476,17 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment._publication_scope",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L659"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L659"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -496,7 +496,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
   },
   {
    "fields": [],
@@ -504,7 +504,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 70,
@@ -512,10 +512,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L70"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L70"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 659,
@@ -523,17 +523,17 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment._publication_scope",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L659"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L659"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -542,7 +542,7 @@
    "line": 145,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 146,
@@ -550,10 +550,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 146,
@@ -561,7 +561,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L146"
     }
    ],
    "outgoing_not_shown": 0,
@@ -569,7 +569,7 @@
     "journal",
     "workspace"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L145"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L145"
   },
   {
    "fields": [],
@@ -577,7 +577,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 78,
@@ -585,17 +585,17 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L78"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L78"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -604,7 +604,7 @@
    "line": 151,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -612,30 +612,30 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_worker_output_once",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L167"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 168,
@@ -643,10 +643,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult.to_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L168"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L168"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 154,
@@ -654,10 +654,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L154"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L154"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 160,
@@ -665,10 +665,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L160"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L160"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -676,10 +676,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L153"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -687,7 +687,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L161"
     }
    ],
    "outgoing_not_shown": 0,
@@ -696,7 +696,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L151"
   },
   {
    "fields": [],
@@ -704,7 +704,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 78,
@@ -712,10 +712,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L78"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L78"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 272,
@@ -723,10 +723,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L272"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 660,
@@ -734,20 +734,20 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment._publication_scope",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L660"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L660"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -755,7 +755,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
     }
    ],
    "incoming_not_shown": 0,
@@ -764,7 +764,7 @@
    "line": 171,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -772,20 +772,20 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.read_worker_output",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L172"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L171"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -793,10 +793,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L175"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -804,10 +804,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult.from_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L175"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 176,
@@ -815,10 +815,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L176"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L176"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 177,
@@ -826,14 +826,14 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "target": "agent_os_execution_service.coding_worker_workspace._lesson_evidence_settles",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L177"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L177"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L171"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L171"
   },
   {
    "fields": [],
@@ -841,7 +841,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 233,
@@ -849,10 +849,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection._published",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L233"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 275,
@@ -860,10 +860,10 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L275"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 660,
@@ -871,20 +871,20 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment._publication_scope",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L660"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L660"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 198,
@@ -892,10 +892,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L198"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -903,7 +903,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L153"
     }
    ],
    "incoming_not_shown": 0,
@@ -912,7 +912,7 @@
    "line": 181,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 183,
@@ -920,24 +920,24 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.read_worker_output",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L183"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L183"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L181"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L181"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L181"
   },
   {
    "fields": [],
@@ -945,7 +945,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -953,17 +953,17 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish.published",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L260"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -972,7 +972,7 @@
    "line": 187,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 188,
@@ -980,24 +980,24 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_worker_publication_once",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L188"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L188"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L187"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L187"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L187"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L187"
   },
   {
    "fields": [],
@@ -1005,7 +1005,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 270,
@@ -1013,17 +1013,17 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L270"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -1032,7 +1032,7 @@
    "line": 190,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -1040,24 +1040,24 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.worker_output_was_published",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L191"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L190"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L190"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L190"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L190"
   },
   {
    "fields": [],
@@ -1065,7 +1065,7 @@
    "id": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
    "incoming": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 290,
@@ -1073,17 +1073,17 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L290"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L290"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -1092,17 +1092,17 @@
    "line": 193,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L193"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 194,
@@ -1110,10 +1110,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L194"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L194"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -1121,10 +1121,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 198,
@@ -1132,10 +1132,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.files",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L198"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -1143,10 +1143,10 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L199"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -1154,7 +1154,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.read_recorded_bytes",
      "target": "agent_os_execution_service.coding_worker_workspace.WorkspaceUnverified",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L200"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1162,7 +1162,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L193"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L193"
   }
  ]
 }

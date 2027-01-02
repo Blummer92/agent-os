@@ -1,9 +1,9 @@
 {
- "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+ "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py",
  "symbols": [
   {
    "fields": [],
@@ -16,29 +16,29 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance",
      "target": "workflow_scheduler.governance.stop_conditions.StopConditionChecker",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
     },
     {
-     "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+     "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance",
      "target": "workflow_scheduler.governance.stop_conditions.StopConditionResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/65256d904f30cded4df280dd75d58d9d09f11f54/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/9fb4935977ce6b3846c34325b3d4decf68dd7d9b/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py"
   }
  ]
 }

@@ -1,6 +1,6 @@
 {
  "collection": {
-  "collected_at": "2027-01-02T18:05:48Z",
+  "collected_at": "2027-01-02T18:26:46Z",
   "malformed_dropped": 0,
   "refused": {
    "ckr6-producer-result-blocked": 3,
@@ -9,7 +9,7 @@
   },
   "status": "collected"
  },
- "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+ "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
@@ -43,7 +43,7 @@
    "selected_lesson_count": 2,
    "thread": 4563,
    "thread_kind": "issue",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -75,7 +75,7 @@
    "selected_lesson_count": 0,
    "thread": 4585,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -107,7 +107,7 @@
    "selected_lesson_count": 1,
    "thread": 4585,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -139,7 +139,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -171,7 +171,7 @@
    "selected_lesson_count": 2,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -203,7 +203,7 @@
    "selected_lesson_count": 1,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -235,7 +235,7 @@
    "selected_lesson_count": 0,
    "thread": 4269,
    "thread_kind": "issue",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -267,7 +267,7 @@
    "selected_lesson_count": 1,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -299,7 +299,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -331,7 +331,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -363,7 +363,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -395,7 +395,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",
@@ -427,7 +427,7 @@
    "selected_lesson_count": 0,
    "thread": 4581,
    "thread_kind": "pr",
-   "verified_at": "2027-01-02T18:05:48Z"
+   "verified_at": "2027-01-02T18:13:38Z"
   },
   {
    "evidence_class": "runtime-verified",

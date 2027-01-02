@@ -1,5 +1,5 @@
 {
- "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
+ "commit": "9fb4935977ce6b3846c34325b3d4decf68dd7d9b",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -18223,6 +18223,13 @@
     "workflow_scheduler.models.workflow.WorkflowPlan.mark_running",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__workflow.py.json",
     "method"
+   ]
+  ],
+  "match_selector": [
+   [
+    "agent_os_execution_service.ckr6_actions_prewrite.match_selector",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite.py.json",
+    "function"
    ]
   ],
   "matches": [
