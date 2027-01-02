@@ -92,6 +92,32 @@ def test_codespaces_handoff_success_and_no_gce_fallback(monkeypatch):
     assert not any("gcloud" in str(call) for call in calls)
 
 
+def test_remote_host_needs_decision_is_not_reported_as_dispatched(monkeypatch):
+    """A schema-valid host warning after dispatch is not a green completion."""
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME,
+        state="Available",
+    ))
+    evidence = host(count=1, status="needs-decision")
+    evidence["terminal_status"] = "evidence-incomplete"
+    evidence["reason_codes"] = ["host-evidence-identifier-too-long"]
+
+    def run(argv, *, timeout):
+        if argv[:2] == ["gh", "api"] or "rev-parse HEAD" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\\n", "")
+        if "printf %s" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, NAME, "")
+        assert "governed_resume_entrypoint" in argv[-1]
+        return subprocess.CompletedProcess(argv, 0, json.dumps(evidence), "")
+
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["dispatch_status"] == "needs-decision"
+    assert result["dispatch_reason"] == "governed-resume-host-needs-decision"
+    assert result["outcome_uncertain"] is True
+    assert result["scheduler_invoked"] is None
+
+
 def test_stale_head_refuses_before_dispatch(monkeypatch):
     import workflow_scheduler.governance.governed_resume_codespaces as module
     monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
