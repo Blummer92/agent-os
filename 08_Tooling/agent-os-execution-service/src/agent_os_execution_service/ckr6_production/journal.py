@@ -772,6 +772,15 @@ class FileTaskRequestJournal:
             return saved["payload"]
 
     # -------------------------------------------------------- journal protocol
+    def recorded_id(self, issue: int, body: str) -> int | None:
+        """Read-only: the comment already recorded for this request, else None."""
+        with self._locked():
+            entry = self._read(self._key(issue, body))
+        if (entry is None or entry["state"] != "recorded" or entry.get("issue") != issue
+                or entry.get("body_sha256") != _body_sha256(body)):
+            return None
+        return int(entry["comment_id"])
+
     def claim(self, issue: int, body: str) -> int | None:
         if type(issue) is not int or issue < 1 or type(body) is not str or not body:
             return None
@@ -903,10 +912,14 @@ class FileTaskRequestJournal:
 
         ``comments`` must be a COMPLETE, independently read comment population
         for the issue. Exactly one trusted owner comment with this exact body,
-        created between the claim minus skew and the current time plus skew,
-        is adopted. A claim beyond that upper limit, zero matches, or more than
-        one match leaves the claim pending (STOP). This never posts.
+        optionally followed by the one known host attribution trailer
+        (``is_posted_request``), created between the claim minus skew and the
+        current time plus skew, is adopted. A claim beyond that upper limit,
+        zero matches, or more than one match leaves the claim pending (STOP).
+        This never posts.
         """
+        from ..ckr6_github_bridge import is_posted_request
+
         if type(max_clock_skew_seconds) is not int or not 0 <= max_clock_skew_seconds <= 300:
             raise JournalUnavailable("journal-reconcile-invalid")
         key = self._key(issue, body)
@@ -932,7 +945,7 @@ class FileTaskRequestJournal:
                 return None
             matches = []
             for comment in comments:
-                if not isinstance(comment, Mapping) or comment.get("body") != body:
+                if not isinstance(comment, Mapping) or not is_posted_request(comment.get("body"), body):
                     continue
                 if not is_trusted_request(comment):
                     continue

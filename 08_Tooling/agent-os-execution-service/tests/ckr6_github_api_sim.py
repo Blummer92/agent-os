@@ -76,7 +76,7 @@ class GitHubApiSim:
             return rec
 
     def _produce(self, request_rec: dict[str, Any]) -> str:
-        payload = json.loads(request_rec["body"][len(bridge.COMMAND_PREFIX):])
+        payload = bridge._command_payload(request_rec["body"][len(bridge.COMMAND_PREFIX):])  # as production
         envelope = bridge.parse_envelope(payload)
         required = bool(bridge.classify_envelope(envelope)["retrieval_required"])
         route = read_route(self.notion) if required and self.notion is not None else None

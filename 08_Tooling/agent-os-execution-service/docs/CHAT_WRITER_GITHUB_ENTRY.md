@@ -2,9 +2,20 @@
 
 ## Status
 
-**Source implementation:** A common, non-authorizing selector builder is available
-in `agent_os_execution_service.ckr6_chat_writer_entry`. It uses the **existing**
-`/agent-os begin-coding` GitHub Actions prewrite entry.
+**Source implementation:** A shared host entry
+(`start_chat_coding_task` / `agent-os-ckr6-chat-entry` CLI in
+`agent_os_execution_service.ckr6_chat_writer_entry`) composes and posts the
+canonical CKR6 `issue-start` request itself, polls the existing producer,
+proves the result with the canonical `verify_producer`, and only then issues
+the **existing** `/agent-os begin-coding` selector together with the
+digest-bound guidance selection (`sufficient`) or an explicitly distinct
+complete-assessment no-match (`not-needed`, no guidance, not coding
+authorization). No caller-supplied success assertion is accepted: a selector
+requires the module's `VerifiedRetrieval` proof bound to agent/PR/issue/
+head/request/task digest. A chat client still has to invoke this entry (or
+the CLI) with the owner's GitHub connection — that host adoption is a
+deployment dependency, not something this source can do for a client that
+never calls it. The prewrite gate re-verifies everything independently.
 
 **Hosted execution lane (issue #4563):** the prewrite workflow now also carries
 a GitHub-hosted lane (`ckr6_actions_hosted_writer`): credential preflight
@@ -105,19 +116,32 @@ authorize a provider. Only the separately installed host owns that selection.
 1. Read the current open, **Draft**, same-repository PR, its **one** linked
    implementation issue, and exact 40-character head. The current source must
    contain the original owner-scoped task approval, not merely a PR description.
-2. Post the canonical owner-authored `/agent-os ckr6 { ... }` `issue-start`
-   comment on that PR or linked issue, naming the exact PR number and full head.
-   Independently verify the existing Actions producer and authenticated result;
-   `not-needed` is a complete no-match, **not** coding authorization.
-3. Prepare the selector with `prepare_chat_writer_entry` in
-   `agent_os_execution_service.ckr6_chat_writer_entry` (calling agent
-   `chatgpt`, `muse`, `instinct`, or `claude`), or equivalently from any
-   connected chat client: verify the same inputs with its GitHub reader,
-   compute SHA-256 over the **exact complete UTF-8 request comment body**, and
-   construct the identical `/agent-os begin-coding` selector. The GitHub
-   Actions gate then independently verifies every input and refuses unsupported
-   or stale evidence. The selector object is **non-authorizing**, with all
-   authority flags false. Do not include tokens in the comment.
+2. Invoke the shared host entry — `start_chat_coding_task(...)` or
+   `agent-os-ckr6-chat-entry --calling-agent <chatgpt|muse|instinct|claude>
+   --pr-number <PR> --confirm-pr <PR> --linked-issue-number <issue>
+   --head-sha <head> --task-summary <summary>` — with the owner's GitHub
+   connection. It posts the canonical owner-authored `/agent-os ckr6`
+   `issue-start` request on the linked issue itself (no manual retrieval
+   request), waits for the producer, and proves the result canonically.
+   A `pending` handoff means resume with its `request_comment_id`; never
+   repost. The CLI is replay-idempotent by default: it claims the request
+   in the durable file journal (`--request-journal-dir`, else
+   `$AGENT_OS_CKR6_CHAT_ENTRY_JOURNAL_DIR`, else the XDG state dir), so a
+   second invocation for the same task resumes the recorded request
+   instead of posting again. Library callers of `start_chat_coding_task`
+   must pass `request_journal` (or a resume ID) for the same guarantee. `not-needed` is a complete-assessment no-match with no guidance,
+   **not** coding authorization, and is returned distinctly from
+   `sufficient`.
+3. Read `guidance_context` before implementation, and take the selector from
+   the handoff entry. A `guidance-required` handoff (CLI exit 3) means lessons
+   were selected but their text has not reached you: follow **Getting the
+   selected lesson text** below, then resume. Do not edit before it says
+   `ready`.
+   There is no supported path that constructs a selector from a
+   caller-asserted retrieval result. The GitHub Actions gate then
+   independently verifies every input and refuses unsupported or stale
+   evidence. The selector object is **non-authorizing**, with all authority
+   flags false. Do not include tokens in the comment.
 4. Post `selector_comment` **once** as an owner-authored top-level comment on
    the **same Draft PR** through the connected GitHub client. Do not repost on
    a timeout: recover the original request ID and Actions run instead.
@@ -141,10 +165,67 @@ authorize a provider. Only the separately installed host owns that selection.
    or chat-agent summary cannot create that verdict or authorize merge. If validation
    fails, prepare the existing CKR6 failed-repair request for the current
    authoritative Validation run/attempt and wait for its trusted result. Use
-   `prepare_chat_writer_entry(..., repair_attempt_id=...)` to render the
-   selector; only posting the immutable owner selector confirms that attempt.
+   `prepare_after_retrieval(..., repair_attempt_id=...)` (canonical producer
+   proof inside) to render the selector; only posting the immutable owner
+   selector confirms that attempt. The chat host entry itself is
+   issue-start only and explicitly excludes repair attempts.
    A stale run, a newer status, an unrelated failing job, a plain selector,
    or a failed/incomplete lesson read cannot launch repair.
+
+## What lesson selection matches on
+
+Selection reads keywords and file paths, not the task summary. A request with
+neither cannot select anything.
+
+- **Paths** are sent automatically: the PR's changed files, sorted, at most 20.
+  `--target-path` replaces them. A posted request keeps the paths it was posted
+  with, and a file list that cannot be read or sent is left out.
+- **Keywords** come only from the caller: pass `--capability-keyword` once per
+  short phrase that names the work, such as
+  `--capability-keyword "hosted writer execution verification"`.
+
+A caller on a write host that appends the Claude Code attribution footer to
+comments is accepted, for both the request and the `begin-coding` selector; any
+other change to either is refused.
+
+## Getting the selected lesson text
+
+A selection is only IDs and digests. The entry returns `ready` with
+`guidance_context` only after every selected lesson's text matches the
+revision and digest in the producer result. Text that was edited since
+selection, retyped, cut short or invented is refused.
+
+- **Notion reader configured** (`NOTION_TOKEN` and
+  `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID`): the CLI reads the lessons
+  itself. Nothing else to do.
+- **Chat client with its own Notion connector**: query the Lessons Learned
+  data source for the IDs in `guidance`, save the raw query result as JSON,
+  and rerun the same command, adding `--resume-request-comment-id <id>
+  --guidance-rows-file <path>`. Select these columns by their exact names: `url`, `Lesson ID`,
+  `Lesson Learned`, `What To Do Next Time`, `Guardrail`, `Status`,
+  `Surface Before Work?`, `Area`, `Learning Type`, `Applies To`,
+  `Supporting Cases`, `Source Link`, `Supporting Source Links`,
+  `Last Edited`.
+
+`guidance_delivery` says what reached the caller:
+`content-verified-returned-to-caller`, `selected-content-not-delivered` or
+`no-applicable-lesson`. None of them says a model read the text or that the
+work applied it. Lesson text is private: do not copy it into GitHub.
+
+## What the hosted writer records
+
+`writer-result.json` carries `guidance_delivery` for a run that launched with
+lessons, and the publish comment shows its classification and digests.
+
+| Classification | Lane | What it establishes |
+|---|---|---|
+| `launch-bound-provider-receipt-unverified` | Claude host, or OpenAI without a receipt | The prompt the host launched with carried the resolved guidance |
+| `provider-received-verified` | OpenAI Responses | The transmitted bytes carried it and the provider answered with its request ID |
+| none recorded | either | No lesson was bound, or the launch did not complete |
+
+Neither classification establishes that the coder applied a lesson. That stays
+with the head-bound use receipt and independent QA
+(`ckr6_application_review`).
 
 ## Verified and unverified boundaries
 

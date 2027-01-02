@@ -275,11 +275,14 @@ def observe_task_start(
             allowed_actor=DEFAULT_ALLOWED_ACTOR, allowed_actor_id=DEFAULT_ALLOWED_ACTOR_ID,
         )
         if (
-            not trusted or trusted[0].comment_id != comment_id or posted.get("body") != body
+            not trusted or trusted[0].comment_id != comment_id
+            or not bridge.is_posted_request(posted.get("body"), body)
             or posted.get("issue_url") != issue_api
             or posted.get("html_url") != f"{issue_html}#issuecomment-{comment_id}"
         ):
             return outcome("request-readback-inconsistent")
+        # Producer proof hashes the stored comment, including any host trailer.
+        posted_body = posted["body"]
     except Exception:
         return outcome("request-readback-unavailable")
 
@@ -327,7 +330,7 @@ def observe_task_start(
                 if producer_ready is None or not bridge.ckr6_result_admits_boundary(result):
                     return outcome("result-consumed", result)
                 try:
-                    ready = producer_ready(comment_id, trusted[0].created_at, body, result)
+                    ready = producer_ready(comment_id, trusted[0].created_at, posted_body, result)
                 except Exception:
                     return outcome("result-refused")
                 if clock() >= deadline:

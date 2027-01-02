@@ -11,15 +11,13 @@ import hashlib
 import json
 import os
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 
-from .ckr6_actions_prewrite import _COMMAND, _pr_binding
-from .ckr6_chat_writer_entry import prepare_chat_writer_entry
+from .ckr6_actions_prewrite import _pr_binding, match_selector
+from .ckr6_chat_writer_entry import ChatWriterEntryBlocked, prepare_after_retrieval
 from .ckr6_github_bridge import GITHUB_REPOSITORY
 from .ckr6_hosted_qa_handoff import observe_signed_qa
 from .ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
-from .ckr6_producer_verification import verify_producer
 from .ckr6_production.ci_failure_source import TrustedCIFailureSource, hosted_repair_metadata
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
 from .ckr6_production.http import UrllibHttpClient
@@ -78,7 +76,7 @@ def published_lineage(transport, pr: int, head: str) -> dict | None:
 def _root_owner_selector(transport, root: int, pr: int, issue: int) -> None:
     origin = transport.read_comment(root)
     user, body = origin.get("user") or {}, origin.get("body")
-    command = _COMMAND.fullmatch(body) if type(body) is str else None
+    command = match_selector(body)
     if (origin.get("id") != root
             or origin.get("created_at") != origin.get("updated_at")
             or user.get("id") != DEFAULT_ALLOWED_ACTOR_ID
@@ -223,13 +221,6 @@ def selector(event: dict, transport, receipt: dict, request_id: int) -> str:
     request = transport.read_comment(request_id)
     if request.get("body") != receipt["request_body"]:
         raise AutoRepairBlocked("auto-repair-request-changed")
-    verify_producer(
-        transport, transport.gate_reader(), thread=receipt["pr_number"],
-        kind="pr", request_id=request_id,
-        request_created=request["created_at"], request_body=request["body"],
-        selector_created=datetime.now(timezone.utc).isoformat(),
-        expected_operation="failed-repair",
-        expected_attempt_id=receipt["attempt_id"])
     # A producer result is not permission until GitHub has observed this
     # exact head and the shared admission evaluator accepts the request.
     # Wait in the workflow instead of posting a selector that immediately fails.
@@ -247,12 +238,19 @@ def selector(event: dict, transport, receipt: dict, request_id: int) -> str:
             or admission.request_comment_id != request_id
             or admission.status not in ("sufficient", "not-needed")):
         raise AutoRepairBlocked("auto-repair-admission-pending")
-    return prepare_chat_writer_entry(
-        calling_agent="chatgpt", pr_number=receipt["pr_number"],
-        linked_issue_number=receipt["issue_number"],
-        head_sha=receipt["head_sha"], request_comment_id=request_id,
-        transport=transport, repair_attempt_id=receipt["attempt_id"],
-    ).selector_comment
+    # Canonical producer proof (verify_producer, freshness, exactly-one,
+    # guidance binding) runs inside prepare_after_retrieval; no selector
+    # exists before it succeeds.
+    try:
+        return prepare_after_retrieval(
+            calling_agent="chatgpt", pr_number=receipt["pr_number"],
+            linked_issue_number=receipt["issue_number"],
+            head_sha=receipt["head_sha"], request_comment_id=request_id,
+            transport=transport, reader=transport.gate_reader(),
+            repair_attempt_id=receipt["attempt_id"],
+        ).selector_comment
+    except ChatWriterEntryBlocked as exc:
+        raise AutoRepairBlocked(str(exc)) from None
 
 
 def post_selector(event: dict, transport, receipt: dict, request_id: int,

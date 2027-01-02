@@ -259,6 +259,13 @@ ATTRIBUTION_TRAILER = re.compile(
 )
 
 
+def is_posted_request(posted: object, composed: str) -> bool:
+    """Whether a stored comment is our composed request, plus at most the host trailer."""
+    return type(posted) is str and posted.startswith(composed) and (
+        posted == composed
+        or ATTRIBUTION_TRAILER.fullmatch(posted[len(composed):]) is not None)
+
+
 def _command_payload(text: str) -> object:
     """Decode exactly one JSON object, tolerating only the known host trailer."""
     stripped = text.lstrip()

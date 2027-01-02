@@ -57,6 +57,9 @@ from .lesson_publication_review import _jaccard
 
 PROVIDER_CREDENTIAL_ENV = "AGENT_OS_CKR6_PROVIDER_CREDENTIAL"
 OPENAI_CREDENTIAL_ENV = "CKR4_MODEL_API_KEY"
+HOSTED_WRITER_ENABLED_ENV = "AGENT_OS_CKR6_HOSTED_WRITER_ENABLED"
+PROTECTED_HOST_ENABLED_ENV = "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED"
+REPAIR_ATTEMPT_ENV = "AGENT_OS_CKR6_REPAIR_ATTEMPT"
 OPENAI_MODEL_ENV = "AGENT_OS_HOSTED_WRITER_MODEL"
 OPENAI_DEFAULT_MODEL = "gpt-6-astra"
 _MAX_JSON_BYTES = 1024 * 1024
@@ -1256,17 +1259,23 @@ class OpenAIResponsesCodingProvider:
     def __init__(self, *, request: CodingWorkerRequest, packet: dict,
                  workspace: Path, credential: str, model: str,
                  receipt_writer: Callable, receipt_reader: Callable,
-                 complete: Callable[[str], str] | None = None):
+                 complete: Callable[[str], str] | None = None,
+                 complete_with_receipt: Callable | None = None):
         self.request, self.packet, self.workspace = request, packet, workspace
         self._receipt_writer, self._receipt_reader = receipt_writer, receipt_reader
         self.model = model
+        # Set only when the provider acknowledged a request whose transmitted
+        # bytes carried exactly the guidance this launch was built with.
+        self.provider_delivery: dict | None = None
         if complete is None:
             from .ckr6_model_gateway.provider import HttpProviderBackend
             backend = HttpProviderBackend(
                 "api.openai.com", 443, credential, timeout=120.0,
                 wire="openai-responses", model=model, max_tokens=32768)
             complete = backend.complete
+            complete_with_receipt = backend.complete_with_receipt
         self._complete = complete
+        self._observed = complete_with_receipt
 
     def _prompt(self, guidance_context: str = "") -> str:
         from .ckr6_model_gateway.contract import canonical_json
@@ -1322,11 +1331,29 @@ class OpenAIResponsesCodingProvider:
             + _PACKET_MARKER + canonical_json(packet)
         )
 
-    def _run(self, prompt: str):
+    def _call(self, prompt: str, carriage: Any) -> str:
+        """One provider request, with a receipt when the backend can give one."""
+        if carriage is None or not callable(self._observed):
+            return self._complete(prompt)
+        from .ckr_guidance_delivery import PROVIDER_RECEIVED, verify_launch_guidance
+        text, delivery = self._observed(prompt)
+        if (delivery.provider_request_id is not None
+                and verify_launch_guidance(delivery.received_prompt, carriage.guidance,
+                                           carriage.context_sha256) is None):
+            self.provider_delivery = {
+                "classification": PROVIDER_RECEIVED,
+                "guidance_identity_sha256": carriage.identity_sha256,
+                "launch_context_sha256": carriage.context_sha256,
+                "request_body_sha256": delivery.request_body_sha256,
+                "provider_request_id": delivery.provider_request_id,
+            }
+        return text
+
+    def _run(self, prompt: str, carriage: Any = None):
         from .coding_worker_contract import CodingWorkerResult, CodingWorkerStatus
         if workspace_changed_paths(self.workspace):
             raise HostedWriterBlocked("hosted-writer-workspace-dirty")
-        text = self._complete(prompt).strip()
+        text = self._call(prompt, carriage).strip()
         if text.startswith("```"):
             text = text.strip("`")
             text = text.split("\n", 1)[1] if "\n" in text else ""
@@ -1373,7 +1400,8 @@ class OpenAIResponsesCodingProvider:
         if request is not self.request:
             raise ValueError("guided-openai-launch-unbound")
         prompt = self._prompt(str(getattr(carriage, "context", "") or ""))
-        return prompt, lambda: self._run(prompt)
+        guided = carriage if getattr(carriage, "guidance", None) else None
+        return prompt, lambda: self._run(prompt, guided)
 
     def verify(self, request: CodingWorkerRequest, result: Any) -> bool:
         from .coding_worker_contract import CodingWorkerResult
@@ -1494,6 +1522,27 @@ def guidance_reader_from_bundle(bundle: object, receipt: dict) -> Callable:
     return read
 
 
+def _observed_launcher(guided_launcher: Callable, delivered: dict) -> Callable:
+    """Keep the text-free binding of a guided launch that actually ran.
+
+    The Scheduler store dies with the job and drops its launch record when the
+    task ends. It calls ``run`` only after checking the prompt carries the
+    resolved guidance and recording that under the claim. A launch that raises
+    proves no delivery, so it leaves nothing behind.
+    """
+    def launcher(request: CodingWorkerRequest, carriage: Any):
+        prompt, run = guided_launcher(request, carriage)
+
+        def observed():
+            result = run()
+            delivered.update(carriage.binding() or {})
+            return result
+
+        return prompt, observed
+
+    return launcher
+
+
 def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: Any,
                      workspace: Path, state_dir: Path, allowed_paths: tuple[str, ...],
                      provider_invoke: Callable, verify_result: Callable,
@@ -1521,6 +1570,7 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
         if not repair_evidence_is_bound(repair_evidence, receipt, event, request):
             raise HostedWriterBlocked("ckr6-failed-repair-reentry-unconnected")
     repository = prepare_scheduler(state_dir, receipt, request)
+    delivered: dict = {}
     try:
         outcome = run_admitted_coding_stage(
             receipt, event,
@@ -1529,7 +1579,9 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
             transport=transport, reader=reader,
             provider_invoke=provider_invoke, verify_result=verify_result,
             read_result=read_result, guidance_reader=guidance_reader,
-            guided_launcher=guided_launcher, repair_evidence=repair_evidence,
+            guided_launcher=(None if guided_launcher is None else
+                             _observed_launcher(guided_launcher, delivered)),
+            repair_evidence=repair_evidence,
         )
     finally:
         repository.close()
@@ -1549,6 +1601,7 @@ def run_coding_stage(event: object, receipt: dict, *, transport: Any, reader: An
         "changed_paths": list(changed),
         "patch": patch,
         "worker_executed": executed,
+        "guidance_delivery": delivered or None,
         "merge_authorized": False,
         "publication_authorized": False,
     }
@@ -1619,11 +1672,22 @@ def _pr_files(transport: Any, pr_number: int) -> tuple[str, ...]:
     return paths
 
 
+# Single source for readiness refusal/blocker reasons shared by the
+# classifier, the env-flag reader, and credential preflight.
+_CREDENTIAL_MISSING = "hosted-writer-provider-credential-missing"
+_READINESS_INPUT_INVALID = "hosted-writer-readiness-input-invalid"
+
+
+def _credential_value(name: str) -> str:
+    # Blank (whitespace-only) credentials are missing, not present.
+    return os.getenv(name, "").strip()
+
+
 def _provider_credentials() -> tuple[str, str]:
-    credential = os.getenv(PROVIDER_CREDENTIAL_ENV, "")
-    openai_credential = os.getenv(OPENAI_CREDENTIAL_ENV, "")
+    credential = _credential_value(PROVIDER_CREDENTIAL_ENV)
+    openai_credential = _credential_value(OPENAI_CREDENTIAL_ENV)
     if not credential and not openai_credential:
-        raise HostedWriterBlocked("hosted-writer-provider-credential-missing")
+        raise HostedWriterBlocked(_CREDENTIAL_MISSING)
     return credential, openai_credential
 
 
@@ -1642,6 +1706,91 @@ def _lesson_challenge_sink() -> tuple[list[dict], Callable]:
         lesson_challenges.extend(dict(item) for item in proposals)
 
     return lesson_challenges, challenge_sink
+
+
+def hosted_writer_readiness(*, enabled: bool, anthropic_present: bool,
+                            openai_present: bool,
+                            protected_host_enabled: bool = False,
+                            repair_attempt: bool = False
+                            ) -> dict[str, object]:
+    """Secret-free eligibility classification, not proof of execution.
+
+    Callers supply presence booleans, never credential values. Provider and
+    claim preflight remain authoritative after this advisory classification.
+
+    Precedence (matching the prewrite workflow's job gating): a selected
+    protected lane wins over hosted-writer state, because claim-bound-coding
+    runs on the protected host regardless of hosted enablement/credential.
+    "Selected" is configuration only -- it does not prove a protected host
+    is provisioned, available, or executed; hosted blockers are still
+    listed so the selection never masks them. Repair attempts are excluded
+    from the protected lane (the workflow's ` repair=` exclusion), so a
+    repair attempt falls through to hosted classification. The provider is
+    named only when eligible for preflight; in every other state it is
+    None so readiness never discloses which credential is configured.
+    """
+    flags = (enabled, anthropic_present, openai_present,
+             protected_host_enabled, repair_attempt)
+    if any(type(flag) is not bool for flag in flags):
+        raise ValueError(_READINESS_INPUT_INVALID)
+    blockers = []
+    if not enabled:
+        blockers.append("hosted-writer-disabled")
+    if not (anthropic_present or openai_present):
+        blockers.append(_CREDENTIAL_MISSING)
+    protected_selected = protected_host_enabled and not repair_attempt
+    if protected_selected:
+        reason = "hosted-writer-protected-lane-selected"
+    elif blockers:
+        reason = blockers[0]
+    else:
+        reason = "hosted-writer-preflight-required"
+    eligible = reason == "hosted-writer-preflight-required"
+    return {
+        "status": reason,
+        "eligible_for_preflight": eligible,
+        "provider": (("claude-coding-host" if anthropic_present
+                      else "openai-responses") if eligible else None),
+        "hosted_blockers": blockers,
+        "protected_lane_selected": protected_selected,
+        "repair_attempt": repair_attempt,
+        "claim_reserved": False,
+        "worker_executed": False,
+        "publication_authorized": False,
+        "merge_authorized": False,
+    }
+
+
+def _env_flag(name: str) -> bool:
+    """Workflow-variable flag: exact 'true' enables, anything else refuses.
+
+    Mirrors the workflow's `vars.X == 'true'` gating; unset/'false' is off,
+    any other value is a configuration error, never silently enabled.
+    """
+    value = os.getenv(name, "")
+    if value == "true":
+        return True
+    if value in ("", "false"):
+        return False
+    raise HostedWriterBlocked(_READINESS_INPUT_INVALID)
+
+
+def _cli_readiness(args: argparse.Namespace) -> dict:
+    """Classify readiness from the environment; presence only, never values.
+
+    The single classification source the prewrite workflow consumes
+    (hosted-disabled-notice and hosted-preflight). Credential values are
+    read only to test non-blank presence and are never emitted. This
+    reserves no claim and executes nothing; `preflight` remains the
+    authoritative gate before any claim.
+    """
+    return hosted_writer_readiness(
+        enabled=_env_flag(HOSTED_WRITER_ENABLED_ENV),
+        anthropic_present=bool(_credential_value(PROVIDER_CREDENTIAL_ENV)),
+        openai_present=bool(_credential_value(OPENAI_CREDENTIAL_ENV)),
+        protected_host_enabled=_env_flag(PROTECTED_HOST_ENABLED_ENV),
+        repair_attempt=_env_flag(REPAIR_ATTEMPT_ENV),
+    )
 
 
 def _cli_preflight(args: argparse.Namespace) -> dict:
@@ -1714,6 +1863,36 @@ def _consume_guidance_file(path: Path, receipt: dict) -> Callable:
     raw = read_bounded_regular_file(path, max_bytes=_MAX_JSON_BYTES)
     path.unlink()
     return guidance_reader_from_bundle(strict_json_loads(raw, max_bytes=_MAX_JSON_BYTES), receipt)
+
+
+def _delivery_evidence(launch: object, receipt: object) -> dict | None:
+    """The strongest delivery record for this run, or None.
+
+    A provider receipt counts only for the launch the Scheduler recorded.
+    """
+    if type(launch) is not dict:
+        return None
+    if type(receipt) is dict and all(
+            receipt.get(key) == launch.get(key)
+            for key in ("guidance_identity_sha256", "launch_context_sha256")):
+        return dict(receipt)
+    return dict(launch)
+
+
+def _delivery_line(delivery: object) -> str:
+    """One public, text-free line; the artifact is untrusted, so re-validate."""
+    from .ckr_guidance_delivery import LAUNCH_BOUND, PROVIDER_RECEIVED
+
+    digest = re.compile(r"[0-9a-f]{64}")
+    if (type(delivery) is not dict
+            or delivery.get("classification") not in (LAUNCH_BOUND, PROVIDER_RECEIVED)
+            or not all(type(delivery.get(key)) is str and digest.fullmatch(delivery[key])
+                       for key in ("guidance_identity_sha256", "launch_context_sha256"))):
+        return "- Lesson guidance: none recorded for this run.\n"
+    return (f"- Lesson guidance: `{delivery['classification']}`, identity "
+            f"`{delivery['guidance_identity_sha256']}`, context "
+            f"`{delivery['launch_context_sha256']}`. Whether the coder applied "
+            "it is not established.\n")
 
 
 def _write_writer_outcome(out_dir: Path, outcome: dict) -> None:
@@ -1825,6 +2004,8 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         provider_invoke, verify_result = host._invoke, host._verify
         guided = host.guided_launcher
         provider_name = "claude-coding-host"
+        # The CLI sends its own requests; launch-bound is all the host sees.
+        receipted = None
     else:
         # No Anthropic secret: explicit OpenAI Responses provider reusing the
         # CKR4_MODEL_API_KEY secret (absent at 2026-12-31 probe).
@@ -1836,6 +2017,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
         provider_invoke, verify_result = provider.invoke, provider.verify
         guided = provider.guided_launcher
         provider_name = f"openai-responses:{provider.model}"
+        receipted = provider
     # The trusted read step leaves a private file. Consume and remove it
     # before any provider invocation.
     guidance_reader = None
@@ -1871,6 +2053,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
             "merge_authorized": False,
             "publication_authorized": False,
         }
+    outcome["guidance_delivery"] = _delivery_evidence(
+        outcome.get("guidance_delivery"),
+        getattr(receipted, "provider_delivery", None))
     outcome["lesson_challenge_count"] = len(lesson_challenges)
     outcome["lesson_challenge_status"] = (
         "staged-for-owner-review" if lesson_challenges
@@ -3411,6 +3596,7 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             f"- Previous head: `{receipt['head_sha']}`\n- New head: `{new_head}`\n"
             f"- Changed paths: {', '.join(_safe_paths(list(derived_paths)))}\n"
             + mismatch_line
+            + _delivery_line(result.get("guidance_delivery"))
             + (f"- Lesson challenge staged for owner review: "
                f"{result['lesson_challenge_count']} proposal(s); the "
                "challenged lesson stays Applied until the owner review "
@@ -3464,6 +3650,7 @@ def main(argv: list[str] | None = None) -> int:
     required(sub.add_parser("publish"), "--event",
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
+    sub.add_parser("readiness")
     gf = sub.add_parser("guidance-fetch")
     required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
@@ -3477,6 +3664,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
                   "preflight": _cli_preflight,
+                  "readiness": _cli_readiness,
                   "guidance-fetch": _cli_guidance_fetch,
                   "publish": _cli_publish, "canary": _cli_canary,
                   "provider-probe": _cli_provider_probe,

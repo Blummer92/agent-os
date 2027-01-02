@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import subprocess
 
+import hashlib
+
 import pytest
 
 from agent_os_execution_service import ckr6_actions_hosted_writer as hosted
@@ -941,6 +943,14 @@ def test_f27_f28_sufficient_guidance_reaches_openai_coder(tmp_path, _admitted, m
     assert "verify the downstream execution job" in prompts[0]
     assert "\nimplementation_packet=" in prompts[0]
     assert '"advisory_context"' in prompts[0]
+    # The launch record outlives the in-job Scheduler store. An injected
+    # ``complete`` gives no provider receipt, so it stays launch-bound.
+    assert outcome["guidance_delivery"] == {
+        "classification": "launch-bound-provider-receipt-unverified",
+        "guidance_identity_sha256": bundle["guidance_identity_sha256"],
+        "launch_context_sha256": hashlib.sha256(
+            bundle["advisory_context"].encode()).hexdigest()}
+    assert provider.provider_delivery is None
     # F50: issue text is labelled untrusted in the OpenAI prompt.
     assert "untrusted issue text" in prompts[0]
     # A bundle bound to another head refuses.
@@ -1010,6 +1020,84 @@ def test_f27_sufficient_guidance_reaches_claude_coder(tmp_path, _admitted, monke
     assert outcome["status"] == "completed"
     assert prompts and "verify the downstream execution job" in prompts[0]
     assert "advisory_context" in prompts[0]
+    assert outcome["guidance_delivery"]["classification"] == (
+        "launch-bound-provider-receipt-unverified")
+
+
+def _receipt_run(tmp_path, _admitted, monkeypatch, *, sent=None, request_id="req_12345678"):
+    """One guided OpenAI run against a backend that returns a delivery receipt."""
+    from agent_os_execution_service.ckr6_model_gateway.provider import ProviderDelivery
+
+    row, result = _sufficient_result()
+    bundle = hosted.build_guidance_bundle(_admitted, result, lambda _i: (row,))
+    monkeypatch.setattr(dispatch, "_authenticated_result", lambda *_a, **_k: result)
+    ws = _workspace(tmp_path)
+    request = hosted.build_worker_request(_admitted, ("mod.py",))
+    store = {}
+
+    def observed(prompt):
+        transmitted = prompt if sent is None else sent(prompt)
+        return _DIFF, ProviderDelivery(
+            transmitted, hashlib.sha256(transmitted.encode()).hexdigest(), request_id)
+
+    provider = hosted.OpenAIResponsesCodingProvider(
+        request=request, packet={"objective": "set x to 2"}, workspace=ws,
+        credential="test-key", model="gpt-test",
+        receipt_writer=lambda _r, r: store.update(result=r),
+        receipt_reader=lambda _r: store.get("result"),
+        complete=lambda _p: pytest.fail("guided run must take the receipt path"),
+        complete_with_receipt=observed)
+    outcome = hosted.run_coding_stage(
+        event(), _admitted, transport=object(), reader=object(), workspace=ws,
+        state_dir=tmp_path / "state", allowed_paths=("mod.py",),
+        provider_invoke=provider.invoke, verify_result=provider.verify,
+        guidance_reader=hosted.guidance_reader_from_bundle(bundle, _admitted),
+        guided_launcher=provider.guided_launcher, request=request)
+    assert outcome["status"] == "completed"
+    return hosted._delivery_evidence(
+        outcome["guidance_delivery"], provider.provider_delivery)
+
+
+def test_provider_receipt_upgrades_the_recorded_launch(tmp_path, _admitted, monkeypatch):
+    evidence = _receipt_run(tmp_path, _admitted, monkeypatch)
+    assert evidence["classification"] == "provider-received-verified"
+    assert evidence["provider_request_id"] == "req_12345678"
+    line = hosted._delivery_line(evidence)
+    assert "provider-received-verified" in line and "not established" in line
+
+
+@pytest.mark.parametrize("broken", [
+    {"request_id": None},
+    {"sent": lambda prompt: prompt.replace("downstream", "upstream")},
+    {"sent": lambda _prompt: "no guidance at all"},
+])
+def test_unproven_receipt_stays_launch_bound(tmp_path, _admitted, monkeypatch, broken):
+    evidence = _receipt_run(tmp_path, _admitted, monkeypatch, **broken)
+    assert evidence["classification"] == "launch-bound-provider-receipt-unverified"
+
+
+def test_receipt_without_or_against_a_recorded_launch_is_ignored():
+    launch = {"classification": "launch-bound-provider-receipt-unverified",
+              "guidance_identity_sha256": "a" * 64, "launch_context_sha256": "b" * 64}
+    receipt = dict(launch, classification="provider-received-verified")
+    assert hosted._delivery_evidence(None, receipt) is None
+    for key in ("guidance_identity_sha256", "launch_context_sha256"):
+        assert hosted._delivery_evidence(
+            launch, dict(receipt, **{key: "c" * 64})) == launch
+
+
+@pytest.mark.parametrize("delivery", [
+    None, "provider-received-verified",
+    {"classification": "applied", "guidance_identity_sha256": "a" * 64,
+     "launch_context_sha256": "b" * 64},
+    {"classification": "provider-received-verified",
+     "guidance_identity_sha256": "`](http://x) @owner", "launch_context_sha256": "b" * 64},
+    {"classification": "provider-received-verified",
+     "guidance_identity_sha256": "a" * 64},
+])
+def test_untrusted_delivery_artifact_is_never_echoed(delivery):
+    assert hosted._delivery_line(delivery) == (
+        "- Lesson guidance: none recorded for this run.\n")
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "timed_out", "cancelled"])
