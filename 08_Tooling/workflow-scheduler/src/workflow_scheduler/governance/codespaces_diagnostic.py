@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .codespaces_first_route import CodespacesOperation, main as codespaces_main, write_codespaces_json
+from . import codespaces_first_route as codespaces_cli
 from ._stdout_frame import extract_framed_payload
 from .dev_validation import REPOSITORY
 from .dev_validation_codespaces import (
@@ -680,7 +680,7 @@ def _execute_diagnostic_cli(args: argparse.Namespace) -> None:
     started_at = _utc_now()
     ingress = _ingress_from_file(args.transport)
     route, request = select_codespaces_diagnostic(ingress)
-    write_codespaces_json(args.route_output, route)
+    codespaces_cli.write_codespaces_json(args.route_output, route)
 
     if route["handled"] is True:
         assert request is not None
@@ -694,13 +694,13 @@ def _execute_diagnostic_cli(args: argparse.Namespace) -> None:
             )
         )
         evidence = _attach_invocation_metadata(evidence, started_at=started_at)
-        write_codespaces_json(args.result_output, {"diagnostic": evidence})
+        codespaces_cli.write_codespaces_json(args.result_output, {"diagnostic": evidence})
 
 
-OPERATION = CodespacesOperation(
+OPERATION = codespaces_cli.CodespacesOperation(
     __doc__, ("route-output", "result-output"), _execute_diagnostic_cli
 )
 
 
 if __name__ == "__main__":
-    raise SystemExit(codespaces_main(operation=OPERATION))
+    raise SystemExit(codespaces_cli.main(operation=OPERATION))
