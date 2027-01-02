@@ -1,5 +1,5 @@
 {
- "commit": "4dc08f9911263fefd1a1ced22dedd09e6cfd4efb",
+ "commit": "fcc6570b2cb5df6c537ca4084f9060a3ddf4db1a",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -18199,9 +18199,9 @@
     "function"
    ],
    [
-    "workflow_scheduler.governance.codespaces_first_route.CodespacesOperation.main",
+    "workflow_scheduler.governance.codespaces_first_route.main",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
-    "method"
+    "function"
    ],
    [
     "workflow_scheduler.governance.codespaces_remote_start.main",
@@ -21305,6 +21305,11 @@
    [
     "workflow_scheduler.execution.single_issue_runtime._DependencyReadyExecutor.run",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_runtime.py.json",
+    "method"
+   ],
+   [
+    "workflow_scheduler.governance.codespaces_first_route.CodespacesOperation.run",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
     "method"
    ]
   ],
