@@ -202,3 +202,34 @@ def test_production_connection_moves_preserve_parameters_and_reject_missing_or_f
         assert not result["comparison_passed"]
         assert result["missing_baseline_tests"] == [before + suffix]
 
+def test_focused_ckr6_test_split_maps_only_real_moved_functions():
+    moves = mod._FOCUSED_SPLIT_MOVES
+    assert len(moves) == len(set(moves.values())) == 107
+    by_target = {
+        "test_ckr6_actions_hosted_writer_repair_contracts": 85,
+        "test_ckr6_assignment_completion_terminal": 12,
+        "test_ckr6_chat_writer_binding_contracts": 10,
+    }
+    for module, expected in by_target.items():
+        assert sum(("." + module + "::") in new for new in moves.values()) == expected
+    assert all(old.split("::", 1)[1] == new.split("::", 1)[1]
+               for old, new in moves.items())
+
+
+@pytest.mark.parametrize("suffix", ["", "[restart]"])
+def test_focused_split_requires_present_passing_exact_replacement(tmp_path, suffix):
+    previous, replacement = next(iter(mod._FOCUSED_SPLIT_MOVES.items()))
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    _junit_exact_ids(old, [(previous + suffix, None)])
+    _junit_exact_ids(new, [(replacement + suffix, None)])
+    assert mod.compare(str(old), str(new))["comparison_passed"]
+    for name, outcome in (
+        (replacement + suffix, "failure"),
+        (replacement + suffix, "skipped"),
+        (replacement + suffix + "-wrong", None),
+    ):
+        _junit_exact_ids(new, [(name, outcome)])
+        report = mod.compare(str(old), str(new))
+        assert report["comparison_passed"] is False
+        assert report["missing_baseline_tests"] == [previous + suffix]
+
