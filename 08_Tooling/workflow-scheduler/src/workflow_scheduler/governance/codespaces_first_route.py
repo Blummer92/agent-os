@@ -16,17 +16,10 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any, Sequence
+
+from ._json_evidence import write_json as write_codespaces_json
 from importlib import import_module
 import sys
-
-
-def write_codespaces_json(path: Path, payload: object) -> None:
-    """Use the same durable CLI evidence encoding for all Codespaces operations."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
 
 
 SCHEMA_VERSION = "1.0"
