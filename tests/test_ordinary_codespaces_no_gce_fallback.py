@@ -172,26 +172,25 @@ def test_unauthorized_ingress_never_contacts_provider(tmp_path):
     assert not CLOUD.intersection(entered) and calls == []
 
 
-def test_no_host_install_step_or_cloud_shortcut_remains() -> None:
-    """GCE Wave 1 retired the host-install activation branch: no classifier
-    step, no install step, no VM start, and no host-install GCP shortcut.
-    The GCE control path still requires an accepted, specifically GCE-routed
-    envelope (positive control below)."""
+def test_no_host_install_step_or_cloud_dispatch_remains() -> None:
+    """No accepted envelope can authenticate to Google or invoke GCE."""
     steps = _steps()
-    assert not any(step.get("id") == "host_install" for step in steps)
-    assert not any(
-        str(step.get("name", "")).startswith("Install and verify bounded")
-        for step in steps
-    )
+    names = {step["name"] for step in steps}
+    assert not names.intersection(CLOUD)
+    assert not any(name.startswith("Install and verify bounded") for name in names)
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "host_install" not in text
-    assert "install-host-runtime" not in text
-    assert "gcloud compute instances start" not in text
-    outputs = {"transport": {"accepted": "true"}, "route": {"preferred": "gce"}}
-    by_name = {step["name"]: step for step in steps}
-    assert all(_condition(by_name[name]["if"], outputs) for name in CLOUD)
-    outputs = {"transport": {"accepted": "true"}, "route": {"preferred": "codespaces"}}
-    assert not any(_condition(by_name[name]["if"], outputs) for name in CLOUD)
+    for retired in (
+        "host_install",
+        "install-host-runtime",
+        "gcloud compute instances start",
+        "google-github-actions/auth@",
+        "google-github-actions/setup-gcloud@",
+        "gce_gcloud_adapter",
+        "id-token: write",
+    ):
+        assert retired not in text
+    assert "python -m workflow_scheduler.governance.discovery_codespaces" in text
+    assert "python -m workflow_scheduler.governance.dev_validation_codespaces" in text
 
 
 def test_former_host_install_comment_is_ignored_with_no_cloud_step(tmp_path):
@@ -214,13 +213,8 @@ def test_former_host_install_comment_is_ignored_with_no_cloud_step(tmp_path):
 
 
 def test_fallback_output_cannot_activate_cloud_steps():
-    for step in _steps():
-        if step["name"] not in CLOUD:
-            continue
-        for preferred in ("codespaces", "none", ""):
-            outputs = {"transport": {"accepted": "true"},
-                       "route": {"preferred": preferred, "gce_fallback_allowed": "true"}}
-            assert not _condition(step["if"], outputs)
+    # Even forged route evidence cannot activate a deleted workflow step.
+    assert not CLOUD.intersection({step["name"] for step in _steps()})
 
 
 @pytest.mark.parametrize("change", [None, ("COMMENT_USER_ID", "1"), ("ISSUE_NUMBER", "2931"),
