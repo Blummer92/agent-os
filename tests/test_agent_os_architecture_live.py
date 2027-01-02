@@ -150,6 +150,33 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIn(f"{first} -> {second}", rendered)
         self.assertIn(f'link {source} "Source evidence"', rendered)
 
+    def test_codespaces_zoom_does_not_join_unrelated_source_components(self):
+        model = self.build()
+        root = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                "governance/governed_resume_codespaces.py")
+        other = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                 "governance/codespaces_first_route.py")
+        first = "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume"
+        second = "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress"
+        unrelated = "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route"
+        for name, path in ((first, root), (second, root), (unrelated, other)):
+            model["nodes"].append({
+                "id": name, "kind": "function", "label": name.rsplit(".", 1)[-1],
+                "file": path, "line": 10,
+                "url": arch.permalink(arch.REPO, model["head_sha"], path, 10),
+            })
+        model["edges"].append({
+            "from": first, "to": second, "type": "static-use",
+            "evidence": "pyan3-approximate", "evidence_class": arch.SOURCE_DEFINED,
+            "url": arch.permalink(arch.REPO, model["head_sha"], root, 20),
+        })
+        zoom = arch._resume_source_zoom(
+            model, names=frozenset({
+                "execute_governed_resume", "_valid_ingress", "resolve_ingress_route",
+            }))
+        self.assertEqual({n["id"] for n in zoom}, {first, second})
+        self.assertNotIn(unrelated, {n["id"] for n in zoom})
+
     def test_codespaces_zoom_does_not_invent_missing_edges(self):
         model = self.build()
         path = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
