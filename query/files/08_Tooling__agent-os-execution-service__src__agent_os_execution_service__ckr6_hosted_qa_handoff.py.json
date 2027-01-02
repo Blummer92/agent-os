@@ -1,0 +1,269 @@
+{
+ "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+   "id": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "ckr6_hosted_qa_handoff",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+   "id": "agent_os_execution_service.ckr6_hosted_qa_handoff._matching_pr",
+   "incoming": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff._matching_pr",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 59,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff._matching_pr",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L59"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_matching_pr",
+   "line": 26,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "pull",
+    "sha"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L26"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+   "id": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+   "incoming": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 121,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_auto_repair._repair_trigger",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_auto_repair.py#L121"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L85"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "observe_signed_qa",
+   "line": 42,
+   "outgoing": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 59,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff._matching_pr",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L59"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L42"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py",
+   "id": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+   "incoming": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::hosted-qa-observe",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/.github/workflows/agent-os-ckr6-prewrite.yml#L63"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "main",
+   "line": 75,
+   "outgoing": [
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_hosted_qa_handoff.observe_signed_qa",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L85"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 80,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_model_gateway.worker_client.GatewayClient.open",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L80"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L82"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L82"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 84,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.env_token_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L84"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 83,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L83"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 83,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L83"
+    },
+    {
+     "commit": "24fb3a22746da88f5b886b8a5c07a7adcd51fb06",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 80,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_hosted_qa_handoff.main",
+     "target": "agent_os_execution_service.coding_worker_lesson_session.LessonSession.open",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L80"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/24fb3a22746da88f5b886b8a5c07a7adcd51fb06/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_qa_handoff.py#L75"
+  }
+ ]
+}
