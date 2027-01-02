@@ -723,7 +723,11 @@ def test_failed_host_work_without_verified_evidence_stages_nothing(tmp_path, sou
         host.run(meta(), work)
     assert raised.value is error
     assert calls == [], "failed work does not go looking for QA evidence"
-    status = "learning-handoff-unavailable" if source_fails else "learning-evidence-unavailable"
+    status = (
+        "learning-handoff-unavailable:evidence-reader-failed"
+        if source_fails
+        else "learning-evidence-unavailable"
+    )
     assert host.after_verified_qa(meta()) == status
     assert calls == ["task-1"]
     assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
