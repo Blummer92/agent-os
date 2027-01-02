@@ -281,3 +281,42 @@ def test_qa_status_runs_read_only_planning_before_owner_token_exists():
     assert names.index("Verify failure, owner scope, and hosted publication") < names.index(
         "Verify owner delegation before reserving") < names.index(
         "Create one durable GitHub claim before posting")
+
+
+def test_cli_dispatch_preserves_all_hosted_repair_actions(monkeypatch):
+    """CLI refactor must keep the same action and owner-verification routing."""
+    args = auto.argparse.Namespace(
+        command="plan", receipt="receipt", request="request", selector="selector")
+    event = {"valid": True}
+    calls = []
+
+    class Transport:
+        def _verified_owner_token(self):
+            calls.append("owner")
+
+    transport = Transport()
+    monkeypatch.setattr(auto, "plan", lambda *_: {"state": "planned"})
+    monkeypatch.setattr(auto, "_read", lambda path: {
+        "receipt": {"pr_number": PR},
+        "request": {"request_comment_id": 99},
+        "selector": {"selector": "command"},
+    }[path])
+    monkeypatch.setattr(auto, "post_request", lambda *a: {
+        "request_comment_id": 99})
+    monkeypatch.setattr(auto, "selector", lambda *a: "command")
+    monkeypatch.setattr(auto, "post_selector", lambda *a: {
+        "state": "auto-repair-queued"})
+
+    assert auto._execute_command(args, event, transport) == {"state": "planned"}
+    args.command = "verify-owner"
+    assert auto._execute_command(args, event, transport) == {
+        "state": "owner-delegation-verified"}
+    assert calls == ["owner"]
+    args.command = "post-request"
+    assert auto._execute_command(args, event, transport) == {
+        "request_comment_id": 99}
+    args.command = "selector"
+    assert auto._execute_command(args, event, transport) == {"selector": "command"}
+    args.command = "post-selector"
+    assert auto._execute_command(args, event, transport) == {
+        "state": "auto-repair-queued"}
