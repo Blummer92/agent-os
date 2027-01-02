@@ -1,10 +1,11 @@
 """Resolve governed invocation without a GCE execution route (#3101).
 
-Existing Codespaces consumers own discovery, developer validation, and fixed
+Existing Codespaces consumers own discovery, developer validation, validation-only
+Scheduler resume, and fixed
 diagnostics. The #3333 fixed implementation probe is admitted separately and
 is not a generic Scheduler resume or PPUX projection executor.
 
-Legacy VM-only envelopes remain recognizable but explicitly unavailable:
+Other legacy VM-only envelopes remain recognizable but explicitly unavailable:
 selecting Codespaces without a qualified consumer would fabricate execution.
 There is no GCE fallback or automatic migration of host-local authority.
 """
@@ -23,6 +24,7 @@ CODESPACES_PREFERRED_REASONS = frozenset(
         "accepted-discovery-envelope",
         "accepted-dev-validation-envelope",
         "accepted-codespaces-diagnostic-envelope",
+    "accepted-envelope",
     }
 )
 
@@ -35,7 +37,6 @@ RETIRED_GCE_REASONS = {
     "accepted-first-publication-activation-envelope": "publication-activation-gce-route-retired",
     "accepted-ppux-projection-envelope": "ppux-projection-codespaces-unqualified",
     "accepted-notion-read-envelope": "notion-read-separate-hosted-workflow",
-    "accepted-envelope": "governed-resume-codespaces-unqualified",
 }
 
 
