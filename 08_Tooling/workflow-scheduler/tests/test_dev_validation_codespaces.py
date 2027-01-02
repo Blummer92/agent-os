@@ -711,10 +711,10 @@ def test_prestart_timeout_preserves_failure_evidence_without_fallback(
     from workflow_scheduler.governance.codespaces_first_route import main
 
     assert main([
-        "--transport", str(transport),
+        "dev-validation", "--transport", str(transport),
         "--route-output", str(route_path),
         "--result-output", str(result_path),
-    ], operation=provider.OPERATION) == 0
+    ]) == 0
     route = json.loads(route_path.read_text(encoding="utf-8"))
     assert route["selected"] is True
     result = json.loads(result_path.read_text(encoding="utf-8"))["dev_validation"]
