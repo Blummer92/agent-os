@@ -138,3 +138,36 @@ def prepare_chat_writer_entry(
     )
 
 
+
+def prepare_after_retrieval(
+    *, calling_agent: str, pr_number: int, linked_issue_number: int,
+    head_sha: str, request_comment_id: int, transport: Any,
+    verify_retrieval: Any,
+) -> ChatWriterEntry:
+    """Require a canonical producer result before handing off to coding.
+
+    The host must supply an authenticated canonical CKR6 producer verifier,
+    not an assertion from a chat model. This helper does not post comments:
+    the existing GitHub owner-comment boundary retains that responsibility.
+    """
+    if not callable(verify_retrieval):
+        raise ChatWriterEntryBlocked("chat-writer-retrieval-verifier-unavailable")
+    prepared = prepare_chat_writer_entry(
+        calling_agent=calling_agent, pr_number=pr_number,
+        linked_issue_number=linked_issue_number, head_sha=head_sha,
+        request_comment_id=request_comment_id, transport=transport,
+    )
+    try:
+        result = verify_retrieval(
+            pr_number=pr_number, linked_issue_number=linked_issue_number,
+            head_sha=head_sha, request_comment_id=request_comment_id,
+        )
+    except Exception:
+        raise ChatWriterEntryBlocked("chat-writer-retrieval-unverified") from None
+    if (type(result) is not dict or result.get("verified") is not True
+            or result.get("status") not in ("sufficient", "not-needed")
+            or result.get("head_sha") != head_sha
+            or result.get("request_comment_id") != request_comment_id):
+        raise ChatWriterEntryBlocked("chat-writer-retrieval-unverified")
+    return prepared
+
