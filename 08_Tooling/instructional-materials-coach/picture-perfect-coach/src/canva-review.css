@@ -1,0 +1,17 @@
+/* Local-only storyboard review; simulated frames are not captured evidence. */
+.canva-before-after { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.canva-mock-panel { min-width: 0; margin: 0; }
+.canva-mock-panel figcaption { font-size: .86rem; margin-bottom: 8px; }
+.canva-mock-visual svg { display: block; width: 100%; height: auto; }
+.canva-carousel-slide { border: 1px solid #dfe3ec; border-radius: 14px; padding: 16px; margin: 16px 0; }
+.canva-carousel-topline, .canva-carousel-controls, .canva-review-metrics, .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.canva-carousel-track { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.canva-carousel-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #8475da; background: #e8e4fc; }
+.canva-carousel-dot.current { background: #5b4dcc; }
+.canva-carousel-controls { justify-content: space-between; }
+.canva-review-footer { margin-top: 18px; }
+.canva-action-details { margin: 16px 0; }
+.canva-action-details li { overflow-wrap: anywhere; }
+.canva-action-details small { display: block; font-size: .75rem; color: #626b80; }
+.canva-visual-review .boundary-note { padding: 12px; border: 1px solid #bfb5df; background: #f8f5ff; border-radius: 8px; }
+@media (max-width: 700px) { .canva-before-after { grid-template-columns: 1fr; } }
