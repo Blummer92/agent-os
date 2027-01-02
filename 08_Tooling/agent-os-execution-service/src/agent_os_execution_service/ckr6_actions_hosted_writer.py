@@ -3564,6 +3564,10 @@ def main(argv: list[str] | None = None) -> int:
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
     sub.add_parser("readiness")
+    # Use the already-existing chat entry, not another coding-writer engine.
+    # Its arguments and execution stay owned by ckr6_chat_writer_entry.
+    from .ckr6_chat_writer_entry import add_chat_entry_arguments
+    add_chat_entry_arguments(sub.add_parser("chat-entry"))
     gf = sub.add_parser("guidance-fetch")
     required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
@@ -3574,6 +3578,11 @@ def main(argv: list[str] | None = None) -> int:
     lp = sub.add_parser("lesson-propose")
     required(lp, "--event", "--result", "--receipt", "--patch", "--publish-result")
     args = parser.parse_args(argv)
+    if args.mode == "chat-entry":
+        # Preserve the guarded chat host's own refusal/status exit codes.
+        # The protected prewrite workflow remains the execution authority.
+        from .ckr6_chat_writer_entry import run_chat_entry_arguments
+        return run_chat_entry_arguments(args)
     try:
         result = {"reserve": _cli_reserve, "code": _cli_code,
                   "preflight": _cli_preflight,
