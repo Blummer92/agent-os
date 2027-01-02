@@ -1,0 +1,131 @@
+"""Contract tests for the real Codespaces governed-resume consumer (#3101)."""
+from __future__ import annotations
+
+import json
+import subprocess
+from dataclasses import replace
+
+from workflow_scheduler.governance.dev_validation_codespaces import CodespaceSelection
+from workflow_scheduler.governance.github_issue_comment_ingress import IssueCommentIngressResult
+from workflow_scheduler.governance.governed_resume_codespaces import (
+    execute_governed_resume,
+    _verify_host_evidence,
+)
+
+HANDOFF = "executor-handoff:" + "a" * 64
+ENV = {
+    "AGENT_OS_CHECKPOINT_STORE_ROOT": "/workspaces/agent-os-state/checkpoints",
+    "AGENT_OS_REPOSITORY_ROOT": "/workspaces/agent-os",
+    "AGENT_OS_WORKSPACE_PARENT": "/workspaces",
+    "AGENT_OS_LEASE_DIRECTORY": "/workspaces/agent-os-state/leases",
+}
+SHA = "b" * 40
+NAME = "qualified-codespace"
+
+
+def ingress() -> IssueCommentIngressResult:
+    return IssueCommentIngressResult(
+        schema_version="1.0", status="accepted", reason="accepted-envelope",
+        repository="Blummer92/agent-os", issue_number=3101, comment_id=1,
+        actor="Blummer92", handoff_id_or_none=HANDOFF,
+        logical_trigger_id_or_none="issue-comment-trigger:" + "c" * 64,
+        run_attempt=1,
+    )
+
+
+def host(*, count=1, status="completed"):
+    return {
+        "schema": "agent-os-governed-resume-host-evidence/v1",
+        "handoff_id": HANDOFF, "status": status, "reason_codes": [],
+        "scheduler_dispatch_count": count, "accepted": count == 1,
+        "scheduler_invocation_id": "scheduler-id" if count else None,
+        "execution_id": "result-id" if count else None,
+        "terminal_status": "completed" if count else "blocked-before-execution",
+        "termination_confirmed": True, "lease_released": True,
+        "cleanup_complete": True, "retained_lease": False,
+        "quarantined": False, "evidence_refs": [],
+    }
+
+
+def test_verified_host_receipt_rejects_forged_identity_or_count():
+    assert _verify_host_evidence(host(), HANDOFF) is not None
+    assert _verify_host_evidence(host(), "executor-handoff:" + "f" * 64) is None
+    forged = host()
+    forged["scheduler_dispatch_count"] = True
+    assert _verify_host_evidence(forged, HANDOFF) is None
+
+
+def test_invalid_ingress_and_missing_bindings_never_contact_provider():
+    def forbidden(*args, **kwargs):
+        raise AssertionError("provider must not be contacted")
+    for request in (replace(ingress(), actor="attacker"),
+                    replace(ingress(), run_attempt=2),
+                    replace(ingress(), handoff_id_or_none=None)):
+        assert execute_governed_resume(request, run=forbidden, environ=ENV)["dispatch_status"] == "blocked"
+    assert execute_governed_resume(ingress(), run=forbidden, environ={})["dispatch_status"] == "blocked"
+
+
+def test_codespaces_handoff_success_and_no_gce_fallback(monkeypatch):
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME,
+        state="Available", profile_id="agent-os-codespaces-v1",
+        execution_surface_id="codespace:" + NAME,
+    ))
+    calls = []
+    def run(argv, *, timeout):
+        calls.append(argv)
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "rev-parse HEAD" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "printf %s" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, NAME, "")
+        assert "governed_resume_entrypoint" in argv[-1]
+        assert "--handoff-id " + HANDOFF in argv[-1]
+        return subprocess.CompletedProcess(argv, 0, json.dumps(host()), "")
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["dispatch_status"] == "dispatched"
+    assert result["scheduler_invoked"] is True
+    assert len(calls) == 4
+    assert all(call[0] == "gh" for call in calls)
+    assert not any("gcloud" in str(call) for call in calls)
+
+
+def test_stale_head_refuses_before_dispatch(monkeypatch):
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME,
+        state="Available", profile_id="agent-os-codespaces-v1",
+        execution_surface_id="codespace:" + NAME,
+    ))
+    calls = []
+    def run(argv, *, timeout):
+        calls.append(argv)
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        return subprocess.CompletedProcess(argv, 0, "f" * 40 + "\n", "")
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["dispatch_reason"] == "governed-resume-remote-head-stale"
+    assert len(calls) == 2
+
+
+def test_remote_transport_failure_is_uncertain_not_retryable(monkeypatch):
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME,
+        state="Available", profile_id="agent-os-codespaces-v1",
+        execution_surface_id="codespace:" + NAME,
+    ))
+    def run(argv, *, timeout):
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "rev-parse HEAD" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+        if "printf %s" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, NAME, "")
+        raise subprocess.TimeoutExpired(argv, timeout)
+    result = execute_governed_resume(ingress(), run=run, environ=ENV)
+    assert result["outcome_uncertain"] is True
+    assert result["scheduler_invoked"] is None
+    assert result["dispatch_status"] == "needs-decision"
