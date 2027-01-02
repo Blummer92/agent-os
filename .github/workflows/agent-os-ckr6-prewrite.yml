@@ -624,6 +624,9 @@ jobs:
       - name: Run writer (provider holds no GitHub write or Notion token)
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          AGENT_OS_CKR6_HOSTED_WRITER_ENABLED: ${{ vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED }}
+          AGENT_OS_CKR6_PROTECTED_HOST_ENABLED: ${{ vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED }}
+          AGENT_OS_CKR6_REPAIR_ATTEMPT: ${{ contains(github.event.comment.body, ' repair=') }}
           AGENT_OS_CKR6_PROVIDER_CREDENTIAL: ${{ secrets.AGENT_OS_CKR6_PROVIDER_CREDENTIAL }}
           CKR4_MODEL_API_KEY: ${{ secrets.CKR4_MODEL_API_KEY }}
           AGENT_OS_HOSTED_WRITER_MODEL: ${{ vars.AGENT_OS_HOSTED_WRITER_MODEL }}
