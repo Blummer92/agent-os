@@ -146,8 +146,19 @@ completed cleanup; it rejects unsupported or failed routes. Ordinary route
 evidence retains `gce_fallback_allowed=false` for schema compatibility, but no
 cloud step consumes that field as authority.
 
-Fixed-host inspection, governed resume/control, PPUX projection, and publication
-activation remain separately implemented GCE paths; no new migration or live
+Governed resume is the validation-only Scheduler resume on Codespaces: an
+accepted resume envelope selects `selected_operation=resume` and runs only
+through the Codespaces resume consumer, gated in the workflow on
+`steps.route.outputs.selected_operation == 'resume'`. Fixed-host/VM runtime
+inspection, PPUX projection, and first-publication activation have no GCE
+path in this workflow and no qualified Codespaces consumer:
+`resolve_ingress_route` returns `preferred=none`, `selected_operation=None`,
+and `gce_fallback_allowed=false` with reason `vm-runtime-inspection-retired`,
+`ppux-projection-codespaces-unqualified`, or
+`publication-activation-gce-route-retired` respectively (ruleset administration
+likewise returns `ruleset-admin-gce-route-retired`; Notion reads use their
+separately governed hosted workflow), and the workflow records a bounded
+`dispatch_status=blocked` result without executing either provider. No live
 qualification is claimed. The owner-only `host_install.outputs.requested` branch
 was retired in GCE Wave 1: the governed workflow no longer classifies, authenticates,
 or runs a host-runtime installation, and the former `/agent-os install-host-runtime`

@@ -1614,9 +1614,23 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     # disposable scratch; restore the genuine root layout the harness
     # mutates so mirrored-source checks see the real package.
     nested_scripts = scratch / "src/scripts"
-    if (any(m.startswith("scripts.") for m in mutated)
-            and nested_scripts.is_dir() and not (scratch / "scripts").exists()):
-        nested_scripts.rename(scratch / "scripts")
+    root_scripts = scratch / "scripts"
+    if any(m.startswith("scripts.") for m in mutated):
+        # A disposable scratch never legitimately contains a symlinked
+        # or duplicated scripts layout; refuse ambiguity instead of
+        # guessing which tree mutmut would import. is_symlink() also
+        # catches broken links, which exists() reports as absent.
+        for layout in (root_scripts, nested_scripts):
+            if layout.is_symlink():
+                raise ValueError(
+                    "Refusing symlinked scripts layout: "
+                    + str(layout.relative_to(scratch)))
+        if nested_scripts.is_dir() and root_scripts.exists():
+            raise ValueError(
+                "Ambiguous scripts layout: both scripts/ and "
+                "src/scripts present")
+        if nested_scripts.is_dir():
+            nested_scripts.rename(root_scripts)
     for module in mutated:
         source = module_source(module)
         if not (scratch / source).is_file():
