@@ -1461,7 +1461,7 @@ def valid_supporting_cases(value: object) -> bool:
     cases = tuple(case.strip() for case in value.split(";"))
     # An exclusion embedded in a positive clause is not parsed as a veto by CKR2.
     if any(
-        re.search(r"\\b(?:not for|do not apply)\\b", case, re.IGNORECASE)
+        re.search(r"\b(?:not for|do not apply)\b", case, re.IGNORECASE)
         and not _CASE_EXCLUSION.match(case)
         for case in cases
     ):
