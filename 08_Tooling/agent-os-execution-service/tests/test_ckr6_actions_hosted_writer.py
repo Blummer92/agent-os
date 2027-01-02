@@ -1113,6 +1113,7 @@ def test_f55_bounded_reason_codes_not_generic():
 
 def test_f30_failed_coder_still_writes_result_and_patch(tmp_path, monkeypatch):
     import argparse, json as _json
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
