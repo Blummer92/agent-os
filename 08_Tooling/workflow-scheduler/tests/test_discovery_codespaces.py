@@ -380,7 +380,7 @@ def test_unavailable_discovery_receipt_preserves_observed_surface(
     monkeypatch.setattr(
         sys, "argv",
         [
-            "discovery_codespaces",
+            "codespaces_first_route", "discovery",
             "--transport", str(ingress_path),
             "--route-output", str(route_path),
             "--result-output", str(result_path),
@@ -388,7 +388,7 @@ def test_unavailable_discovery_receipt_preserves_observed_surface(
     )
     from workflow_scheduler.governance.codespaces_first_route import main
 
-    main(operation=live_discovery.OPERATION)
+    main()
 
     route_receipt = json.loads(route_path.read_text(encoding="utf-8"))
     result = json.loads(result_path.read_text(encoding="utf-8"))
