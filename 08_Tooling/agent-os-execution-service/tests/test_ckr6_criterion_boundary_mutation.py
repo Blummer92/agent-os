@@ -141,6 +141,27 @@ def test_oversized_criteria_refusal_code_is_stable():
     assert str(exc.value) == "ckr6-direct-criteria-oversized"
 
 
+def test_failed_execution_report_preserves_previous_clause_evidence():
+    """A later failure report must add tokens, not replace earlier evidence.
+
+    This kills x__hint_tokens__mutmut_63 (set union changed to assignment).
+    """
+    positive = "Review snapshot quarantine retention"
+    failed_execution = "hosted writer coding job never ran"
+    initial = _hint_tokens(positive)
+    failure = _hint_tokens(failed_execution)
+    assert initial and failure
+    both = initial | failure
+
+    assert _hint_tokens(f"{positive}; {failed_execution}") == both
+    assert _hint_tokens(f"{failed_execution}; {positive}") == both
+
+    # Negating the failure condition must still withhold its own evidence.
+    excluded = "no failed repair attempt exists"
+    assert _hint_tokens(excluded) == frozenset()
+    assert _hint_tokens(f"{positive}; {excluded}") == initial
+
+
 def test_contractions_nonfailed_and_generic_tokens_remain_well_scoped():
     assert _hint_tokens("doesn't apply to snapshot quarantine retention") == frozenset()
     assert _hint_tokens("non-failed repair attempt for snapshot quarantine") == frozenset()
