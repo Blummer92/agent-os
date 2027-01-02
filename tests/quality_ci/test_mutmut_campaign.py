@@ -1306,3 +1306,26 @@ def test_run_campaign_binds_service_package_and_campaign(monkeypatch):
     assert c.CAMPAIGNS["test-run-campaign"] is campaign
     assert calls == ["main"]
     del c.CAMPAIGNS["test-run-campaign"]
+
+
+def test_prepare_restores_root_scripts_layout_from_src(tmp_path, monkeypatch):
+    scratch = tmp_path / "scratch"
+    source = scratch / "src/scripts/agent_os_issue_labels/pr_branch_refresh_host.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def fn():\n    return 1\n", encoding="utf-8")
+    test = scratch / "tests/test_mod.py"
+    test.parent.mkdir(parents=True)
+    test.write_text("def test_fn():\n    assert True\n", encoding="utf-8")
+    (scratch / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    lane = {"targets": {"scripts.agent_os_issue_labels.pr_branch_refresh_host": ["fn"]},
+            "tests": ["tests/test_mod.py"], "intent": "layout"}
+    monkeypatch.setattr(c, "PACKAGE", "scripts.agent_os_issue_labels")
+    monkeypatch.setitem(c.CAMPAIGNS, "test-root-scripts",
+                        {"positive": lane, "negative": lane})
+    c.prepare("negative", scratch, tmp_path / "evidence",
+              campaign="test-root-scripts")
+    assert (scratch / "scripts/agent_os_issue_labels/pr_branch_refresh_host.py").is_file()
+    assert not (scratch / "src/scripts").exists()
+    pyproject = (scratch / "pyproject.toml").read_text()
+    assert 'only_mutate = ["scripts/agent_os_issue_labels/pr_branch_refresh_host.py"]' in pyproject
+    assert '"scripts/"' in pyproject

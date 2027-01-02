@@ -1610,6 +1610,13 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     mutated = all_campaign_targets(config)
     scratch = scratch.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
+    # Some workflows park the root scripts package under src/ in the
+    # disposable scratch; restore the genuine root layout the harness
+    # mutates so mirrored-source checks see the real package.
+    nested_scripts = scratch / "src/scripts"
+    if (any(m.startswith("scripts.") for m in mutated)
+            and nested_scripts.is_dir() and not (scratch / "scripts").exists()):
+        nested_scripts.rename(scratch / "scripts")
     for module in mutated:
         source = module_source(module)
         if not (scratch / source).is_file():
