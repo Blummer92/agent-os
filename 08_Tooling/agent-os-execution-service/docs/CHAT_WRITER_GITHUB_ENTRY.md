@@ -124,7 +124,12 @@ authorize a provider. Only the separately installed host owns that selection.
    `issue-start` request on the linked issue itself (no manual retrieval
    request), waits for the producer, and proves the result canonically.
    A `pending` handoff means resume with its `request_comment_id`; never
-   repost. `not-needed` is a complete-assessment no-match with no guidance,
+   repost. The CLI is replay-idempotent by default: it claims the request
+   in the durable file journal (`--request-journal-dir`, else
+   `$AGENT_OS_CKR6_CHAT_ENTRY_JOURNAL_DIR`, else the XDG state dir), so a
+   second invocation for the same task resumes the recorded request
+   instead of posting again. Library callers of `start_chat_coding_task`
+   must pass `request_journal` (or a resume ID) for the same guarantee. `not-needed` is a complete-assessment no-match with no guidance,
    **not** coding authorization, and is returned distinctly from
    `sufficient`.
 3. Consume the returned guidance selection (lesson IDs, revisions, guidance

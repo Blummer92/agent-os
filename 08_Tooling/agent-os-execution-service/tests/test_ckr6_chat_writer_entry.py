@@ -80,7 +80,7 @@ def _verified(agent="chatgpt"):
         status="sufficient", result_comment_id=900,
         guidance=(SelectedLesson("LL-87", "2026-08-24T13:45:32Z", "d" * 64),),
         verified_at=NOW.isoformat(),
-        expires_at="2027-01-01T05:00:00+00:00", _key=_VERIFIED_KEY)
+        expires_at="2027-01-01T05:00:00+00:00", _construction_key=_VERIFIED_KEY)
 
 
 def entry(*, transport=None, **overrides):

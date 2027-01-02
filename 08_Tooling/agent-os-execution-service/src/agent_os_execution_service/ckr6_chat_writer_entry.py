@@ -20,10 +20,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import InitVar, asdict, dataclass, field
 from datetime import datetime, timezone
 from time import sleep
 from typing import Any, Callable, Mapping, NotRequired, Sequence, TypedDict, Unpack
@@ -41,6 +42,7 @@ from .ckr6_github_bridge import (
 )
 from .ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
 from .ckr6_producer_verification import MAX_AGE, ProducerUnproven, utc_time, verify_producer
+from .ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
 from .ckr6_request_composer import ComposeBlocked, compose_request_comment
 from .ckr6_task_start import TaskRequestJournal, observe_task_start
 from .ckr_guidance_delivery import (
@@ -57,9 +59,15 @@ _HANDOFF_SCHEMA = "agent-os.chat-coding-handoff.v1"
 _MAX_COMMENT_BYTES = 16 * 1024
 _ADMITTING_STATUSES = ("sufficient", "not-needed")
 # Construction key: VerifiedRetrieval instances exist only where this module
-# ran canonical producer verification. Importing the private name is not a
-# supported host contract; the prewrite gate re-verifies regardless.
+# ran canonical producer verification. It is passed as an InitVar and stored
+# in a non-init field, so dataclasses.replace() cannot carry it into a
+# mutated copy and object.__new__() forgeries lack it at selector issuance.
+# Importing the private name remains possible for in-process code; that is
+# inherent to Python, is not a supported host contract, and gains no
+# authority: the prewrite gate re-verifies producer evidence from GitHub
+# and refuses a selector whose retrieval never happened (tested).
 _VERIFIED_KEY = object()
+_JOURNAL_ENV = "AGENT_OS_CKR6_CHAT_ENTRY_JOURNAL_DIR"
 
 
 class ChatWriterEntryBlocked(ValueError):
@@ -88,11 +96,13 @@ class VerifiedRetrieval:
     verified_at: str
     expires_at: str
     repair_attempt_id: str | None = None
-    _key: Any = field(default=None, repr=False, compare=False)
+    _construction_key: InitVar[Any] = None
+    _key: Any = field(default=None, repr=False, compare=False, init=False)
 
-    def __post_init__(self) -> None:
-        if self._key is not _VERIFIED_KEY:
+    def __post_init__(self, _construction_key: Any) -> None:
+        if _construction_key is not _VERIFIED_KEY:
             raise ChatWriterEntryBlocked("chat-writer-retrieval-unverified")
+        object.__setattr__(self, "_key", _construction_key)
         if self.status not in _ADMITTING_STATUSES:
             raise ChatWriterEntryBlocked("chat-writer-retrieval-unverified")
         if (self.status == "sufficient") != bool(self.guidance):
@@ -375,7 +385,7 @@ def verify_retrieval_canonical(
         status=str(status), result_comment_id=result_comment_id,
         guidance=guidance, verified_at=moment.isoformat(),
         expires_at=(utc_time(request_at) + MAX_AGE).isoformat(),
-        repair_attempt_id=repair_attempt_id, _key=_VERIFIED_KEY,
+        repair_attempt_id=repair_attempt_id, _construction_key=_VERIFIED_KEY,
     )
 
 
@@ -396,6 +406,8 @@ def prepare_chat_writer_entry(
     _validate_identity(calling_agent, pr_number, linked_issue_number,
                        head_sha, request_comment_id)
     if type(verified) is not VerifiedRetrieval or (
+        getattr(verified, "_key", None) is not _VERIFIED_KEY
+        or
         verified.calling_agent != calling_agent
         or verified.pr_number != pr_number
         or verified.linked_issue_number != linked_issue_number
@@ -496,6 +508,9 @@ def start_chat_coding_task(
     PR or head; the composer refuses ambiguous references. Repair attempts
     are explicitly excluded here: the hosted auto-repair route owns
     ``failed-repair`` and enters through :func:`prepare_after_retrieval`.
+    Library callers that pass neither ``request_journal`` nor
+    ``resume_request_comment_id`` own replay themselves and may repost;
+    the CLI always supplies a durable journal (see :func:`main`).
     """
     _validate_identity(calling_agent, pr_number, linked_issue_number, head_sha)
     if type(task_summary) is not str or not task_summary.strip():
@@ -604,6 +619,28 @@ def start_chat_coding_task(
     )
 
 
+def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
+    """Durable CLI request journal: flag, then env, then XDG state dir.
+
+    Reuses the trusted-host ``FileTaskRequestJournal`` (atomic claim/record,
+    0700 directory, entries keyed by issue + exact request body), so a
+    replayed CLI invocation resumes the recorded request instead of
+    reposting and re-triggering the producer.
+    """
+    chosen = directory or os.environ.get(_JOURNAL_ENV) or ""
+    if not chosen:
+        state = os.environ.get("XDG_STATE_HOME") or ""
+        if not os.path.isabs(state):
+            home = os.environ.get("HOME") or ""
+            if not os.path.isabs(home):
+                raise JournalUnavailable("journal-dir-unavailable")
+            state = os.path.join(home, ".local", "state")
+        chosen = os.path.join(state, "agent-os", "ckr6-chat-entry-journal")
+    if not os.path.isabs(chosen):
+        raise JournalUnavailable("journal-dir-unavailable")
+    return FileTaskRequestJournal(chosen, task_id="chat-writer-entry")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Guarded CLI host entry (``agent-os-ckr6-chat-entry``).
 
@@ -611,6 +648,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ``--confirm-pr`` repeats the PR number. The owner token comes from the
     existing transport environment source; no credential is printed. Output
     is the JSON handoff (selector + guidance digests, never lesson text).
+    Unless resuming by request ID, a durable request journal (see
+    :func:`_cli_journal`) makes replay idempotent: a second invocation for
+    the same task resumes the recorded request and never reposts. An
+    untrusted or unavailable journal blocks before any transport use.
     """
     parser = argparse.ArgumentParser(prog="agent-os-ckr6-chat-entry")
     parser.add_argument("--calling-agent", required=True,
@@ -621,17 +662,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--task-summary", required=True)
     parser.add_argument("--resume-request-comment-id", type=int)
+    parser.add_argument("--request-journal-dir",
+                        help="durable request journal directory "
+                             f"(default: ${_JOURNAL_ENV} or XDG state dir)")
     args = parser.parse_args(argv)
     if args.confirm_pr != args.pr_number:
         print(json.dumps({"state": "blocked",
                           "reason": "confirm-pr-mismatch"}, sort_keys=True))
         return 1
+    journal = None
+    if args.resume_request_comment_id is None:
+        try:
+            journal = _cli_journal(args.request_journal_dir)
+        except (JournalUnavailable, ValueError):
+            print(json.dumps({"state": "blocked",
+                              "reason": "chat-writer-journal-unavailable"},
+                             sort_keys=True))
+            return 1
     try:
         handoff = start_chat_coding_task(
             calling_agent=args.calling_agent, pr_number=args.pr_number,
             linked_issue_number=args.linked_issue_number,
             head_sha=args.head_sha, task_summary=args.task_summary,
             transport=default_transport(),
+            request_journal=journal,
             resume_request_comment_id=args.resume_request_comment_id,
         )
     except ChatWriterEntryBlocked as exc:

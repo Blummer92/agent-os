@@ -378,3 +378,166 @@ def test_sufficient_without_guidance_digest_refuses():
     }]})
     with pytest.raises(ChatWriterEntryBlocked, match="chat-writer-guidance-"):
         start(world)
+
+
+def _cli(monkeypatch, world, journal_dir, *extra):
+    """Run the CLI main() against the fake world with bounded polling."""
+    from agent_os_execution_service import ckr6_chat_writer_entry as entry_module
+
+    seen = {}
+    real_start = getattr(entry_module.start_chat_coding_task, "_real",
+                         entry_module.start_chat_coding_task)
+
+    def bounded_start(**kwargs):
+        seen.update(kwargs)
+        return real_start(now=lambda: NOW, wait=lambda _s: None, max_polls=3,
+                          poll_spacing_seconds=1, deadline_seconds=60, **kwargs)
+
+    bounded_start._real = real_start
+    monkeypatch.setattr(entry_module, "default_transport", lambda: world)
+    monkeypatch.setattr(entry_module, "start_chat_coding_task", bounded_start)
+    argv = ["--calling-agent", "chatgpt", "--pr-number", str(PR),
+            "--confirm-pr", str(PR), "--linked-issue-number", str(ISSUE),
+            "--head-sha", HEAD, "--task-summary", "Repair the retrieval seam.",
+            "--request-journal-dir", str(journal_dir), *extra]
+    return entry_module.main(argv), seen
+
+
+def test_cli_replay_uses_durable_journal_and_posts_once(tmp_path, monkeypatch, capsys):
+    world = World()
+    journal_dir = tmp_path / "journal"
+    first_rc, first_seen = _cli(monkeypatch, world, journal_dir)
+    second_rc, second_seen = _cli(monkeypatch, world, journal_dir)
+    assert (first_rc, second_rc) == (0, 0)
+    assert world.posts == 1
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal,
+    )
+    assert type(first_seen["request_journal"]) is FileTaskRequestJournal
+    assert type(second_seen["request_journal"]) is FileTaskRequestJournal
+    states = [json.loads(line)["state"]
+              for line in capsys.readouterr().out.splitlines()]
+    assert states == ["ready", "ready"]
+
+
+def test_cli_pending_replay_resumes_without_reposting(tmp_path, monkeypatch, capsys):
+    world = World(auto_result=False)
+    journal_dir = tmp_path / "journal"
+    first_rc, _ = _cli(monkeypatch, world, journal_dir)
+    second_rc, _ = _cli(monkeypatch, world, journal_dir)
+    assert (first_rc, second_rc) == (2, 2)
+    assert world.posts == 1
+    handoffs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [item["state"] for item in handoffs] == ["pending", "pending"]
+    assert {item["request_comment_id"] for item in handoffs} == {REQUEST_ID}
+
+
+def test_cli_untrusted_journal_blocks_before_posting(tmp_path, monkeypatch, capsys):
+    world = World()
+    journal_dir = tmp_path / "journal"
+    journal_dir.mkdir(mode=0o755)  # group/other access: journal refuses it
+    rc, _seen = _cli(monkeypatch, world, journal_dir)
+    assert rc == 1
+    assert world.posts == 0
+    assert json.loads(capsys.readouterr().out)["reason"] == (
+        "chat-writer-journal-unavailable")
+
+
+def test_cli_resume_by_id_skips_journal(tmp_path, monkeypatch, capsys):
+    world = World()
+    start(world)
+    rc, seen = _cli(monkeypatch, world, tmp_path / "missing",
+                    "--resume-request-comment-id", str(REQUEST_ID))
+    assert rc == 0
+    assert world.posts == 1
+    assert seen["request_journal"] is None
+    assert json.loads(capsys.readouterr().out)["state"] == "ready"
+
+
+def test_proof_forgery_bypasses_refuse():
+    from dataclasses import replace
+
+    from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson
+
+    world = World()
+    start(world)
+    from agent_os_execution_service.ckr6_chat_writer_entry import (
+        verify_retrieval_canonical,
+    )
+    verified = verify_retrieval_canonical(
+        calling_agent="chatgpt", pr_number=PR, linked_issue_number=ISSUE,
+        head_sha=HEAD, request_comment_id=REQUEST_ID,
+        transport=world, now=NOW)
+    # dataclasses.replace cannot carry the construction key into a mutated
+    # guidance set; object.__new__ forgeries lack the key at issuance.
+    with pytest.raises(ChatWriterEntryBlocked,
+                       match="chat-writer-retrieval-unverified"):
+        replace(verified, guidance=(
+            SelectedLesson("LL-99", "2026-01-01T00:00:00Z", "e" * 64),))
+    forged = object.__new__(VerifiedRetrieval)
+    for name, value in dict(
+            calling_agent="chatgpt", pr_number=PR,
+            linked_issue_number=ISSUE, head_sha=HEAD,
+            request_comment_id=REQUEST_ID,
+            task_digest=hashlib.sha256(world.request_body.encode()).hexdigest(),
+            status="sufficient", result_comment_id=RESULT_ID,
+            guidance=(SelectedLesson(LESSON_ID, REVISION, GUIDANCE),),
+            verified_at=NOW.isoformat(),
+            expires_at="2027-01-01T05:00:00+00:00",
+            repair_attempt_id=None).items():
+        object.__setattr__(forged, name, value)
+    with pytest.raises(ChatWriterEntryBlocked,
+                       match="chat-writer-retrieval-unverified"):
+        prepare_chat_writer_entry(
+            calling_agent="chatgpt", pr_number=PR,
+            linked_issue_number=ISSUE, head_sha=HEAD,
+            request_comment_id=REQUEST_ID, transport=world,
+            verified=forged, now=NOW)
+
+
+def test_private_key_forged_selector_is_refused_by_prewrite():
+    """In-process key import can mint a selector; it gains no authority.
+
+    The main-owned prewrite re-verifies producer evidence from GitHub, so a
+    selector backed by retrieval that never happened is refused there.
+    """
+    from agent_os_execution_service.ckr6_actions_prewrite import (
+        prewrite_decision,
+    )
+    from agent_os_execution_service.ckr6_chat_writer_entry import _VERIFIED_KEY
+    from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson
+
+    world = World(auto_result=False)
+    handoff = start(world)
+    assert handoff.state == "pending" and world.posts == 1
+    forged = VerifiedRetrieval(
+        calling_agent="chatgpt", pr_number=PR, linked_issue_number=ISSUE,
+        head_sha=HEAD, request_comment_id=REQUEST_ID,
+        task_digest=hashlib.sha256(world.request_body.encode()).hexdigest(),
+        status="sufficient", result_comment_id=RESULT_ID,
+        guidance=(SelectedLesson(LESSON_ID, REVISION, GUIDANCE),),
+        verified_at=NOW.isoformat(),
+        expires_at="2027-01-01T05:00:00+00:00",
+        _construction_key=_VERIFIED_KEY)
+    entry = prepare_chat_writer_entry(
+        calling_agent="chatgpt", pr_number=PR, linked_issue_number=ISSUE,
+        head_sha=HEAD, request_comment_id=REQUEST_ID, transport=world,
+        verified=forged, now=NOW)
+    selector = {
+        "id": 701, "body": entry.selector_comment,
+        "created_at": RESULT_AT, "updated_at": RESULT_AT,
+        "user": {"id": 32861845, "login": "Blummer92"},
+        "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+        "html_url": f"https://github.com/{REPO}/pull/{PR}#issuecomment-701",
+    }
+    world.comments.append(selector)
+    decision = prewrite_decision(
+        {"action": "created", "repository": {"full_name": REPO},
+         "sender": {"id": 32861845},
+         "issue": {"number": PR,
+                   "pull_request": {"url": "https://api.github.com/pr"}},
+         "comment": selector},
+        transport=world, reader=Reader(world))
+    assert decision["admitted"] is False
+    assert decision["write_authorized"] is False
+    assert decision["worker_executed"] is False
