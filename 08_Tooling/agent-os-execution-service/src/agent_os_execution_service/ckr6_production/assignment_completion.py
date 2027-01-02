@@ -50,12 +50,10 @@ def verify_task_qa_outcome(
     if outcome is None:
         return "learning-qa-evidence-unavailable", None
     if (type(outcome) is not VerifiedEngineeringOutcome
-            or outcome.assignment_id != task_id
-            or outcome.repository != metadata.repository
-            or outcome.issue_number != metadata.linked_issue_numbers[0]
-            or outcome.pr_number != pr or outcome.head_sha != head
-            or type(outcome.event_id) is not str or not outcome.event_id
-            or type(outcome.candidate) is not dict):
+            or not outcome.matches_binding(
+                assignment_id=task_id, repository=metadata.repository,
+                issue_number=metadata.linked_issue_numbers[0],
+                pr_number=pr, head_sha=head)):
         return "learning-qa-evidence-binding-invalid", None
     # Both properties come from the authenticated v2 independent-QA record.
     # A legacy verdict-less outcome must not get through.
