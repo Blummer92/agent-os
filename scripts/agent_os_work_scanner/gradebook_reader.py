@@ -210,3 +210,56 @@ def _strings(values: tuple[str, ...], name: str, *, allow_empty: bool) -> tuple[
 def _decimal_text(value: Decimal) -> str:
     text = format(value.normalize(), "f")
     return "0" if text == "-0" else text
+
+
+def _normalize_platform_snapshot(platform: str, snapshot: Any) -> GradebookReaderResult:
+    """Common provider-neutral projection; adapters own platform-specific type checks."""
+    student = _platform_identity(platform, snapshot.student_candidates, "student")
+    assignment = _platform_identity(platform, snapshot.assignment_candidates, "assignment")
+    return GradebookReaderResult(
+        platform=platform,
+        course_id=snapshot.course_id,
+        student=student,
+        assignment=assignment,
+        visible_score=snapshot.visible_score,
+        visible_feedback=snapshot.visible_feedback,
+        editability=Editability.EDITABLE if snapshot.editable else Editability.READ_ONLY,
+        freshness=snapshot.freshness,
+        provenance=EvidenceProvenance(snapshot.evidence_refs, snapshot.selector_refs),
+        status=_platform_status(snapshot, student, assignment),
+        confidence=min(student.confidence, assignment.confidence),
+    )
+
+
+def _platform_status(snapshot: Any, student: IdentityEvidence, assignment: IdentityEvidence) -> ReaderStatus:
+    if snapshot.page_state.value == "authentication-required":
+        return ReaderStatus.AUTHENTICATION_REQUIRED
+    if snapshot.page_state.value == "unsupported-page":
+        return ReaderStatus.UNSUPPORTED_PAGE
+    if snapshot.page_state.value == "reader-error":
+        return ReaderStatus.READER_ERROR
+    if snapshot.selector_drift:
+        return ReaderStatus.SELECTOR_DRIFT
+    if student.resolution == IdentityResolution.AMBIGUOUS:
+        return ReaderStatus.AMBIGUOUS_STUDENT
+    if assignment.resolution == IdentityResolution.AMBIGUOUS:
+        return ReaderStatus.AMBIGUOUS_ASSIGNMENT
+    if student.resolution == IdentityResolution.NOT_FOUND or assignment.resolution == IdentityResolution.NOT_FOUND:
+        return ReaderStatus.NOT_FOUND
+    if snapshot.freshness == ReaderFreshness.STALE:
+        return ReaderStatus.STALE_STATE
+    if not snapshot.editable:
+        return ReaderStatus.READ_ONLY
+    if snapshot.freshness != ReaderFreshness.CURRENT:
+        return ReaderStatus.READER_ERROR
+    return ReaderStatus.READ_SUCCESS
+
+
+def _platform_identity(platform: str, candidates: tuple[Any, ...], kind: str) -> IdentityEvidence:
+    if not candidates:
+        return IdentityEvidence(IdentityResolution.NOT_FOUND, None, (f"{platform}:{kind}:not-found",), Decimal("0"))
+    if len(candidates) > 1:
+        refs = tuple(sorted(candidate.evidence_ref for candidate in candidates))
+        return IdentityEvidence(IdentityResolution.AMBIGUOUS, None, refs, Decimal("0.5"))
+    candidate = candidates[0]
+    return IdentityEvidence(IdentityResolution.RESOLVED, candidate.identity_id, (candidate.evidence_ref,), Decimal("1"))

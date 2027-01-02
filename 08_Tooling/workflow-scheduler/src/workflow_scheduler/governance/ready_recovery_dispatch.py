@@ -33,12 +33,13 @@ import itertools
 import json
 import os
 import re
-import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
+
+from .draft_validation_dispatch import _failure_reasons
 
 OPERATION = "ready-recovery-validation"
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
@@ -307,20 +308,6 @@ def _base_receipt(transport: dict, *, ingress_run_id: int | None) -> dict:
 def _finalize_receipt(receipt: dict) -> dict:
     receipt["receipt_id"] = compute_receipt_id(receipt)
     return receipt
-
-
-def _failure_reasons(code: str, exc: Exception) -> list[str]:
-    """Primary reason code plus an HTTP status detail when the error carries one.
-
-    The exception class and a bounded one-line message go to stderr (job log
-    only, never the receipt) so a non-HTTP failure stays diagnosable.
-    """
-    detail = " ".join(str(exc).split())[:300]
-    print(f"{code}: {type(exc).__name__}: {detail}", file=sys.stderr)
-    status = getattr(exc, "status", None)
-    if type(status) is int and 100 <= status <= 599:
-        return [code, f"{code}-http-{status}"]
-    return [code]
 
 
 def execute_dispatch(

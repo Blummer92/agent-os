@@ -368,6 +368,13 @@ def prepare_validation_stage(
     if type(candidate_runtime_inputs) is not CandidateRuntimeInputs:
         raise TypeError("candidate_runtime_inputs must be exact CandidateRuntimeInputs")
 
+    return _prepare_candidate_stage(approval_projection_stage_result, candidate_runtime_inputs)
+
+
+def _prepare_candidate_stage(
+    approval_projection_stage_result: ApprovalProjectionStageResult,
+    candidate_inputs: Any,
+) -> ValidationStageResult:
     upstream = approval_projection_stage_result
     if upstream.status is not ApprovalProjectionStageStatus.COMPLETE:
         return _blocked("upstream-projection-not-complete")
@@ -385,32 +392,32 @@ def prepare_validation_stage(
     required_tests = tuple(getattr(projection, "required_tests", ()))
 
     identity_repository = (
-        f"{candidate_runtime_inputs.repository_identity.owner}/"
-        f"{candidate_runtime_inputs.repository_identity.repository}"
+        f"{candidate_inputs.repository_identity.owner}/"
+        f"{candidate_inputs.repository_identity.repository}"
     )
     if type(repository) is not str or repository.casefold() != identity_repository.casefold():
         return _blocked("repository-binding-mismatch")
-    if candidate_runtime_inputs.tested_sha != tested_sha:
+    if candidate_inputs.tested_sha != tested_sha:
         return _blocked("tested-sha-mismatch")
-    if candidate_runtime_inputs.evaluator_sha != evaluator_sha:
+    if candidate_inputs.evaluator_sha != evaluator_sha:
         return _blocked("evaluator-sha-mismatch")
-    if candidate_runtime_inputs.required_tests != required_tests:
+    if candidate_inputs.required_tests != required_tests:
         return _blocked("required-tests-mismatch")
-    if candidate_runtime_inputs.repository_state_evidence.tested_sha != tested_sha:
+    if candidate_inputs.repository_state_evidence.tested_sha != tested_sha:
         return _blocked("repository-evidence-tested-sha-mismatch")
-    if any(path not in allowed_files for path in candidate_runtime_inputs.expected_changed_paths):
+    if any(path not in allowed_files for path in candidate_inputs.expected_changed_paths):
         return _blocked("expected-changed-paths-outside-allowlist")
 
     try:
         subject = PrePrValidationSubject(
             repository=repository,
-            issue_number=candidate_runtime_inputs.issue_number,
-            invocation_id=candidate_runtime_inputs.invocation_id,
+            issue_number=candidate_inputs.issue_number,
+            invocation_id=candidate_inputs.invocation_id,
             base_branch=base_branch,
             base_sha=base_sha,
-            branch=candidate_runtime_inputs.candidate_branch,
-            expected_source_sha=candidate_runtime_inputs.candidate_sha,
-            tested_sha=candidate_runtime_inputs.tested_sha,
+            branch=candidate_inputs.candidate_branch,
+            expected_source_sha=candidate_inputs.candidate_sha,
+            tested_sha=candidate_inputs.tested_sha,
             allowed_files=allowed_files,
             forbidden_paths=forbidden_paths,
             required_command_identities=required_tests,
@@ -420,7 +427,7 @@ def prepare_validation_stage(
             implementation_contract_fingerprint=getattr(
                 projection, "implementation_contract_fingerprint", ""
             ),
-            expected_changed_paths=candidate_runtime_inputs.expected_changed_paths,
+            expected_changed_paths=candidate_inputs.expected_changed_paths,
             execution_mode="validation-only",
             candidate_bound=True,
         )
@@ -435,13 +442,13 @@ def prepare_validation_stage(
         subject_id=pre_pr_validation_subject_id(subject),
         validation_plan_id=pre_pr_validation_plan_id(plan),
         repository=repository,
-        issue_number=candidate_runtime_inputs.issue_number,
-        invocation_id=candidate_runtime_inputs.invocation_id,
+        issue_number=candidate_inputs.issue_number,
+        invocation_id=candidate_inputs.invocation_id,
         base_sha=base_sha,
-        source_sha=candidate_runtime_inputs.candidate_sha,
-        tested_sha=candidate_runtime_inputs.tested_sha,
-        evaluator_sha=candidate_runtime_inputs.evaluator_sha,
-        candidate_sha=candidate_runtime_inputs.candidate_sha,
+        source_sha=candidate_inputs.candidate_sha,
+        tested_sha=candidate_inputs.tested_sha,
+        evaluator_sha=candidate_inputs.evaluator_sha,
+        candidate_sha=candidate_inputs.candidate_sha,
     )
 
 
