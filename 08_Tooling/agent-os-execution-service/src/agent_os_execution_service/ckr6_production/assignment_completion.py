@@ -245,7 +245,12 @@ class AssignmentCompletion:
         if outcome is None:
             return CompletionStep("merged-qa-unverified", head, status)
         if outcome.qa_verdict != "pass":
-            return CompletionStep("merged-qa-not-passed", head)
+            # Stage the failed-QA finding for review even on the terminal
+            # route (after_coding may never have run for this head). The
+            # intake holds it activation-blocked until repair plus passing
+            # re-QA; retirement still refuses a merged fail.
+            learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
+            return CompletionStep("merged-qa-not-passed", head, learning)
         learning = self._host.after_verified_qa(self._metadata, expected_outcome=outcome)
         if learning not in _STAGED_LEARNING:
             return CompletionStep("learning-pending", head, learning)

@@ -41,7 +41,16 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     label: str
     matched = revision = None
     reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
-    if status == "non-reusable":
+    if type(proposal) is dict and (
+            proposal.get("operation") == "hold-pending-repair"
+            or proposal.get("activation_blocked") is not None):
+        # Owner contract (2027-01-01): a proposal staged from failed QA is
+        # reviewable only. It can never be relabelled publishable by editing
+        # the stored status; activation requires a later repair plus a
+        # passing re-QA event, which stages its own proposal.
+        label = HOLD
+        reasons.append("failed-qa-awaiting-repair-and-passing-re-qa")
+    elif status == "non-reusable":
         label = NO_LESSON_WARRANTED
     elif status == "insufficient-evidence":
         # An incomplete QA or novelty basis cannot prove that no reusable
@@ -99,6 +108,68 @@ class VerifiedEngineeringOutcome:
     # retargeted or advanced base is held, never silently substituted.
     base_sha: str | None = None
     repair_findings: list[dict[str, str]] | None = None
+
+
+_FINDING_IDENTITY = re.compile(r"[A-Za-z0-9_.:/\[\],=+@ ()-]{1,160}\Z", re.ASCII)
+
+
+def _bounded_repair_findings(findings: object) -> list[dict[str, str]] | None:
+    """The signed fail's actionable batch, or None; never truncated or widened.
+
+    Mirrors ``qa_repair_evidence.summarize_qa_findings`` bounds without
+    importing it: that module reaches ``scripts.*`` packages this
+    distribution does not ship, and the intake must run packaged.
+    """
+    if type(findings) is not list or not 0 < len(findings) <= 12:
+        return None
+    rows = []
+    for row in findings:
+        if (type(row) is not dict or set(row) != {"kind", "suite", "test_id"}
+                or row["kind"] not in ("failed-test", "missing-test")
+                or any(type(row[k]) is not str
+                       or _FINDING_IDENTITY.fullmatch(row[k]) is None
+                       for k in ("suite", "test_id"))):
+            return None
+        rows.append(f"{row['kind']} {row['suite']} {row['test_id']}")
+    if len(set(rows)) != len(rows) or len("; ".join(sorted(rows))) > 480:
+        return None
+    return deepcopy(findings)
+
+
+def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
+                            exact_head: str) -> dict[str, object]:
+    """Reviewable proposal from signed failed QA; activation stays blocked.
+
+    A reusable rule is not proven until the repair lands and independent
+    re-QA passes (the reviewer only accepts passing regression evidence),
+    so this stages the finding for review with no catalog draft and no
+    publishable label. A fail without a bounded actionable batch still
+    holds as insufficient evidence instead of being discarded as
+    non-reusable or, worse, qualified from candidate assertions.
+    """
+    findings = _bounded_repair_findings(outcome.repair_findings)
+    candidate = outcome.candidate
+    summary = candidate.get("lesson_summary")
+    happened = candidate.get("what_happened")
+    proposal = {
+        "operation": "hold-pending-repair",
+        "activation_blocked": "awaiting-repair-and-passing-re-qa",
+        "qa_verdict": "fail",
+        "qa_evidence_id": outcome.qa_evidence_id,
+        "repair_findings": findings if findings is not None else [],
+        "evidence_refs": [exact_head],
+        "lesson_summary": summary if type(summary) is str and 0 < len(summary) <= 512
+        else "Independent QA failed with a reusable finding.",
+        "what_happened": happened if type(happened) is str and 0 < len(happened) <= 1024
+        else "Signed independent QA returned a fail verdict for this exact head.",
+        "publication_authorized": False,
+        "activation_authorized": False,
+    }
+    reasons = ["failed-qa-awaiting-repair-and-passing-re-qa"]
+    if findings is None:
+        reasons.append("failed-qa-findings-unbounded")
+    return {"status": "insufficient-evidence", "reason_codes": reasons,
+            "lesson_proposal": proposal}
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,28 +341,39 @@ class EngineeringLearningIntake:
             identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
             digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
             event_key = f"ckr6-learning-v1:{digest}"
-            review = self._rule_review(outcome, event_key)
-            finding = outcome.candidate
-            if type(review) is dict and review.get("state") == "accepted":
-                finding = reviewed_candidate(outcome, review)
-            # Route from independently bound identity, never task or worker prose.
-            candidate = {**finding, "source_reference": exact_head,
-                         "canonical_github_refs": [issue, pr]}
-            if exact_head not in candidate.get("evidence_refs", ()):
+            if exact_head not in outcome.candidate.get("evidence_refs", ()):
                 return "learning-head-evidence-missing"
-            # Duplicate/novelty review rests on a catalogue read the host trusts, never on what the QA producer
-            # asserts about the existing set.
-            candidate.pop("existing_lessons", None)
-            candidate.pop("existing_set_complete", None)
-            qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
-            review_state = review.get("state") if type(review) is dict else None
+            if outcome.qa_verdict == "fail":
+                # Owner contract: stage the reusable finding for review now;
+                # activation waits for repair plus passing re-QA. The rule
+                # reviewer is not asked (it only accepts passing regression
+                # evidence) and candidate assertions such as
+                # reusable_rule_proven can never qualify a failed head.
+                review = None
+                qualified = _failed_qa_held_outcome(outcome, exact_head)
+                review_state = None
+            else:
+                review = self._rule_review(outcome, event_key)
+                finding = outcome.candidate
+                if type(review) is dict and review.get("state") == "accepted":
+                    finding = reviewed_candidate(outcome, review)
+                # Route from independently bound identity, never task or worker prose.
+                candidate = {**finding, "source_reference": exact_head,
+                             "canonical_github_refs": [issue, pr]}
+                # Duplicate/novelty review rests on a catalogue read the host trusts, never on what the QA producer
+                # asserts about the existing set.
+                candidate.pop("existing_lessons", None)
+                candidate.pop("existing_set_complete", None)
+                qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
+                review_state = review.get("state") if type(review) is dict else None
             if review_state == "held":
                 # Nobody judged it, so it is not "no lesson".
                 reason = review.get("reason")
                 qualified = {"status": "insufficient-evidence",
                              "reason_codes": [reason if type(reason) is str else "rule-review-held"],
                              "lesson_proposal": None}
-            elif self.review_rule is not None and review_state != "accepted" \
+            elif outcome.qa_verdict != "fail" and self.review_rule is not None \
+                    and review_state != "accepted" \
                     and qualified.get("lesson_proposal") is not None:
                 # An installed reviewer that declined, was absent (mode none /
                 # no proven evidence), or answered unrecognisably vetoes the
@@ -313,6 +395,12 @@ class EngineeringLearningIntake:
                       "issue_number": outcome.issue_number, "pr_number": outcome.pr_number,
                       "head_sha": outcome.head_sha, "outcome": qualified,
                       "publication_authorized": False, "activation_authorized": False}
+            # Only fail records gain fields: replaying a pass event staged
+            # before this change must reproduce its record byte for byte.
+            if outcome.qa_verdict == "fail":
+                report["qa_verdict"] = "fail"
+                if outcome.qa_evidence_id is not None:
+                    report["qa_evidence_id"] = outcome.qa_evidence_id
             # Informational: a publisher recomputes this label from the outcome.
             report["decision"] = lesson_decision(qualified)
             if type(review) is dict:
