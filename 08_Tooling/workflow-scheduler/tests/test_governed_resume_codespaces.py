@@ -41,7 +41,7 @@ def host(*, count=1, status="completed"):
         "scheduler_dispatch_count": count, "accepted": count == 1,
         "scheduler_invocation_id": "scheduler-id" if count else None,
         "execution_id": "result-id" if count else None,
-        "terminal_status": "completed" if count else "blocked-before-execution",
+        "terminal_status": "succeeded" if count else "blocked-before-execution",
         "termination_confirmed": True, "lease_released": True,
         "cleanup_complete": True, "retained_lease": False,
         "quarantined": False, "evidence_refs": [],
