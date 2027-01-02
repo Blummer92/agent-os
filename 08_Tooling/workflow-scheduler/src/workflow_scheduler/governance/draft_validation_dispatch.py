@@ -28,6 +28,8 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from ._json_evidence import write_json as _write_json
 from typing import Protocol
 
 OPERATION = "draft-final-candidate-validation"
@@ -438,14 +440,6 @@ class _PyGithubClient:
         )
         if not created:
             raise RuntimeError("workflow dispatch was not accepted")
-
-
-def _write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
 
 
 def _dispatch_main(args: argparse.Namespace) -> int:

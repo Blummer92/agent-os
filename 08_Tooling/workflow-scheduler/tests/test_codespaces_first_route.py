@@ -185,10 +185,14 @@ def test_malformed_transport_writes_bounded_failing_evidence(tmp_path, capsys):
 def test_json_writer_preserves_original_byte_contract(tmp_path):
     from workflow_scheduler.governance.codespaces_first_route import write_codespaces_json
     from workflow_scheduler.governance.ready_recovery_dispatch import _write_json
+    from workflow_scheduler.governance.draft_validation_dispatch import _write_json as write_draft_json
     first = tmp_path / "nested" / "first.json"
     second = tmp_path / "other" / "second.json"
     value = {"z": 1, "a": "é"}
     write_codespaces_json(first, value)
     _write_json(second, value)
     assert first.read_bytes() == second.read_bytes()
+    third = tmp_path / "draft" / "third.json"
+    write_draft_json(third, value)
+    assert first.read_bytes() == third.read_bytes()
     assert first.read_bytes().endswith(b"\n")
