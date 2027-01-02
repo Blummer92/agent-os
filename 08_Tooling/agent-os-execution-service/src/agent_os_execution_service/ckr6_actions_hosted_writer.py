@@ -1750,9 +1750,13 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
     failed npm install (the workflow step before this one), a missing
     executable or a too-old CLI version therefore burns no claim.
     """
-    credential, openai_credential = _provider_credentials()
+    readiness = _cli_readiness(args)
+    if not readiness["eligible_for_preflight"]:
+        raise HostedWriterBlocked(readiness["status"])
+    # Preflight validates the provider selected by the same readiness result
+    # used by the workflow, rather than independently selecting another.
     version = None
-    if credential:
+    if readiness["provider"] == "claude-coding-host":
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable or not Path(executable).exists():
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
@@ -1760,7 +1764,7 @@ def _cli_preflight(args: argparse.Namespace) -> dict:
             os.getenv("AGENT_OS_CLAUDE_VERSION", ""),
             expected=os.getenv("AGENT_OS_CLAUDE_CODE_VERSION") or None)
     return {"status": "preflight-ok",
-            "provider": "claude-coding-host" if credential else "openai-responses",
+            "provider": readiness["provider"],
             "claude_version": version,
             "claim_reserved": False}
 
