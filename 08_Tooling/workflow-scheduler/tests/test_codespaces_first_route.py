@@ -154,3 +154,41 @@ def test_unknown_operation_refused():
     with pytest.raises(SystemExit) as exc:
         main(["unqualified-operation"])
     assert exc.value.code == 2
+
+def test_route_selects_one_handler_and_never_falls_back():
+    for reason, operation in (
+        ("accepted-envelope", "resume"),
+        ("accepted-discovery-envelope", "discovery"),
+        ("accepted-dev-validation-envelope", "dev-validation"),
+        ("accepted-codespaces-diagnostic-envelope", "diagnostic"),
+    ):
+        route = resolve_ingress_route(_transport(reason))
+        assert route["selected_operation"] == operation
+        assert route["gce_fallback_allowed"] is False
+    assert resolve_ingress_route(_transport("unqualified"))["selected_operation"] is None
+    assert resolve_ingress_route(_transport("accepted-envelope", "blocked"))["selected_operation"] is None
+
+
+def test_malformed_transport_writes_bounded_failing_evidence(tmp_path, capsys):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    transport = tmp_path / "broken.json"
+    transport.write_text("{malformed", encoding="utf-8")
+    receipt = tmp_path / "evidence" / "result.json"
+    assert main(["resume", "--transport", str(transport), "--result-output", str(receipt)]) == 2
+    result = json.loads(receipt.read_text(encoding="utf-8"))
+    assert result["dispatch_status"] == "needs-decision"
+    assert result["execution_authorized"] is False
+    assert result["outcome_uncertain"] is True
+    assert "malformed" not in receipt.read_text(encoding="utf-8")
+
+
+def test_json_writer_preserves_original_byte_contract(tmp_path):
+    from workflow_scheduler.governance.codespaces_first_route import write_codespaces_json
+    from workflow_scheduler.governance.ready_recovery_dispatch import _write_json
+    first = tmp_path / "nested" / "first.json"
+    second = tmp_path / "other" / "second.json"
+    value = {"z": 1, "a": "é"}
+    write_codespaces_json(first, value)
+    _write_json(second, value)
+    assert first.read_bytes() == second.read_bytes()
+    assert first.read_bytes().endswith(b"\\n")
