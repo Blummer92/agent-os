@@ -154,6 +154,10 @@ def _verify_host_evidence(payload: object, handoff_id: str) -> dict[str, object]
             return None
     if count == 0 and (payload.get("scheduler_invocation_id") or payload.get("execution_id")):
         return None
+    if count == 0 and (
+        payload.get("retained_lease") is True or payload.get("quarantined") is True
+    ):
+        return None
     return payload
 
 
