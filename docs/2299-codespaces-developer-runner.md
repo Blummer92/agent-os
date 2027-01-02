@@ -481,3 +481,35 @@ independent QA pass and the separate lifecycle credential is configured
 through an authorized settings operation. GitHub Actions success without a
 `codespaces-ssh-ready` receipt is not acceptance.
 
+
+## GCE execution route retirement (#3101, proposed)
+
+The governed issue-comment workflow no longer authenticates to Google Cloud,
+installs gcloud, or dispatches the GCE control adapter. It continues to use
+the existing Codespaces discovery, developer-validation, diagnostic and
+separately admitted #3333 fixed HEAD-probe consumers.
+
+A VM-only accepted envelope is **not** automatically reclassified as a
+Codespaces execution. `codespaces_first_route.resolve_ingress_route` returns
+`preferred=none`, a specific blocked reason, and
+`gce_fallback_allowed=false` for generic governed resume, PPUX projection,
+VM runtime inspection, ruleset administration, and first-publication
+activation. Notion reads use their separately governed GitHub-hosted workflow.
+The legacy GCE adapter is not an execution entrypoint from this workflow.
+
+The #3333 fixed Codespaces probe does not provide a general Scheduler resume
+or PPUX projection consumer. Those operations require an actual qualified
+successor and authenticated receipts before they can execute. The change
+neither migrates host-local checkpoints nor asserts Codespaces has inherited
+VM-specific identity, containment, lease, or privilege.
+
+GCE retirement inventory, historical evidence, and VM resource disposition
+remain owned by #3099/#3119/#3102. This repository-only change does **not**
+stop, delete, modify, or authenticate to any Google Cloud resource. The
+legacy read-only inventory modules remain for separately authorized
+decommission evidence; their existence is not an active governed workflow
+dispatch.
+
+Rollback: revert the scoped #3101 PR through the normal repository review
+path. Restoring a VM route is not authorization to start or mutate the VM.
+
