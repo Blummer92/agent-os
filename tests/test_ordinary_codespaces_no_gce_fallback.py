@@ -189,8 +189,8 @@ def test_no_host_install_step_or_cloud_dispatch_remains() -> None:
         "id-token: write",
     ):
         assert retired not in text
-    assert "python -m workflow_scheduler.governance.discovery_codespaces" in text
-    assert "python -m workflow_scheduler.governance.dev_validation_codespaces" in text
+    assert "python -m workflow_scheduler.governance.codespaces_first_route discovery" in text
+    assert "python -m workflow_scheduler.governance.codespaces_first_route dev-validation" in text
 
 
 def test_governed_resume_has_exact_codespaces_consumer() -> None:
@@ -203,7 +203,7 @@ def test_governed_resume_has_exact_codespaces_consumer() -> None:
     step = selected[0]
     assert "steps.transport.outputs.is_resume == 'true'" in step["if"]
     assert "steps.route.outputs.preferred == 'codespaces'" in step["if"]
-    assert "governed_resume_codespaces" in step["run"]
+    assert "python -m workflow_scheduler.governance.codespaces_first_route resume" in step["run"]
     assert "gce_gcloud_adapter" not in step["run"]
     assert not any("google-github-actions" in str(step) for step in steps)
 
