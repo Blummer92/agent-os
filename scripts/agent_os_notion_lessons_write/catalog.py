@@ -1461,9 +1461,14 @@ _CASE_APOSTROPHES = str.maketrans({char: "'" for char in "‘’ʼ"})
 # ("a workflow run never appears", "guidance must not be invented") is not
 # a veto and stays valid.
 _CASE_EMBEDDED_VETO = re.compile(
-    r"\b(?:not for|do not apply|does not apply|not applicable)\b"
+    r"\b(?:not for|do not apply|does not apply|not applicable"
+    r"|doesn't apply|isn't applicable|not (?:intended|meant|suitable) for"
+    r"|no application to)\b"
     r"|\b(?:never|(?:do|must|should|shall) not|don't)\s+(?:apply|run|use|for|to)\b"
-    r"|(?:^|[\s,;:(\[\"'—–/-])(?:exclude|avoid|not apply|excludes)\b"
+    r"|\bexcludes\b"
+    r"|(?:^|[,;:(\[\"'—–/.!?-]\s*)(?:exclude|avoid|not apply"
+    r"|skip|omit|forbid|prohibit|refrain|unsuitable|inapplicable|irrelevant"
+    r"|(?:cannot|can't|won't)\s+(?:apply|run|use|for|to))\b"
 )
 # CKR2 treats a path-shaped clause as file scope, never as the positive
 # case; a record whose only "positive" is a path is unselectable.

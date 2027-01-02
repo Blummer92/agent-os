@@ -107,8 +107,9 @@ Most PRs have none. Passing QA or merging is never lesson approval.
    inside a positive clause after any punctuation, and do not lead a clause
    with an unrecognized veto form (`Exclude`, `Avoid`, `Not for`, a bullet or
    quote before `Never`): CKR2 parses exclusions only when a recognized form
-   starts its own clause, and the writer rejects the rest. Reviewed legacy
-   entries without an exclusion remain valid; new authoring must include one.
+   starts its own clause, and the writer rejects known unrecognized forms.
+   Reviewed legacy entries without an exclusion remain valid; new authoring
+   must include one.
    Each positive case must be supported by distinctive task capability hints (not just the
    lesson title, generic QA words, or the issue number); include real negative
    scenarios in the independent qualification. A checked `Surface Before Work?`
