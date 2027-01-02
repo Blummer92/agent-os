@@ -1,0 +1,58 @@
+name: Agent OS PR history review
+
+# Advisory only. Not a required check, selects no lesson and grants no authority.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-pr-history-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  history:
+    name: Related PR history (advisory)
+    # Preserve the same-repository scope and run only the trusted main workflow.
+    if: github.ref == 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # Comment postback needs both write scopes, as the CKR6 result job does.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out trusted default-branch code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Install existing Agent OS runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+
+      - name: Post related history for this pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -m agent_os_execution_service.pr_history_review \
+            --pr "$PR_NUMBER" --head "$HEAD_SHA" --publish --wait-minutes 35

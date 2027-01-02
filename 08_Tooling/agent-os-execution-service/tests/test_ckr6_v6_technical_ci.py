@@ -186,3 +186,16 @@ def test_technical_ci_rejects_boolean_readback_run_identity():
     p = FakeGithub()
     p.read_workflow_run = lambda _run_id: {**p.run, "id": True}
     assert observe(p)["runs"] == []
+
+
+def test_ci_keeps_a_run_whose_skipped_job_has_an_unexpanded_name():
+    """Live validation runs carry a skipped job still named by its expression."""
+    p = FakeGithub()
+    skipped = {**p.job, "id": 91235, "conclusion": "skipped",
+               "name": "github.event_name == 'schedule' && 'not needed' || 'Run aggregate validation'"}
+    p.list_run_jobs = lambda _run_id: [dict(p.job), skipped]
+    result = observe(p)
+    assert result["runs"][0]["job_count"] == 2
+    assert result["runs"][0]["skipped_jobs"] == 1
+    text = "\n".join(bridge._technical_ci_lines(result, expected_head=HEAD, expected_pr=4339))
+    assert "/actions/runs/81234" in text and "schedule" not in text

@@ -243,9 +243,25 @@ def _checked(proposal: Proposal) -> str:
 
 def draft(pr: int, value: dict) -> str | None:
     """Comment text for one finding, or None when CKR5 finds nothing reusable."""
+    _require_shape(value)
+    _require_ready(pr, value["head_sha"])
+    proposal = candidate_proposal(pr, value)
+    return None if proposal is None else _checked(proposal)
+
+
+def _require_shape(value: object) -> None:
     if type(value) is not dict or set(value) != {"head_sha", "candidate", "metadata", "evidence"}:
         raise WriteBlocked("lesson-evidence-invalid")
-    _require_ready(pr, value["head_sha"])
+
+
+def candidate_proposal(pr: int, value: dict) -> Proposal | None:
+    """Validate one finding without asking the owner anything.
+
+    This works on a Draft PR so a candidate can be shown before it is Ready. It
+    renders no decision commands and posts nothing; ``draft`` remains the only
+    way to ask for approval.
+    """
+    _require_shape(value)
     from agent_os_execution_service.lesson_learning_loop import capture_lesson_candidate
 
     lesson = capture_lesson_candidate(value["candidate"])["lesson_proposal"]
@@ -258,7 +274,8 @@ def draft(pr: int, value: dict) -> str | None:
     proposal = _build(pr, value["head_sha"], value["evidence"], {**entry["properties"], **value["metadata"]})
     if proposal.evidence["fix_commit"] not in {row["sha"] for row in _pages(f"/pulls/{pr}/commits")}:
         raise WriteBlocked("lesson-evidence-invalid")
-    return _checked(proposal)
+    _checked(proposal)
+    return proposal
 
 
 def revise(pr: int, digest: str) -> str:

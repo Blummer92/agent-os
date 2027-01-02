@@ -1,0 +1,147 @@
+# Independent, read-only, exact-head qualification of the concrete #4546 QA fixes.
+# Every finding has a disjoint target manifest and its own artifact.
+# Unimplemented architecture proposals cannot be counted as mutation kills.
+name: PR4546 QA finding-by-finding mutmut
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_repair_review.py'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pr_history_review.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr6_repair_review.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_pr_history_review.py'
+      - 'scripts/quality_ci/pr4546_findings_mutmut.py'
+      - 'tests/quality_ci/test_pr4546_findings_mutmut.py'
+      - '.github/workflows/pr4546-findings-mutmut.yml'
+permissions:
+  contents: read
+concurrency:
+  group: pr4546-findings-mutmut-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4546 ${{ matrix.finding }} exact-head mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        finding: [f01-test-claims, f02-diff-integrity, f03-missing-history, f04-refresh-safety, f05-history-accuracy, f06-privacy, f07-independent-qa, f08-duplicate-publish, f09-review-evidence]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      FINDING: ${{ matrix.finding }}
+      CAMPAIGN: ckr6-pr4546-${{ matrix.finding }}
+      LANE: positive
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up pinned Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install canonical harness and run scope qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_pr4546_findings_mutmut.py
+          mutmut --version
+      - name: Prepare exact-head canonical and isolated baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/pr4546-$FINDING"
+          evidence="$RUNNER_TEMP/pr4546-$FINDING-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python -m scripts.quality_ci.pr4546_findings_mutmut prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs "${tests[@]}" --junitxml="$evidence/canonical.xml" \
+            > "$evidence/canonical.log" 2>&1 || {
+              tail -n 100 "$evidence/canonical.log"
+              exit 1
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs "${tests[@]}" --junitxml="$evidence/isolated.xml"
+          ) > "$evidence/isolated.log" 2>&1 || {
+            tail -n 100 "$evidence/isolated.log"
+            exit 1
+          }
+          python -m scripts.quality_ci.pr4546_findings_mutmut verify-baselines --evidence "$evidence"
+      - name: Run real finding-scoped mutmut
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          export SCRATCH
+          timeout --signal=INT --kill-after=20s 36m mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo 'Mutmut incomplete: timeout or execution failure, not a kill.'
+              tail -n 80 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Report every scoped mutant and retain survivor diffs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants" || exit 1
+          cd "$SCRATCH"
+          PYTHONPATH="$GITHUB_WORKSPACE" python -m scripts.quality_ci.pr4546_findings_mutmut report --evidence "$EVIDENCE"
+      - name: Independently replay all claimed kills and all survivors
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$EVIDENCE/summary.json"
+          timeout --signal=INT --kill-after=25s 21m \
+            python -m scripts.quality_ci.pr4546_findings_mutmut replay \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Enforce verified zero survivor inventory
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          e=Path(os.environ['EVIDENCE'])
+          s=json.loads((e/'summary.json').read_text())
+          assert s['head']==os.environ['EXPECTED_HEAD']
+          assert s['campaign']==os.environ['CAMPAIGN']
+          assert s['reported_target_results']>0
+          assert s['states'].get('survived',0)==0, s['findings']
+          assert s.get('independently_verified_assertion_kills',0)==s['states'].get('killed',0)
+          assert s.get('independent_kill_replay_total',0)==s['states'].get('killed',0)
+          assert (e/'direct-survivor-replay.json').is_file()
+          print('PR4546_VERIFIED_ALL_SELECTED_KILLED',os.environ['FINDING'],s['states']['killed'])
+          PY
+      - name: Preserve per-mutant results and canonical/isolated/replay evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: pr4546-${{ matrix.finding }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/pr4546-${{ matrix.finding }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
