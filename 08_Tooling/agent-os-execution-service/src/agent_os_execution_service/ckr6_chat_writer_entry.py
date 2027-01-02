@@ -641,19 +641,8 @@ def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
     return FileTaskRequestJournal(chosen, task_id="chat-writer-entry")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Guarded CLI host entry (``agent-os-ckr6-chat-entry``).
-
-    Posts a real owner request comment, so it refuses unless
-    ``--confirm-pr`` repeats the PR number. The owner token comes from the
-    existing transport environment source; no credential is printed. Output
-    is the JSON handoff (selector + guidance digests, never lesson text).
-    Unless resuming by request ID, a durable request journal (see
-    :func:`_cli_journal`) makes replay idempotent: a second invocation for
-    the same task resumes the recorded request and never reposts. An
-    untrusted or unavailable journal blocks before any transport use.
-    """
-    parser = argparse.ArgumentParser(prog="agent-os-ckr6-chat-entry")
+def add_chat_entry_arguments(parser: argparse.ArgumentParser) -> None:
+    """Reuse this host-entry contract in the existing hosted writer CLI."""
     parser.add_argument("--calling-agent", required=True,
                         choices=sorted(CALLING_AGENTS))
     parser.add_argument("--pr-number", type=int, required=True)
@@ -665,7 +654,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--request-journal-dir",
                         help="durable request journal directory "
                              f"(default: ${_JOURNAL_ENV} or XDG state dir)")
-    args = parser.parse_args(argv)
+
+
+def run_chat_entry_arguments(args: argparse.Namespace) -> int:
+    """One confirmed, durable chat entry operation; no new coding writer."""
     if args.confirm_pr != args.pr_number:
         print(json.dumps({"state": "blocked",
                           "reason": "confirm-pr-mismatch"}, sort_keys=True))
@@ -695,6 +687,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(json.dumps(handoff.to_dict(), sort_keys=True))
     return 0 if handoff.state == "ready" else 2
 
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Compatibility entrypoint: shares the hosted writer's chat entry contract."""
+    parser = argparse.ArgumentParser(prog="agent-os-ckr6-chat-entry")
+    add_chat_entry_arguments(parser)
+    return run_chat_entry_arguments(parser.parse_args(argv))
 
 if __name__ == "__main__":
     sys.exit(main())
