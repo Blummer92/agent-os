@@ -204,6 +204,28 @@ def test_provider_preflight_reuses_readiness_refusals(monkeypatch, env, status):
     assert str(err.value) == status
 
 
+@pytest.mark.parametrize("env,status", [
+    ({"CKR4_MODEL_API_KEY": "k"}, "hosted-writer-disabled"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "true",
+      "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED": "true",
+      "CKR4_MODEL_API_KEY": "k"}, "hosted-writer-protected-lane-selected"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "true"},
+     "hosted-writer-provider-credential-missing"),
+    ({"AGENT_OS_CKR6_HOSTED_WRITER_ENABLED": "invalid",
+      "CKR4_MODEL_API_KEY": "k"}, "hosted-writer-readiness-input-invalid"),
+])
+def test_coding_reuses_readiness_before_any_external_read(monkeypatch, env, status):
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
+    monkeypatch.setattr(hosted, "_revalidated",
+                        lambda *_args: pytest.fail("ineligible coding reached evidence reads"))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(hosted.HostedWriterBlocked) as err:
+        hosted._cli_code_inner(argparse.Namespace())
+    assert str(err.value) == status
+
+
 def test_blank_credentials_missing_in_readiness_and_preflight(monkeypatch):
     monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "   ")
@@ -261,10 +283,13 @@ def test_workflow_consumes_readiness_cli_single_source():
     assert "ckr6_actions_hosted_writer preflight" in sections["hosted-preflight"]
     preflight_step = sections["hosted-preflight"].split(
         "- name: Validate provider CLI before claim", 1)[1]
+    coding_step = sections["hosted-coding"].split(
+        "- name: Run writer (provider holds no GitHub write or Notion token)", 1)[1]
     for key in ("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED",
                 "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED",
                 "AGENT_OS_CKR6_REPAIR_ATTEMPT"):
         assert key in preflight_step.split("python -m ", 1)[0]
+        assert key in coding_step.split("python -m ", 1)[0]
 
 
 def test_readiness_exact_shape_and_defaults():
