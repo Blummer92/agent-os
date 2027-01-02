@@ -1462,12 +1462,16 @@ _CASE_APOSTROPHES = str.maketrans({char: "'" for char in "‘’ʼ"})
 # a veto and stays valid.
 _CASE_EMBEDDED_VETO = re.compile(
     r"\b(?:not for|do not apply|does not apply|not applicable"
-    r"|doesn't apply|isn't applicable|not (?:intended|meant|suitable) for"
-    r"|no application to)\b"
-    r"|\b(?:never|(?:do|must|should|shall) not|don't)\s+(?:apply|run|use|for|to)\b"
+    r"|doesn't apply|isn't applicable|not (?:intended|meant|suitable|required) for"
+    r"|not relevant to|no application to|out of scope|non-applicable"
+    r"|(?:forbidden|prohibited) for)\b"
+    r"|\b(?:never|(?:do|must|should|shall) not|don't|shouldn't|mustn't|wouldn't)"
+    r"\s+(?:apply|run|use|for|to)\b"
     r"|\bexcludes\b"
-    r"|(?:^|[,;:(\[\"'—–/.!?-]\s*)(?:exclude|avoid|not apply"
+    r"|(?:^|[,;:(\[\"'“”‘’•*—–/.!?-]\s*|\b(?:but|and)\s+)"
+    r"(?:exclude|avoid|not apply|excluding|avoiding|skipping"
     r"|skip|omit|forbid|prohibit|refrain|unsuitable|inapplicable|irrelevant"
+    r"|except|other than|apart from|aside from"
     r"|(?:cannot|can't|won't)\s+(?:apply|run|use|for|to))\b"
 )
 # CKR2 treats a path-shaped clause as file scope, never as the positive
