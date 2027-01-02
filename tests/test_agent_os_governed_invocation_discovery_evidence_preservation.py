@@ -54,7 +54,7 @@ def test_gce_dispatch_is_absent_and_discovery_keeps_its_own_result() -> None:
 
 def test_artifact_upload_publishes_the_preserved_payload() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    block = _step_block(text, ARTIFACT_STEP, "Post Authenticate bounded Agent OS transport")
+    block = text.split(f"- name: {ARTIFACT_STEP}", 1)[1].split("\n  refresh_pr:", 1)[0]
     # The ingress artifact uploads every JSON in the evidence dir, so the
     # preserved file is published without naming it explicitly.
     assert "agent-os-ingress/*.json" in block
@@ -71,7 +71,7 @@ def test_summary_surfaces_the_preserved_payload() -> None:
 
 def test_discovery_routing_condition_requires_its_own_envelope() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    block = _step_block(text, DISCOVERY_STEP, "Authenticate bounded Agent OS transport")
+    block = _step_block(text, DISCOVERY_STEP, SUMMARY_STEP)
     assert "steps.transport.outputs.is_discovery == 'true'" in block
     assert "steps.route.outputs.preferred == 'codespaces'" in block
     assert "steps.transport.outputs.accepted == 'true'" in block
