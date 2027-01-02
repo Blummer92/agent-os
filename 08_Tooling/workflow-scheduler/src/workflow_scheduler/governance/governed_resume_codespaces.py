@@ -114,13 +114,8 @@ def _valid_ingress(ingress: IssueCommentIngressResult) -> bool:
             getattr(ingress, item.name) is None
             for item in fields(ingress)
             if item.init and (
-                (item.name.endswith("_or_none") and item.name not in (
-                    "handoff_id_or_none", "logical_trigger_id_or_none"
-                ))
-                or item.name.startswith((
-                    "ready_admission_", "merge_admission_", "draft_validation_",
-                    "ready_recovery_",
-                ))
+                item.name.endswith("_or_none")
+                and item.name not in ("handoff_id_or_none", "logical_trigger_id_or_none")
             )
         )
     )
