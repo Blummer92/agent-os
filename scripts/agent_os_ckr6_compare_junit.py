@@ -172,6 +172,47 @@ def _production_connection_moves() -> dict[str, str]:
 
 _PRODUCTION_CONNECTION_MOVES = _production_connection_moves()
 
+# PR #4584: split three large test modules without retiring any test.
+# Read only exact source-declared functions; old modules must not duplicate them.
+def _focused_test_split_moves() -> dict[str, str]:
+    import ast
+
+    directory = (Path(__file__).resolve().parents[1] /
+                 "08_Tooling/agent-os-execution-service/tests")
+    splits = (
+        ("test_ckr6_actions_hosted_writer",
+         "test_ckr6_actions_hosted_writer_repair_contracts", 85),
+        ("test_ckr6_assignment_completion",
+         "test_ckr6_assignment_completion_terminal", 12),
+        ("test_ckr6_chat_writer_retrieval",
+         "test_ckr6_chat_writer_binding_contracts", 10),
+    )
+    moves: dict[str, str] = {}
+    for original, moved, expected in splits:
+        def tests_in(stem: str) -> list[str]:
+            tree = ast.parse((directory / (stem + ".py")).read_text(encoding="utf-8"))
+            return [node.name for node in tree.body
+                    if isinstance(node, ast.FunctionDef)
+                    and node.name.startswith("test_")]
+
+        before, after = tests_in(original), tests_in(moved)
+        if (len(after) != expected or len(set(after)) != expected
+                or set(before).intersection(after)):
+            raise ValueError("ckr6-split-test-identity-mismatch")
+        for test in after:
+            moves[_T + original + "::" + test] = _T + moved + "::" + test
+    if len(moves) != 107:
+        raise ValueError("ckr6-split-test-count-mismatch")
+    return moves
+
+
+_FOCUSED_SPLIT_MOVES = _focused_test_split_moves()
+# Historic approved migrations may target a now-split module.
+REVIEWED_TEST_MIGRATIONS = {
+    old: _FOCUSED_SPLIT_MOVES.get(new, new)
+    for old, new in REVIEWED_TEST_MIGRATIONS.items()
+}
+
 REVIEWED_TEST_RETIREMENTS = frozenset({
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[False]",
     _T + "test_ckr6_authorized_head_contract::test_keeps_typed_protected_source_stop_reason[True]",
@@ -221,7 +262,8 @@ def compare(baseline: str, candidate: str) -> dict[str, object]:
     # Exact source-name moves preserve parametrized IDs (e.g. [restart]).
     # Only a present, passing replacement of the same test is accepted.
     for previous, replacement in (*_AUTONOMY_MOVES.items(),
-                                  *_PRODUCTION_CONNECTION_MOVES.items()):
+                                  *_PRODUCTION_CONNECTION_MOVES.items(),
+                                  *_FOCUSED_SPLIT_MOVES.items()):
         for old_id in tuple(missing):
             if old_id != previous and not old_id.startswith(previous + "["):
                 continue
