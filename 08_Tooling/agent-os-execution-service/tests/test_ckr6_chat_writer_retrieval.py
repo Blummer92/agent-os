@@ -380,8 +380,8 @@ def test_sufficient_without_guidance_digest_refuses():
         start(world)
 
 
-def _cli(monkeypatch, world, journal_dir, *extra):
-    """Run the CLI main() against the fake world with bounded polling."""
+def _cli(monkeypatch, world, journal_dir, *extra, use_hosted=False):
+    """Exercise either CLI alias against the same bounded host-entry operation."""
     from agent_os_execution_service import ckr6_chat_writer_entry as entry_module
 
     seen = {}
@@ -400,14 +400,23 @@ def _cli(monkeypatch, world, journal_dir, *extra):
             "--confirm-pr", str(PR), "--linked-issue-number", str(ISSUE),
             "--head-sha", HEAD, "--task-summary", "Repair the retrieval seam.",
             "--request-journal-dir", str(journal_dir), *extra]
+    if use_hosted:
+        from agent_os_execution_service import ckr6_actions_hosted_writer as hosted
+        return hosted.main(["chat-entry", *argv]), seen
     return entry_module.main(argv), seen
 
 
-def test_cli_replay_uses_durable_journal_and_posts_once(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("first_hosted,second_hosted", [
+    (False, False), (False, True), (True, False),
+])
+def test_cli_replay_uses_durable_journal_and_posts_once(
+        tmp_path, monkeypatch, capsys, first_hosted, second_hosted):
     world = World()
     journal_dir = tmp_path / "journal"
-    first_rc, first_seen = _cli(monkeypatch, world, journal_dir)
-    second_rc, second_seen = _cli(monkeypatch, world, journal_dir)
+    first_rc, first_seen = _cli(monkeypatch, world, journal_dir,
+                                use_hosted=first_hosted)
+    second_rc, second_seen = _cli(monkeypatch, world, journal_dir,
+                                  use_hosted=second_hosted)
     assert (first_rc, second_rc) == (0, 0)
     assert world.posts == 1
     from agent_os_execution_service.ckr6_production.journal import (
@@ -420,11 +429,17 @@ def test_cli_replay_uses_durable_journal_and_posts_once(tmp_path, monkeypatch, c
     assert states == ["ready", "ready"]
 
 
-def test_cli_pending_replay_resumes_without_reposting(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("first_hosted,second_hosted", [
+    (False, False), (False, True), (True, False),
+])
+def test_cli_pending_replay_resumes_without_reposting(
+        tmp_path, monkeypatch, capsys, first_hosted, second_hosted):
     world = World(auto_result=False)
     journal_dir = tmp_path / "journal"
-    first_rc, _ = _cli(monkeypatch, world, journal_dir)
-    second_rc, _ = _cli(monkeypatch, world, journal_dir)
+    first_rc, _ = _cli(monkeypatch, world, journal_dir,
+                       use_hosted=first_hosted)
+    second_rc, _ = _cli(monkeypatch, world, journal_dir,
+                        use_hosted=second_hosted)
     assert (first_rc, second_rc) == (2, 2)
     assert world.posts == 1
     handoffs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
