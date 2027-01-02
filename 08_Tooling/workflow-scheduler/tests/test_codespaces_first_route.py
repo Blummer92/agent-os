@@ -35,6 +35,13 @@ def test_dev_validation_and_diagnostic_prefer_codespaces() -> None:
         assert route["gce_fallback_allowed"] is False
 
 
+def test_governed_resume_routes_to_codespaces_without_gce_fallback() -> None:
+    route = resolve_ingress_route(_transport("accepted-envelope"))
+    assert route["preferred"] == "codespaces"
+    assert route["gce_fallback_allowed"] is False
+    assert route["reason_codes"] == ["codespaces-first-ordinary-operation"]
+
+
 def test_legacy_gce_envelopes_fail_closed_without_implicit_codespaces_execution() -> None:
     # A Codespace can run code, but these operations lack a qualified
     # consumer for their host-specific identity and lease contracts.
@@ -44,7 +51,6 @@ def test_legacy_gce_envelopes_fail_closed_without_implicit_codespaces_execution(
         "accepted-first-publication-activation-envelope": "publication-activation-gce-route-retired",
         "accepted-ppux-projection-envelope": "ppux-projection-codespaces-unqualified",
         "accepted-notion-read-envelope": "notion-read-separate-hosted-workflow",
-        "accepted-envelope": "governed-resume-codespaces-unqualified",
     }
     for reason, expected_code in cases.items():
         route = resolve_ingress_route(_transport(reason))
@@ -54,7 +60,7 @@ def test_legacy_gce_envelopes_fail_closed_without_implicit_codespaces_execution(
 
 
 def test_legacy_gce_envelope_never_acquires_a_route_by_changing_status() -> None:
-    for reason in ("accepted-envelope", "accepted-ppux-projection-envelope"):
+    for reason in ("accepted-ppux-projection-envelope", "accepted-runtime-inspection-envelope"):
         for status in ("blocked", "ignored", "rejected"):
             route = resolve_ingress_route(_transport(reason, status))
             assert route["preferred"] == "none"
