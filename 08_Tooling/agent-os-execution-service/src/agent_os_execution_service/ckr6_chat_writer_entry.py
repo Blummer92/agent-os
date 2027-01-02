@@ -17,7 +17,6 @@ module, is the authority boundary.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
@@ -642,58 +641,14 @@ def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
     return FileTaskRequestJournal(chosen, task_id="chat-writer-entry")
 
 
-def add_chat_entry_arguments(parser: argparse.ArgumentParser) -> None:
-    """Reuse this host-entry contract in the existing hosted writer CLI."""
-    parser.add_argument("--calling-agent", required=True,
-                        choices=sorted(CALLING_AGENTS))
-    parser.add_argument("--pr-number", type=int, required=True)
-    parser.add_argument("--confirm-pr", type=int)
-    parser.add_argument("--linked-issue-number", type=int, required=True)
-    parser.add_argument("--head-sha", required=True)
-    parser.add_argument("--task-summary", required=True)
-    parser.add_argument("--resume-request-comment-id", type=int)
-    parser.add_argument("--request-journal-dir",
-                        help="durable request journal directory "
-                             f"(default: ${_JOURNAL_ENV} or XDG state dir)")
-
-
-def run_chat_entry_arguments(args: argparse.Namespace) -> int:
-    """One confirmed, durable chat entry operation; no new coding writer."""
-    if args.confirm_pr != args.pr_number:
-        print(json.dumps({"state": "blocked",
-                          "reason": "confirm-pr-mismatch"}, sort_keys=True))
-        return 1
-    journal = None
-    if args.resume_request_comment_id is None:
-        try:
-            journal = _cli_journal(args.request_journal_dir)
-        except (JournalUnavailable, ValueError):
-            print(json.dumps({"state": "blocked",
-                              "reason": "chat-writer-journal-unavailable"},
-                             sort_keys=True))
-            return 1
-    try:
-        handoff = start_chat_coding_task(
-            calling_agent=args.calling_agent, pr_number=args.pr_number,
-            linked_issue_number=args.linked_issue_number,
-            head_sha=args.head_sha, task_summary=args.task_summary,
-            transport=default_transport(),
-            request_journal=journal,
-            resume_request_comment_id=args.resume_request_comment_id,
-        )
-    except ChatWriterEntryBlocked as exc:
-        print(json.dumps({"state": "blocked", "reason": str(exc)},
-                         sort_keys=True))
-        return 1
-    print(json.dumps(handoff.to_dict(), sort_keys=True))
-    return 0 if handoff.state == "ready" else 2
-
-
 def main(argv: Sequence[str] | None = None) -> int:
-    """Compatibility entrypoint: shares the hosted writer's chat entry contract."""
-    parser = argparse.ArgumentParser(prog="agent-os-ckr6-chat-entry")
-    add_chat_entry_arguments(parser)
-    return run_chat_entry_arguments(parser.parse_args(argv))
+    """Compatibility alias into the existing hosted writer CLI."""
+    from .ckr6_actions_hosted_writer import main as hosted_cli
+
+    return hosted_cli(
+        ["chat-entry", *(sys.argv[1:] if argv is None else argv)],
+        legacy_chat_entry=True,
+    )
 
 if __name__ == "__main__":
     sys.exit(main())
