@@ -67,6 +67,16 @@ jobs:
           python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
           python -m pytest -q tests/quality_ci/test_pr4581_codespaces_mutmut.py
           mutmut --version
+      - name: Run full affected source-tree tests before mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_codespaces_first_route.py \
+            08_Tooling/workflow-scheduler/tests/test_github_issue_comment_ingress.py \
+            08_Tooling/workflow-scheduler/tests/test_governed_resume_codespaces.py \
+            08_Tooling/workflow-scheduler/tests/test_dev_validation_codespaces.py \
+            tests/test_agent_os_architecture_live.py
       - name: Prepare independent lane and canonical/isolated baseline
         shell: bash
         run: |

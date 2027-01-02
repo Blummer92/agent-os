@@ -12,7 +12,9 @@ TESTS = [
     SERVICE + "/tests/test_codespaces_first_route.py",
     SERVICE + "/tests/test_github_issue_comment_ingress.py",
     SERVICE + "/tests/test_governed_resume_codespaces.py",
-    SERVICE + "/tests/test_dev_validation_codespaces.py",
+    # The dev-validation suite checks physical source-tree packaging that
+    # cannot be reproduced under the canonical mutmut scratch projection.
+    # Run the whole suite separately as the real-source baseline in CI.
 ]
 CAMPAIGN = {
     "positive": {
