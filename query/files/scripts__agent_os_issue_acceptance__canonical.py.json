@@ -1,9 +1,9 @@
 {
- "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+ "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
  "file": "scripts/agent_os_issue_acceptance/canonical.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/canonical.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/canonical.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 535,
@@ -19,57 +19,57 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._decode_transport_payload",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L535"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L535"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._digest",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L173"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_batch_planning_result",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L354"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L354"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_handoff_validation_result",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L690"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L690"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L211"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_scheduler_planning_handoff",
      "target": "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L504"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L504"
     }
    ],
    "incoming_not_shown": 0,
@@ -81,7 +81,7 @@
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/scripts/agent_os_issue_acceptance/canonical.py#L20"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/scripts/agent_os_issue_acceptance/canonical.py#L20"
   }
  ]
 }

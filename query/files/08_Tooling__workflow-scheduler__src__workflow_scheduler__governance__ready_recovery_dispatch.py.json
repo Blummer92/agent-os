@@ -1,9 +1,9 @@
 {
- "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+ "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,155 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L100"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 512,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_pull_request",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L512"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L134"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "PullRequestState",
+   "line": 62,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L62"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L108"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 546,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.list_recovery_dispatch_runs",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L546"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 232,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L232"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 439,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L439"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 208,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L208"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "WorkflowRunSummary",
+   "line": 73,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L73"
   },
   {
    "fields": [],
@@ -36,56 +172,56 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L104"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 359,
+     "line": 528,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L359"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L528"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 132,
+     "line": 174,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L174"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "SourceRunState",
-   "line": 54,
+   "line": 84,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L54"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L84"
   },
   {
    "fields": [],
@@ -93,35 +229,84 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 328,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L328"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "DispatchClient",
-   "line": 67,
-   "outgoing": [
+   "line": 97,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
+   "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
-     "target": "workflow_scheduler.governance._validation_dispatch.DispatchClientBase",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 364,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L364"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "get_pull_request",
+   "line": 100,
+   "outgoing": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L100"
     }
    ],
    "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+   "parameters": [
+    "pr_number"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L100"
   },
   {
    "fields": [],
@@ -129,24 +314,35 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_main_head_sha",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_main_head_sha",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 371,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_main_head_sha",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L371"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_main_head_sha",
-   "line": 69,
+   "line": 102,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L69"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L102"
   },
   {
    "fields": [],
@@ -154,37 +350,48 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 389,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L389"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_source_run",
-   "line": 71,
+   "line": 104,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L104"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L71"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L104"
   },
   {
    "fields": [],
@@ -192,24 +399,35 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_validation_workflow_id",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_validation_workflow_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 390,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_validation_workflow_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L390"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_validation_workflow_id",
-   "line": 73,
+   "line": 106,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L73"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L106"
   },
   {
    "fields": [],
@@ -217,35 +435,46 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 406,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L406"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "list_recovery_dispatch_runs",
-   "line": 75,
+   "line": 108,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
-     "target": "workflow_scheduler.governance._validation_dispatch.WorkflowRunSummary",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L108"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L75"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L108"
   },
   {
    "fields": [],
@@ -253,20 +482,31 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.create_recovery_dispatch",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.create_recovery_dispatch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L97"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 424,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.create_recovery_dispatch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L424"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "create_recovery_dispatch",
-   "line": 77,
+   "line": 110,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -278,7 +518,7 @@
     "pr_number",
     "source_validation_run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L77"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L110"
   },
   {
    "fields": [],
@@ -286,38 +526,38 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_run_title",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_run_title",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 282,
+     "line": 404,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_run_title",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L282"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L404"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "recovery_run_title",
-   "line": 90,
+   "line": 123,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "expected_head_sha",
     "pr_number"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L90"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L123"
   },
   {
    "fields": [],
@@ -325,53 +565,42 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 253,
+     "line": 375,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L253"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L375"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "verify_pr_state",
-   "line": 100,
+   "line": 133,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 101,
+     "line": 134,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
-     "target": "workflow_scheduler.governance._validation_dispatch.PullRequestState",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L101"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 117,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
-     "target": "workflow_scheduler.governance._validation_dispatch.pr_state_reasons",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L134"
     }
    ],
    "outgoing_not_shown": 0,
@@ -384,7 +613,7 @@
     "pr_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L100"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L133"
   },
   {
    "fields": [],
@@ -392,53 +621,42 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 394,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L394"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "verify_source_run",
-   "line": 131,
+   "line": 173,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 145,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
-     "target": "workflow_scheduler.governance._validation_dispatch.reason_codes",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L145"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 132,
+     "line": 174,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L174"
     }
    ],
    "outgoing_not_shown": 0,
@@ -448,7 +666,7 @@
     "pr_number",
     "source"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L131"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L173"
   },
   {
    "fields": [],
@@ -456,53 +674,42 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 410,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L410"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "select_duplicate_run",
-   "line": 165,
+   "line": 207,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 166,
+     "line": 208,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
-     "target": "workflow_scheduler.governance._validation_dispatch.WorkflowRunSummary",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L166"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 175,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
-     "target": "workflow_scheduler.governance._validation_dispatch.select_duplicate_run",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L208"
     }
    ],
    "outgoing_not_shown": 0,
@@ -510,7 +717,7 @@
     "runs",
     "title"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L165"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L207"
   },
   {
    "fields": [],
@@ -518,42 +725,42 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 304,
+     "line": 447,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L304"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L447"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "correlate_run",
-   "line": 178,
+   "line": 231,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 180,
+     "line": 232,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
-     "target": "workflow_scheduler.governance._validation_dispatch.correlate_run",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L232"
     }
    ],
    "outgoing_not_shown": 0,
@@ -564,7 +771,7 @@
     "runs",
     "title"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L178"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L231"
   },
   {
    "fields": [],
@@ -572,37 +779,37 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._receipt_core",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._receipt_core",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 195,
+     "line": 272,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._receipt_core",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L272"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_receipt_core",
-   "line": 183,
+   "line": 260,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "receipt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L183"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L260"
   },
   {
    "fields": [],
@@ -610,49 +817,49 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 223,
+     "line": 308,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L223"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L308"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "compute_receipt_id",
-   "line": 187,
+   "line": 264,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 195,
+     "line": 272,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._receipt_core",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L272"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "receipt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L187"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L264"
   },
   {
    "fields": [],
@@ -660,61 +867,49 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 230,
+     "line": 338,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L338"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 417,
+     "line": 614,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L417"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L614"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_base_receipt",
-   "line": 201,
-   "outgoing": [
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 202,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
-     "target": "workflow_scheduler.governance._validation_dispatch.base_receipt",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L202"
-    }
-   ],
+   "line": 276,
+   "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "ingress_run_id",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L201"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L276"
   },
   {
    "fields": [],
@@ -722,60 +917,99 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 238,
+     "line": 351,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L351"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 419,
+     "line": 616,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L419"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L616"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_finalize_receipt",
-   "line": 222,
+   "line": 307,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 223,
+     "line": 308,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.compute_receipt_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L223"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L308"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "receipt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L222"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L307"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch._failure_reasons",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._failure_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 366,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._failure_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L366"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_failure_reasons",
+   "line": 312,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "code",
+    "exc"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L312"
   },
   {
    "fields": [],
@@ -783,163 +1017,207 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 421,
+     "line": 620,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L421"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L620"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "execute_dispatch",
-   "line": 227,
+   "line": 326,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 235,
+     "line": 328,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.admit_transport",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L328"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 288,
+     "line": 424,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.dispatch_and_correlate",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.create_recovery_dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L288"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L424"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 251,
+     "line": 371,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.failure_reasons",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_main_head_sha",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L371"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 283,
+     "line": 364,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.list_prior_runs",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_pull_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L283"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L364"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 245,
+     "line": 389,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.lookup_pull_request",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_source_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L245"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L389"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 230,
+     "line": 390,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.get_validation_workflow_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L390"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 406,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.DispatchClient.list_recovery_dispatch_runs",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L406"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 439,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L439"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L338"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 238,
+     "line": 366,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._failure_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L366"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 351,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L351"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 304,
+     "line": 447,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.correlate_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L304"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L447"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 282,
+     "line": 404,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_run_title",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L282"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L404"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 410,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.select_duplicate_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L410"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 253,
+     "line": 375,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_pr_state",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L253"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L375"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 394,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.verify_source_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L394"
     }
    ],
    "outgoing_not_shown": 0,
@@ -952,7 +1230,7 @@
     "sleeper",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L227"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L326"
   },
   {
    "fields": [],
@@ -960,31 +1238,31 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_dispatch_inputs",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_dispatch_inputs",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 394,
+     "line": 576,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_dispatch_inputs",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L394"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L576"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "recovery_dispatch_inputs",
-   "line": 319,
+   "line": 472,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -996,54 +1274,124 @@
     "pr_number",
     "source_validation_run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L319"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L472"
   },
   {
-   "fields": [],
+   "fields": [
+    "_repo",
+    "_workflow"
+   ],
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 420,
+     "line": 619,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L420"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L619"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "_PyGithubClient",
-   "line": 348,
-   "outgoing": [
+   "line": 501,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.__init__",
+   "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L619"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 504,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "repository",
+    "token"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L504"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_pull_request",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_pull_request",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "get_pull_request",
+   "line": 510,
+   "outgoing": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 512,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_pull_request",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.PullRequestState",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L512"
     }
    ],
    "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+   "parameters": [
+    "pr_number"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L510"
   },
   {
    "fields": [],
@@ -1051,35 +1399,24 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_main_head_sha",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_main_head_sha",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_main_head_sha",
-   "line": 353,
-   "outgoing": [
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_main_head_sha",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L353"
-    }
-   ],
+   "line": 522,
+   "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L353"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L522"
   },
   {
    "fields": [],
@@ -1087,48 +1424,38 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_source_run",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_source_run",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_source_run",
-   "line": 356,
+   "line": 525,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_source_run",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L356"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 359,
+     "line": 528,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_source_run",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.SourceRunState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L359"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L528"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L356"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L525"
   },
   {
    "fields": [],
@@ -1136,35 +1463,24 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_validation_workflow_id",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_validation_workflow_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "get_validation_workflow_id",
-   "line": 372,
-   "outgoing": [
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.get_validation_workflow_id",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L372"
-    }
-   ],
+   "line": 541,
+   "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L372"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L541"
   },
   {
    "fields": [],
@@ -1172,46 +1488,36 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.list_recovery_dispatch_runs",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.list_recovery_dispatch_runs",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "list_recovery_dispatch_runs",
-   "line": 375,
+   "line": 544,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 376,
+     "line": 546,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.list_recovery_dispatch_runs",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient.list_dispatch_runs",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch.WorkflowRunSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L376"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.list_recovery_dispatch_runs",
-     "target": "workflow_scheduler.governance._validation_dispatch.WorkflowRunSummary",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L375"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L546"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L375"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L544"
   },
   {
    "fields": [],
@@ -1219,52 +1525,31 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L348"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L501"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "create_recovery_dispatch",
-   "line": 380,
+   "line": 563,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.ValidationWorkflowClient",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L380"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 391,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
-     "target": "workflow_scheduler.governance._validation_dispatch.create_dispatch_or_raise",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L391"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 394,
+     "line": 576,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.create_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.recovery_dispatch_inputs",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L394"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L576"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1277,7 +1562,46 @@
     "pr_number",
     "source_validation_run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L380"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L563"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "id": "workflow_scheduler.governance.ready_recovery_dispatch._write_json",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._write_json",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 616,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L616"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_write_json",
+   "line": 590,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L590"
   },
   {
    "fields": [],
@@ -1285,124 +1609,113 @@
    "id": "workflow_scheduler.governance.ready_recovery_dispatch.main",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1467,
+     "line": 1480,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/.github/workflows/agent-os-governed-invocation.yml#L1467"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/.github/workflows/agent-os-governed-invocation.yml#L1480"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "main",
-   "line": 406,
+   "line": 598,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 409,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
-     "target": "workflow_scheduler.governance._validation_dispatch.dispatch_parser",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L409"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 419,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
-     "target": "workflow_scheduler.governance._validation_dispatch.emit_receipt",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L419"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 411,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
-     "target": "workflow_scheduler.governance._validation_dispatch.load_transport_token",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L411"
-    },
-    {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 420,
+     "line": 619,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L420"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L619"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 417,
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._PyGithubClient.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L619"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 614,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._base_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L417"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L614"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 419,
+     "line": 616,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch._finalize_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L419"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L616"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 421,
+     "line": 616,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
+     "target": "workflow_scheduler.governance.ready_recovery_dispatch._write_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L616"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 620,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.ready_recovery_dispatch.main",
      "target": "workflow_scheduler.governance.ready_recovery_dispatch.execute_dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L421"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L620"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L406"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py#L598"
   }
  ]
 }

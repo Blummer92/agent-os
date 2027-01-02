@@ -1,9 +1,9 @@
 {
- "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+ "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,94 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+  },
+  {
+   "fields": [
+    "code"
+   ],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+   "id": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 192,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L192"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 476,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L476"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "_PortUnavailable",
+   "line": 34,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L34"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+   "id": "agent_os_execution_service.ckr6_production.learning._PortUnavailable.__init__",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 192,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L192"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L34"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 37,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "code"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L37"
   },
   {
    "fields": [],
@@ -25,37 +112,37 @@
    "id": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning",
      "target": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 317,
+     "line": 409,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L409"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "lesson_decision",
-   "line": 33,
+   "line": 42,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "qualified"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L33"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L42"
   },
   {
    "fields": [],
@@ -63,7 +150,7 @@
    "id": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -71,20 +158,20 @@
      "source": "agent_os_execution_service.ckr6_applied_evidence.qa_verdict_from_outcome",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_applied_evidence.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_applied_evidence.py#L211"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.assignment_completion.AssignmentCompletion._verified_qa",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L143"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L143"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 41,
@@ -92,101 +179,122 @@
      "source": "agent_os_execution_service.ckr6_production.assignment_completion.verify_task_qa_outcome",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L41"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L138"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L203"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 153,
+     "line": 220,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L220"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L123"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.lesson_review.LessonReviewer",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L123"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L123"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.lesson_review.RuleReview.__call__",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L299"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L299"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.lesson_review._head_ref",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L109"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.lesson_review._proven",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L113"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.lesson_review.reviewed_candidate",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L365"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/lesson_review.py#L365"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 44,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.qa_assignment_readback.resolve_verified_qa_for_pr",
+     "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_assignment_readback.py#L44"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 255,
@@ -194,28 +302,89 @@
      "source": "agent_os_execution_service.ckr6_production.qa_attestation.AuthenticatedQAOutcomeReader.__call__",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L255"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L255"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "VerifiedEngineeringOutcome",
-   "line": 76,
+   "line": 95,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "target": "agent_os_execution_service.ckr6_task_start.TaskStartObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L76"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L95"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L76"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L95"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+   "id": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning",
+     "target": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 355,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L355"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_failed_qa_held_outcome",
+   "line": 123,
+   "outgoing": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L123"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "target": "agent_os_execution_service.ckr6_production.qa_findings.bounded_repair_findings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L134"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "exact_head",
+    "outcome"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L123"
   },
   {
    "fields": [],
@@ -223,7 +392,7 @@
    "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -231,10 +400,10 @@
      "source": "agent_os_execution_service.ckr6_production.factory.ProductionCkr6Service.host",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L99"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 174,
@@ -242,48 +411,155 @@
      "source": "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.__init__",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L174"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "EngineeringLearningIntake",
-   "line": 105,
+   "line": 160,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.autonomous_aggregate.AggregateReceipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+   "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+   "incoming": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 206,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L206"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 197,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L197"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L224"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_call_port",
+   "line": 186,
+   "outgoing": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 189,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.journal.JournalUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L189"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 192,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L192"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 192,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L192"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 189,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "target": "agent_os_execution_service.ckr6_production.lesson_review.ReviewUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L189"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "args",
+    "call",
+    "code"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L186"
   },
   {
    "fields": [],
@@ -291,35 +567,47 @@
    "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L369"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "_trusted_existing",
-   "line": 130,
-   "outgoing": [],
+   "line": 194,
+   "outgoing": [
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 197,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L197"
+    }
+   ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L130"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L194"
   },
   {
    "fields": [],
@@ -327,41 +615,52 @@
    "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 273,
+     "line": 358,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L273"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L358"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "_rule_review",
-   "line": 138,
+   "line": 203,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 206,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L206"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L138"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L203"
     }
    ],
    "outgoing_not_shown": 0,
@@ -369,7 +668,7 @@
     "event_key",
     "outcome"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L138"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L203"
   },
   {
    "fields": [],
@@ -377,195 +676,228 @@
    "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
    "incoming": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L160"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "after_task",
-   "line": 149,
+   "line": 216,
    "outgoing": [
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 272,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_fulfillment_ci.FulfillmentUnavailable.reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L272"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 272,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_model_gateway.contract.StopBoundary.reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L272"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 272,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_model_gateway.provider.ProviderError.reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L272"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 151,
+     "line": 218,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.autonomous_aggregate.AggregateReceipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L218"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.host.TrustedTaskMetadata",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L149"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L216"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 373,
+     "line": 467,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.journal.JournalUnavailable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L373"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L467"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 273,
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._call_port",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L224"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 358,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._rule_review",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L273"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L358"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake._trusted_existing",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L369"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 153,
+     "line": 220,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L220"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 317,
+     "line": 476,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning._PortUnavailable",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L476"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 355,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning._failed_qa_held_outcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L355"
+    },
+    {
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 409,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L317"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L409"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 365,
+     "line": 459,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.lesson_review.ReviewUnavailable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L365"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L459"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 276,
+     "line": 361,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_production.lesson_review.reviewed_candidate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L276"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L361"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 272,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_refused.Ckr6Refused.reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L272"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 150,
+     "line": 217,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr6_task_start.TaskStartObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L217"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 272,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.ckr_guidance_delivery.DeliveryRefused.reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L272"
     },
     {
-     "commit": "887e42e947f912b1dcd5bc7d8c84869a1753b0b9",
+     "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
      "target": "agent_os_execution_service.lesson_learning_loop.capture_lesson_candidate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L369"
     }
    ],
    "outgoing_not_shown": 0,
@@ -576,7 +908,7 @@
     "trusted_head_proof",
     "trusted_no_match"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/887e42e947f912b1dcd5bc7d8c84869a1753b0b9/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L149"
+   "url": "https://github.com/Blummer92/agent-os/blob/d08dc0603b0a64d78bae4380e2854cef7c619f62/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L216"
   }
  ]
 }
