@@ -1459,15 +1459,16 @@ def valid_supporting_cases(value: object) -> bool:
             or any(not ch.isprintable() for ch in value) or "://" in value):
         return False
     cases = tuple(case.strip() for case in value.split(";"))
-    # A buried exclusion is positive prose to CKR2, not an exclusion veto.
+    # CKR2 only treats clause-leading exclusions as vetoes.
     if any(
-        re.search(
-            r"\b(?:(?:do|must|should|shall) not|don't|never|"
-            r"not applicable|does not apply|excludes|not for)\b",
-            case,
-            re.IGNORECASE,
+        not _CASE_EXCLUSION.match(case)
+        and (
+            re.search(r"\b(?:not for|do not apply)\b", case, re.IGNORECASE)
+            or any(
+                _CASE_EXCLUSION.match(part.strip())
+                for part in re.split(r"[.!?]\s+|,\s+", case)[1:]
+            )
         )
-        and not _CASE_EXCLUSION.match(case)
         for case in cases
     ):
         return False
