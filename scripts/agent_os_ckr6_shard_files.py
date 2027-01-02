@@ -11,33 +11,79 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Measured per-file suite seconds (CI run 50692247808, max of baseline and
-# candidate). Weights affect balance only: every file is assigned to exactly
-# one shard regardless, so stale weights can unbalance legs but can never
-# drop coverage. Unlisted files are light (<5s measured); default 0.2.
+# Measured from 16 full-suite JUnit reports (8 baseline + 8 candidate)
+# in PR #4573 GitHub Actions run 53212079112, exact SHAs:
+# baseline c189f91b36ff63a48dab28f3859f613fa66110b0
+# candidate cb5c7fe6e3d2085077dcf57a0b4bc720d33b901f
+# Values are max(sum(testcase.time)) per file across revisions, seconds,
+# rounded to 0.1. They are deterministic scheduling weights, not elapsed
+# wall-clock promises. The old 0.2s fallback severely underestimated
+# test_ckr6_installed_assignment (125.3s of JUnit work on baseline).
+# Every test file is still assigned exactly once; unlisted files use 0.2.
 FILE_WEIGHTS = {
-    "test_ckr6_production_connection": 61,
-    "test_ckr6_focused_mutation_replay": 28,
-    "test_ckr6_provider_delivery_receipt": 26,
-    "test_ckr6_lesson_delivery_dispatch": 26,
-    "test_ckr6_provider_production": 22,
-    "test_ckr6_autonomous_e2e": 19,
-    "test_host_packaging": 18,
-    "test_ckr6_assignment_learning_replay": 17,
-    "test_executor_route_retirement": 16,
-    "test_scheduler_coding_worker_process_crash": 13,
-    "test_registry_decoupled_host_runtime": 12,
-    "test_ckr6_direct_gate": 10,
-    "test_ckr6_production_gateway": 10,
-    "test_ckr6_delivery_canary": 10,
-    "test_production_publication_packaging": 9,
-    "test_coding_worker_sandbox": 7,
-    "test_ckr6_production_e2e": 6,
+    # Measured by domain from exact-head JUnit run 53212079112; old file now a
+    # fixture-only compatibility shim. Cases execute in seven independent legs.
+    "test_ckr6_production_worker": 10.0,
+    "test_ckr6_production_publication": 59.0,
+    "test_ckr6_production_qa": 28.0,
+    "test_ckr6_production_lesson_selection": 45.0,
+    "test_ckr6_production_lesson_worker": 41.0,
+    "test_ckr6_production_connection_runtime": 7.1,
+    "test_ckr6_production_repair": 2.0,
+    "test_ckr6_installed_assignment": 125.3,
+    "test_ckr6_focused_mutation_replay": 40.8,
+    "test_ckr6_provider_delivery_receipt": 34.0,
+    "test_ckr6_repair_chain": 25.1,
+    # Run 53213756735 candidate JUnit measurements for the split families.
+    "test_ckr6_autonomy_lifecycle": 1.1,
+    "test_ckr6_autonomy_recovery": 1.6,
+    "test_ckr6_repair_publication": 22.6,
+    "test_ckr6_provider_production": 22.3,
+    "test_ckr6_lesson_delivery_dispatch": 21.3,
+    "test_executor_route_retirement": 20.6,
+    "test_host_packaging": 18.3,
+    "test_scheduler_coding_worker_process_crash": 17.9,
+    "test_ckr6_assignment_learning_replay": 16.2,
+    "test_coding_worker_sandbox": 12.4,
+    "test_registry_decoupled_host_runtime": 11.9,
+    "test_production_publication_packaging": 11.0,
+    "test_ckr6_actions_hosted_writer": 10.9,
+    "test_coding_worker_prompt_capacity": 10.9,
+    "test_ckr6_production_gateway": 10.4,
+    "test_ckr6_delivery_canary": 8.5,
+    "test_ckr6_reviewed_lesson_publication": 8.3,
+    "test_ckr6_direct_gate": 7.8,
+    "test_ckr2_challenge_kill_pub": 7.8,
+    "test_ckr6_production_e2e": 7.5,
+    "test_ckr6_trusted_host": 6.8,
+    "test_ckr6_autonomy_scheduler": 7.7,
+    "test_ckr6_debugging_reentry": 5.7,
+    "test_ckr6_protected_state": 4.8,
+    "test_ckr6_production_journal": 4.6,
+    "test_ckr6_autonomy_authorization": 5.4,
+    "test_ckr6_model_gateway": 4.6,
+    "test_ckr6_autonomy_producer": 4.5,
+    "test_host_ingress": 4.3,
+    "test_coding_worker_lesson_host": 4.3,
+    "test_ckr6_ci_failure_source": 4.2,
+    "test_ckr6_receiving_boundary": 4.1,
+    "test_ckr6_production_http": 4.1,
+    "test_execution_composition": 3.5,
+    "test_mcp_server": 3.1,
+    "test_ckr6_autonomy_completion": 3.7,
+    "test_ckr6_host_preflight": 2.7,
+    "test_3333_gate2_production_controller": 2.5,
 }
 DEFAULT_WEIGHT = 0.2
 
 
+# The candidate sharder also sees the unsplit baseline tree. The legacy
+# weights use JUnit from run 53213756735 (connection) and 53212079112 (autonomy).
 def _weight(path: Path) -> float:
+    if path.stem == "test_ckr6_production_connection":
+        return 3.0 if path.with_name("test_ckr6_production_connection_runtime.py").is_file() else 123.6
+    if path.stem == "test_ckr6_autonomous_e2e":
+        return DEFAULT_WEIGHT if path.with_name("test_ckr6_autonomy_lifecycle.py").is_file() else 23.3
     return FILE_WEIGHTS.get(path.stem, DEFAULT_WEIGHT)
 
 

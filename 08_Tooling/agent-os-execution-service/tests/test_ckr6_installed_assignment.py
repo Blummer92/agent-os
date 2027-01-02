@@ -29,6 +29,7 @@ from workflow_scheduler.models import ApprovalDecision, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository, sqlite_repository
 
 import test_ckr6_production_connection as base
+from ckr6_production_connection_cases import support as production_support
 import test_ckr6_trusted_host as trusted
 from ckr_v2_fixtures import selected_reader
 from test_ckr6_assignment_learning_replay import ASSIGNMENT, LESSON, assignment  # noqa: F401
@@ -221,7 +222,7 @@ def test_a_later_assignment_receives_the_earlier_lesson_without_being_told(later
 
 @pytest.fixture(autouse=True)
 def _later_runs_on_the_shipped_composition(monkeypatch):
-    monkeypatch.setattr(base, "Connected", Installed)
+    monkeypatch.setattr(production_support, "Connected", Installed)
 
 
 def test_an_edited_lesson_never_reaches_the_worker(later):  # noqa: F811
@@ -1352,7 +1353,7 @@ def test_a_blocked_worker_says_why(host, monkeypatch):
     """Later ticks only know the task is blocked, so the launching one must say why."""
     blocked = base.WORKER.replace("status=CodingWorkerStatus.COMPLETED", "status=CodingWorkerStatus.BLOCKED")
     blocked = blocked.replace("blocked_reason_or_none=None", "blocked_reason_or_none='needs-context-file'")
-    monkeypatch.setattr(base, "WORKER", blocked)
+    monkeypatch.setattr(production_support, "WORKER", blocked)
     run = host(edit="pass", changed=())
     assert run.reconcile()[0] == "producer-dispatched"
     run.world.run_producer()
