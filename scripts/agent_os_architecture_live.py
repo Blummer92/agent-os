@@ -480,29 +480,46 @@ def _connected_selection(ranked: list[dict], edges: list[dict], limit: int) -> l
 
 def _resume_source_zoom(model: dict, *, names: frozenset[str],
                         limit: int = MAX_VISIBLE_PER_VIEW) -> list[dict]:
-    """Read-only projection of the existing exact-head graph, no invented links."""
-    candidate = [n for n in model["nodes"] if n["kind"] not in ("parameter", "field")]
+    """One connected component of the exact-head Pyan3/workflow graph.
+
+    Never connect disconnected symbols to improve layout. Walk the existing
+    graph from the actual transport or host entrypoint; unreachable source
+    symbols stay out of this zoom and remain discoverable in the complete
+    architecture or in another source-defined view.
+    """
+    candidates = {n["id"]: n for n in model["nodes"]
+                  if n["kind"] not in ("parameter", "field")}
     basenames = (
         "governed_resume_codespaces.py", "codespaces_first_route.py",
         "dev_validation_codespaces.py", "governed_resume_entrypoint.py",
         "production_governed_resume_factory.py", "production_host_composition.py",
     )
-    seeds = {n["id"] for n in candidate
+    seeds = {nid for nid, n in candidates.items()
              if n["label"] in names
              and any(n["file"].endswith("/" + name) for name in basenames)}
     if not seeds:
         return []
-    neighbours = set(seeds)
-    for e in model["edges"]:
-        if e["from"] in seeds:
-            neighbours.add(e["to"])
-        if e["to"] in seeds:
-            neighbours.add(e["from"])
-    ranked = sorted(
-        (n for n in candidate if n["id"] in neighbours),
-        key=lambda n: (0 if n["id"] in seeds else 1, n["file"], n["id"]),
-    )
-    return _connected_selection(ranked, model["edges"], limit)
+    entry = "execute_governed_resume" if "execute_governed_resume" in names else "run_governed_resume"
+    start = min(seeds, key=lambda nid: (
+        candidates[nid]["label"] != entry, candidates[nid]["file"], nid))
+    adjacency: dict[str, set[str]] = {}
+    for edge in model["edges"]:
+        source, target = edge["from"], edge["to"]
+        if source in candidates and target in candidates and source != target:
+            adjacency.setdefault(source, set()).add(target)
+            adjacency.setdefault(target, set()).add(source)
+    chosen: list[str] = []
+    seen = {start}
+    queue = [start]
+    while queue and len(chosen) < limit:
+        current = queue.pop(0)
+        chosen.append(current)
+        for neighbour in sorted(adjacency.get(current, ()),
+                                key=lambda nid: (nid not in seeds, nid)):
+            if neighbour not in seen:
+                seen.add(neighbour)
+                queue.append(neighbour)
+    return [candidates[nid] for nid in chosen]
 
 
 def generate_likec4(model: dict) -> str:
