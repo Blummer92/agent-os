@@ -4,26 +4,32 @@ on:
   workflow_run:
     workflows: ["Agent OS Validation Gate"]
     types: [completed]
+  status:
 
 permissions:
   contents: read
 
 concurrency:
-  group: agent-os-ckr6-auto-repair-${{ github.repository_id }}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: agent-os-ckr6-auto-repair-${{ github.repository_id }}-${{ github.event.workflow_run.id || github.event.sha }}-${{ github.event.workflow_run.run_attempt || github.event.id }}
   cancel-in-progress: false
   queue: max
 
 jobs:
   retry:
-    name: Reenter CKR6 after verified hosted CI failure
+    name: Reenter CKR6 after a verified validation or QA failure
     if: >-
       github.repository == 'Blummer92/agent-os' &&
       vars.AGENT_OS_CKR6_AUTO_REPAIR_ENABLED == 'true' &&
       vars.AGENT_OS_CKR6_HOSTED_WRITER_ENABLED == 'true' &&
       vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED != 'true' &&
-      github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      startsWith(github.event.workflow_run.display_title, 'agent-os-hosted-validation:')
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.event == 'workflow_dispatch' &&
+        startsWith(github.event.workflow_run.display_title, 'agent-os-hosted-validation:')) ||
+       (github.event_name == 'status' &&
+        github.event.context == 'agent-os/independent-qa-v2' &&
+        github.event.state == 'failure' &&
+        startsWith(github.event.description, 'independent QA (report-only): q1:')))
     runs-on: ubuntu-latest
     timeout-minutes: 27
     permissions:
@@ -41,13 +47,7 @@ jobs:
           persist-credentials: false
       - name: Install existing CKR6 runtime
         uses: ./.github/actions/install-ckr6-runtime
-      - name: Verify owner delegation before reserving
-        env:
-          GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN }}
-        run: |
-          set -euo pipefail
-          python -m agent_os_execution_service.ckr6_hosted_auto_repair verify-owner >/dev/null
-      - name: Verify CI failure, owner scope, and hosted publication
+      - name: Verify failure, owner scope, and hosted publication
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -67,6 +67,12 @@ jobs:
             esac
           done
           exit 1
+      - name: Verify owner delegation before reserving
+        env:
+          GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_OWNER_AUTO_REPAIR_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_hosted_auto_repair verify-owner >/dev/null
       - name: Create one durable GitHub claim before posting
         env:
           GH_TOKEN: ${{ github.token }}

@@ -17,12 +17,13 @@ from pathlib import Path
 from .ckr6_actions_prewrite import _COMMAND, _pr_binding
 from .ckr6_chat_writer_entry import prepare_chat_writer_entry
 from .ckr6_github_bridge import GITHUB_REPOSITORY
+from .ckr6_hosted_qa_handoff import observe_signed_qa
 from .ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID
 from .ckr6_producer_verification import verify_producer
-from .ckr6_production.ci_failure_source import TrustedCIFailureSource
+from .ckr6_production.ci_failure_source import TrustedCIFailureSource, hosted_repair_metadata
 from .ckr6_production.github_transport import GitHubRestTransport, env_token_source
-from .ckr6_production.host import TrustedTaskMetadata
 from .ckr6_production.http import UrllibHttpClient
+from .ckr6_production.qa_repair_evidence import read_hosted_qa_failure
 from .ckr6_request_composer import compose_request_comment
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -88,8 +89,8 @@ def _root_owner_selector(transport, root: int, pr: int, issue: int) -> None:
         raise AutoRepairBlocked("auto-repair-origin-owner-unverified")
 
 
-def plan(event: object, transport) -> dict:
-    """Read the live run, original owner task and actionable failed attempt."""
+def _validation_trigger(event: object, transport) -> tuple[int, str, str, dict]:
+    """Verify the hosted Validation event before selecting a repair input."""
     if type(event) is not dict or type(event.get("workflow_run")) is not dict:
         raise AutoRepairBlocked("auto-repair-event-invalid")
     wake = event["workflow_run"]
@@ -110,6 +111,24 @@ def plan(event: object, transport) -> dict:
                    for key in ("id", "run_attempt", "conclusion", "display_title"))):
         raise AutoRepairBlocked("auto-repair-untrusted-validation")
     pr, head = int(match.group(1)), match.group(2)
+    attempt = run["run_attempt"]
+    return (pr, head, f"ci-{run_id}-attempt-{attempt}",
+            {"run_id": run_id, "run_attempt": attempt})
+
+
+def _repair_trigger(event: object, transport) -> tuple[int, str, str, dict]:
+    if isinstance(event, dict) and "context" in event:
+        qa = observe_signed_qa(event, transport)
+        if qa["state"] != "signed-qa-fail":
+            raise AutoRepairBlocked("auto-repair-signed-qa-unverified")
+        return (qa["pr_number"], qa["head_sha"], f"qa-{qa['status_id']}",
+                {"qa_status_id": qa["status_id"]})
+    return _validation_trigger(event, transport)
+
+
+def plan(event: object, transport) -> dict:
+    """Read current qualified failure, original owner scope and publication."""
+    pr, head, attempt_id, trigger = _repair_trigger(event, transport)
     issue, _ = _pr_binding(transport.read_pull(pr), pr, head)
     lineage = published_lineage(transport, pr, head)
     if lineage is None:
@@ -120,23 +139,25 @@ def plan(event: object, transport) -> dict:
     if scope_digest(_pr_files(transport, pr)) != lineage["scope"]:
         raise AutoRepairBlocked("auto-repair-scope-changed")
     _root_owner_selector(transport, lineage["root_selector_id"], pr, issue)
-    attempt_id = f"ci-{run_id}-attempt-{run['run_attempt']}"
-    metadata = TrustedTaskMetadata(
-        task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
-        linked_issue_numbers=(issue,), task_reference="Confirmed hosted CI repair",
-        pr_number=pr, head_sha=head)
-    failure = TrustedCIFailureSource(transport).read_hosted_failure(
-        metadata, pr, attempt_id)
-    if failure is None:
-        raise AutoRepairBlocked("auto-repair-code-failure-unverified")
+    metadata = hosted_repair_metadata(pr, head, issue)
+    if "qa_status_id" in trigger:
+        failure = read_hosted_qa_failure(transport, metadata, pr, attempt_id)
+        if failure is None:
+            raise AutoRepairBlocked("auto-repair-qa-findings-unverified")
+    else:
+        failure = TrustedCIFailureSource(transport).read_hosted_failure(
+            metadata, pr, attempt_id)
+        if failure is None:
+            raise AutoRepairBlocked("auto-repair-code-failure-unverified")
     request_body = compose_request_comment({
         "operation": "failed-repair", "repository": GITHUB_REPOSITORY,
         "issue_number": pr,
         "task_reference": (
-            f"Repair verified CI failure for PR #{pr} at commit {head}; "
+            f"Repair verified {'QA' if 'qa_status_id' in trigger else 'CI'} failure for PR #{pr} at commit {head}; "
             f"original owner selector {lineage['root_selector_id']}."),
         "attempt_id": attempt_id,
-        "failed_hypothesis": "The current PR implementation passes validation",
+        "failed_hypothesis": ("The current PR passes independent QA" if "qa_status_id" in trigger
+                              else "The current PR implementation passes validation"),
         "result_summary": failure.result_summary[:512],
         "repair_context": "ci-diagnosis",
     }, pr_number=pr, head_sha=head, linked_issue_number=issue)
@@ -148,8 +169,7 @@ def plan(event: object, transport) -> dict:
     if transport.read_pull(pr)["head"]["sha"] != head:
         raise AutoRepairBlocked("auto-repair-head-changed")
     return {"state": "auto-repair-verified", "pr_number": pr,
-            "issue_number": issue, "head_sha": head, "run_id": run_id,
-            "run_attempt": run["run_attempt"], "attempt_id": attempt_id,
+            "issue_number": issue, "head_sha": head, **trigger, "attempt_id": attempt_id,
             "root_selector_id": lineage["root_selector_id"],
             "iteration": lineage["iteration"] + 1,
             "claim_ref": "refs/heads/agent-os-auto-repairs/" + claim,
@@ -260,36 +280,41 @@ def post_selector(event: dict, transport, receipt: dict, request_id: int,
             "attempt_id": receipt["attempt_id"], "merge_authorized": False}
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+def _build_cli() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=(
         "plan", "verify-owner", "post-request", "selector", "post-selector"))
     parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_PATH", ""))
-    parser.add_argument("--receipt")
-    parser.add_argument("--request")
-    parser.add_argument("--selector")
-    args = parser.parse_args(argv)
+    for artifact in ("receipt", "request", "selector"):
+        parser.add_argument(f"--{artifact}")
+    return parser
+
+
+def _execute_command(args: argparse.Namespace, event: dict,
+                     transport: GitHubRestTransport) -> dict:
+    """Execute the chosen hosted repair command; parsing stays in main."""
+    if args.command == "plan":
+        return plan(event, transport)
+    if args.command == "verify-owner":
+        transport._verified_owner_token()
+        return {"state": "owner-delegation-verified"}
+
+    receipt = _read(args.receipt)
+    if args.command == "post-request":
+        return post_request(event, transport, receipt,
+                            os.environ.get("GITHUB_SHA", ""))
+    request_id = _read(args.request)["request_comment_id"]
+    if args.command == "selector":
+        return {"selector": selector(event, transport, receipt, request_id)}
+    return post_selector(event, transport, receipt, request_id,
+                         _read(args.selector)["selector"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_cli().parse_args(argv)
     try:
         event, transport = _read(args.event, max_bytes=1024 * 1024), _transport()
-        if args.command == "plan":
-            output = plan(event, transport)
-        elif args.command == "verify-owner":
-            transport._verified_owner_token()
-            output = {"state": "owner-delegation-verified"}
-        else:
-            receipt = _read(args.receipt)
-            if args.command == "post-request":
-                output = post_request(event, transport, receipt,
-                                      os.environ.get("GITHUB_SHA", ""))
-            else:
-                request_id = _read(args.request)["request_comment_id"]
-                if args.command == "selector":
-                    output = {"selector": selector(
-                        event, transport, receipt, request_id)}
-                else:
-                    output = post_selector(
-                        event, transport, receipt, request_id,
-                        _read(args.selector)["selector"])
+        output = _execute_command(args, event, transport)
         print(json.dumps(output, sort_keys=True))
         return 0
     except Exception as exc:

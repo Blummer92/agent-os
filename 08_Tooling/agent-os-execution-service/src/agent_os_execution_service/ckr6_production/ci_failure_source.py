@@ -43,6 +43,17 @@ _JOB_CONCLUSIONS = frozenset({
 _SAFE_STEP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._\-/:()@+&#']{0,99}\Z")
 
 
+def hosted_repair_metadata(pr: int, head: str, issue: int):
+    """Build the same exact PR/issue binding for either hosted repair entry."""
+    from .host import TrustedTaskMetadata
+
+    return TrustedTaskMetadata(
+        task_id=f"hosted-writer-pr-{pr}", repository=GITHUB_REPOSITORY,
+        linked_issue_numbers=(issue,), task_reference="Confirmed hosted CI repair",
+        pr_number=pr, head_sha=head,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class RegisteredCIFailure:
     metadata: object

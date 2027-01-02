@@ -231,3 +231,92 @@ def test_queued_selector_requires_owner_readback(monkeypatch):
     with pytest.raises(auto.AutoRepairBlocked, match="auto-repair-selector-post-unverified"):
         auto.post_selector({}, gh, receipt, 88, "/agent-os begin-coding test")
     assert gh.posts == 2  # A failed readback cannot report a queued retry.
+
+
+def test_actionable_qa_enters_the_same_head_claim_and_never_grants_merge(monkeypatch):
+    from types import SimpleNamespace
+    from agent_os_execution_service import ckr6_actions_hosted_writer as writer
+
+    class GitHub:
+        def read_pull(self, pr):
+            assert pr == PR
+            return {"head": {"sha": HEAD}}
+
+        def post_pr_request(self, *args, **kwargs):
+            pytest.fail("planning must not write to GitHub")
+
+    monkeypatch.setattr(auto, "_pr_binding", lambda *_: (ISSUE, "fix/4570"))
+    monkeypatch.setattr(auto, "published_lineage", lambda *_: {
+        "iteration": 1, "root_selector_id": ROOT, "scope": auto.scope_digest(("src/a.py",))})
+    monkeypatch.setattr(writer, "_pr_files", lambda *_: ("src/a.py",))
+    monkeypatch.setattr(auto, "_root_owner_selector", lambda *_: None)
+    monkeypatch.setattr(auto, "observe_signed_qa", lambda *_: {
+        "state": "signed-qa-fail", "pr_number": PR, "head_sha": HEAD, "status_id": 99})
+    monkeypatch.setattr(auto, "read_hosted_qa_failure", lambda *_: SimpleNamespace(
+        result_summary="failed-test core tests.core::test_bind; missing-test core tests.core::test_scope"))
+    github = GitHub()
+    event = {"context": "agent-os/independent-qa-v2"}
+    planned = auto.plan(event, github)
+    assert planned["attempt_id"] == "qa-99"
+    assert planned["merge_authorized"] is False
+    assert "test_bind" in planned["request_body"] and "test_scope" in planned["request_body"]
+    monkeypatch.setattr(auto, "observe_signed_qa", lambda *_: {
+        "state": "signed-qa-fail", "pr_number": PR, "head_sha": HEAD, "status_id": 100})
+    assert auto.plan(event, github)["claim_ref"] == planned["claim_ref"]
+    monkeypatch.setattr(auto, "read_hosted_qa_failure", lambda *_: None)
+    with pytest.raises(auto.AutoRepairBlocked, match="auto-repair-qa-findings-unverified"):
+        auto.plan(event, github)
+
+
+def test_qa_status_runs_read_only_planning_before_owner_token_exists():
+    root = next(p for p in Path(__file__).resolve().parents
+                if (p / ".github/workflows/agent-os-ckr6-auto-repair.yml").exists())
+    spec = yaml.load(
+        (root / ".github/workflows/agent-os-ckr6-auto-repair.yml").read_text(),
+        Loader=yaml.BaseLoader)
+    job = spec["jobs"]["retry"]
+    assert "status" in spec["on"]
+    assert "agent-os/independent-qa-v2" in job["if"]
+    names = [step["name"] for step in job["steps"]]
+    assert names.index("Verify failure, owner scope, and hosted publication") < names.index(
+        "Verify owner delegation before reserving") < names.index(
+        "Create one durable GitHub claim before posting")
+
+
+def test_cli_dispatch_preserves_all_hosted_repair_actions(monkeypatch):
+    """CLI refactor must keep the same action and owner-verification routing."""
+    args = auto.argparse.Namespace(
+        command="plan", receipt="receipt", request="request", selector="selector")
+    event = {"valid": True}
+    calls = []
+
+    class Transport:
+        def _verified_owner_token(self):
+            calls.append("owner")
+
+    transport = Transport()
+    monkeypatch.setattr(auto, "plan", lambda *_: {"state": "planned"})
+    monkeypatch.setattr(auto, "_read", lambda path: {
+        "receipt": {"pr_number": PR},
+        "request": {"request_comment_id": 99},
+        "selector": {"selector": "command"},
+    }[path])
+    monkeypatch.setattr(auto, "post_request", lambda *a: {
+        "request_comment_id": 99})
+    monkeypatch.setattr(auto, "selector", lambda *a: "command")
+    monkeypatch.setattr(auto, "post_selector", lambda *a: {
+        "state": "auto-repair-queued"})
+
+    assert auto._execute_command(args, event, transport) == {"state": "planned"}
+    args.command = "verify-owner"
+    assert auto._execute_command(args, event, transport) == {
+        "state": "owner-delegation-verified"}
+    assert calls == ["owner"]
+    args.command = "post-request"
+    assert auto._execute_command(args, event, transport) == {
+        "request_comment_id": 99}
+    args.command = "selector"
+    assert auto._execute_command(args, event, transport) == {"selector": "command"}
+    args.command = "post-selector"
+    assert auto._execute_command(args, event, transport) == {
+        "state": "auto-repair-queued"}
