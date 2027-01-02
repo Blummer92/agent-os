@@ -196,3 +196,54 @@ def test_json_writer_preserves_original_byte_contract(tmp_path):
     write_draft_json(third, value)
     assert first.read_bytes() == third.read_bytes()
     assert first.read_bytes().endswith(b"\n")
+
+def test_cli_transport_required_and_route_evidence_bytes(tmp_path, capsys):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    output = tmp_path / "deep" / "nested" / "route.json"
+    with pytest.raises(SystemExit) as missing:
+        main(["route", "--route-output", str(output)])
+    assert missing.value.code == 2
+    with pytest.raises(SystemExit) as no_operation:
+        main([])
+    assert no_operation.value.code == 2
+    transport = tmp_path / "transport.json"
+    value = _transport("accepted-envelope")
+    value["operation"] = "resume"
+    transport.write_text(json.dumps(value), encoding="utf-8")
+    assert main(["route", "--transport", str(transport), "--route-output", str(output)]) == 0
+    route = resolve_ingress_route(value)
+    assert route["operation"] == "resume"
+    assert route["selected_operation"] == "resume"
+    assert output.read_bytes() == (json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    assert capsys.readouterr().out.strip() == json.dumps(route, sort_keys=True)
+
+
+def test_cli_error_contract_has_full_keys_and_route_fallback(tmp_path, capsys):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    bad = tmp_path / "invalid.json"
+    bad.write_text("{invalid", encoding="utf-8")
+    for operation, output_flag in (
+        ("route", "--route-output"),
+        ("resume", "--result-output"),
+    ):
+        capsys.readouterr()
+        evidence = tmp_path / operation / "nested" / "evidence.json"
+        assert main([operation, "--transport", str(bad), output_flag, str(evidence)]) == 2
+        expected = {
+            "schema_version": "1.0",
+            "dispatch_status": "needs-decision",
+            "dispatch_reason": "codespaces-cli-operation-failed",
+            "outcome_uncertain": True,
+            "scheduler_invoked": None,
+            "execution_authorized": False,
+            "github_writes_authorized": False,
+        }
+        assert json.loads(evidence.read_text(encoding="utf-8")) == expected
+        assert capsys.readouterr().out.strip() == json.dumps(expected, sort_keys=True)
+
+
+def test_json_writer_canonical_deep_parent_and_sorted_bytes(tmp_path):
+    from workflow_scheduler.governance.codespaces_first_route import write_codespaces_json
+    path = tmp_path / "missing" / "nested" / "deeper" / "record.json"
+    write_codespaces_json(path, {"z": "é", "a": 1})
+    assert path.read_bytes() == b'{"a":1,"z":"\\u00e9"}\n'
