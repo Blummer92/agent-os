@@ -14,8 +14,40 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Sequence
+
+
+@dataclass(frozen=True, slots=True)
+class CodespacesOperation:
+    """One CLI adapter shared by the existing distinct Codespaces consumers.
+
+    This only parses the fixed workflow arguments. Each operation retains its
+    original ingress, authorization, remote transport and result ownership.
+    """
+
+    description: str | None
+    outputs: tuple[str, ...]
+    execute: Callable[[argparse.Namespace], None]
+
+    def main(self, argv: Sequence[str] | None = None) -> int:
+        parser = argparse.ArgumentParser(description=self.description)
+        parser.add_argument("--transport", type=Path, required=True)
+        for option in self.outputs:
+            parser.add_argument(f"--{option}", type=Path, required=True)
+        self.execute(parser.parse_args(argv))
+        return 0
+
+
+def write_codespaces_json(path: Path, payload: object) -> None:
+    """Use the same durable CLI evidence encoding for all Codespaces operations."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
 
 SCHEMA_VERSION = "1.0"
 
@@ -67,20 +99,16 @@ def resolve_ingress_route(transport: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--route-output", type=Path, required=True)
-    args = parser.parse_args(argv)
+def _execute_route_cli(args: argparse.Namespace) -> None:
     transport = json.loads(args.transport.read_text(encoding="utf-8"))
     route = resolve_ingress_route(transport)
-    args.route_output.parent.mkdir(parents=True, exist_ok=True)
-    args.route_output.write_text(
-        json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    write_codespaces_json(args.route_output, route)
     print(json.dumps(route, sort_keys=True))
-    return 0
+
+
+# The workflow-visible main is the same bound CodespacesOperation.main used
+# by the other Codespaces transports, not a second CLI implementation.
+main = CodespacesOperation(__doc__, ("route-output",), _execute_route_cli).main
 
 
 if __name__ == "__main__":

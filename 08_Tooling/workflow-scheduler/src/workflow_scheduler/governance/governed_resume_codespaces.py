@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from .codespaces_first_route import CodespacesOperation, write_codespaces_json
 from .dev_validation_codespaces import (
     _run,
     resolve_current_codespace,
@@ -268,21 +269,16 @@ def execute_governed_resume(
                    host=host, codespace_name=name)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("transport", "result-output"):
-        parser.add_argument(f"--{option}", required=True, type=Path)
-    args = parser.parse_args(argv)
+def _execute_resume_cli(args: argparse.Namespace) -> None:
     result = execute_governed_resume(ingress_result_from_file(args.transport))
-    output = args.result_output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    write_codespaces_json(args.result_output, result)
     print(json.dumps({"dispatch_status": result["dispatch_status"],
                       "dispatch_reason": result["dispatch_reason"]}))
-    return 0
+
+
+main = CodespacesOperation(
+    __doc__, ("result-output",), _execute_resume_cli
+).main
 
 
 if __name__ == "__main__":

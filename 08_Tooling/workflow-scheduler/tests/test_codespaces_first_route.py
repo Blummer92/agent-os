@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import pytest
 
 from workflow_scheduler.governance.codespaces_first_route import (
     resolve_ingress_route,
@@ -105,3 +106,42 @@ def test_main_writes_route_output(tmp_path) -> None:
     assert main(["--transport", str(transport_path), "--route-output", str(route_path)]) == 0
     route = json.loads(route_path.read_text(encoding="utf-8"))
     assert route["preferred"] == "codespaces"
+
+
+def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
+    """The existing workflow module paths remain callable without four CLI parsers."""
+    from workflow_scheduler.governance import (
+        codespaces_diagnostic,
+        dev_validation_codespaces,
+        discovery_codespaces,
+        governed_resume_codespaces,
+    )
+    from workflow_scheduler.governance.codespaces_first_route import (
+        CodespacesOperation, write_codespaces_json,
+    )
+
+    entrypoints = (
+        main, codespaces_diagnostic.main, dev_validation_codespaces.main,
+        discovery_codespaces.main, governed_resume_codespaces.main,
+    )
+    assert all(entry.__func__ is CodespacesOperation.main for entry in entrypoints)
+    assert {entry.__self__.outputs for entry in entrypoints} == {
+        ("route-output",), ("result-output",), ("route-output", "result-output")
+    }
+
+    output = tmp_path / "nested" / "receipt.json"
+    write_codespaces_json(output, {"status": "blocked", "reason": "fixture"})
+    assert output.read_text(encoding="utf-8") == (
+        '{"reason":"fixture","status":"blocked"}\\n'
+    )
+
+
+def test_shared_entrypoint_refuses_missing_workflow_inputs(tmp_path):
+    from workflow_scheduler.governance.codespaces_first_route import CodespacesOperation
+
+    called = []
+    command = CodespacesOperation("fixture", ("route-output", "result-output"), called.append)
+    with pytest.raises(SystemExit) as err:
+        command.main(["--transport", str(tmp_path / "request.json")])
+    assert err.value.code == 2
+    assert called == []

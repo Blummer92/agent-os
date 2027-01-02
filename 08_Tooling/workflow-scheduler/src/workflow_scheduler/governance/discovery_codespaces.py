@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._stdout_frame import extract_framed_payload
+from .codespaces_first_route import CodespacesOperation, write_codespaces_json
 from .dev_validation_codespaces import (
     APPROVED_CODESPACE_PROFILE_ID,
     _CODESPACE_NAME_RE,
@@ -299,19 +300,10 @@ def run_discovery_over_codespaces(
     return {"discovery": payload, "codespaces_capable": True}
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--route-output", type=Path, required=True)
-    parser.add_argument("--result-output", type=Path, required=True)
-    args = parser.parse_args(argv)
-
+def _execute_discovery_cli(args: argparse.Namespace) -> None:
     ingress = _ingress_from_file(args.transport)
     route, request = select_codespaces_discovery(ingress)
-    args.route_output.parent.mkdir(parents=True, exist_ok=True)
-    args.route_output.write_text(
-        json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
-    )
+    write_codespaces_json(args.route_output, route)
     if route.get("selected") is True and request is not None:
         result = run_discovery_over_codespaces(
             request, codespace_name=str(route.get("codespace_name"))
@@ -323,11 +315,13 @@ def main(argv: list[str] | None = None) -> int:
         }
     else:
         result = {"discovery": None, "codespaces_capable": False}
-    args.result_output.write_text(
-        json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
-    )
+    write_codespaces_json(args.result_output, result)
     print(json.dumps(route, sort_keys=True))
-    return 0
+
+
+main = CodespacesOperation(
+    __doc__, ("route-output", "result-output"), _execute_discovery_cli
+).main
 
 
 if __name__ == "__main__":
