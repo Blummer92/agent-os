@@ -708,11 +708,13 @@ def test_prestart_timeout_preserves_failure_evidence_without_fallback(
     transport.write_text(json.dumps(asdict(_ingress())), encoding="utf-8")
     route_path = tmp_path / "route.json"
     result_path = tmp_path / "result.json"
-    assert provider.main([
+    from workflow_scheduler.governance.codespaces_first_route import main
+
+    assert main([
         "--transport", str(transport),
         "--route-output", str(route_path),
         "--result-output", str(result_path),
-    ]) == 0
+    ], operation=provider.OPERATION) == 0
     route = json.loads(route_path.read_text(encoding="utf-8"))
     assert route["selected"] is True
     result = json.loads(result_path.read_text(encoding="utf-8"))["dev_validation"]

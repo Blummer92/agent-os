@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .codespaces_first_route import CodespacesOperation, write_codespaces_json
+from .codespaces_first_route import CodespacesOperation, main as codespaces_main, write_codespaces_json
 from ._stdout_frame import extract_framed_payload
 from .dev_validation import (
     DevValidationRequest,
@@ -720,10 +720,10 @@ def _execute_dev_validation_cli(args: argparse.Namespace) -> None:
     print(json.dumps(route, sort_keys=True))
 
 
-main = CodespacesOperation(
+OPERATION = CodespacesOperation(
     __doc__, ("route-output", "result-output"), _execute_dev_validation_cli
-).main
+)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(codespaces_main(operation=OPERATION))

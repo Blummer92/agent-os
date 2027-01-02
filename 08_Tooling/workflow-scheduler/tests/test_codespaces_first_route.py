@@ -120,14 +120,21 @@ def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
         CodespacesOperation, main, write_codespaces_json,
     )
 
-    entrypoints = (
-        main, codespaces_diagnostic.main, dev_validation_codespaces.main,
-        discovery_codespaces.main, governed_resume_codespaces.main,
+    from workflow_scheduler.governance import codespaces_first_route
+
+    modules = (
+        codespaces_diagnostic, dev_validation_codespaces,
+        discovery_codespaces, governed_resume_codespaces,
     )
-    assert all(entry.__func__ is CodespacesOperation.main for entry in entrypoints)
-    assert {entry.__self__.outputs for entry in entrypoints} == {
+    operations = (codespaces_first_route.ROUTE_OPERATION,) + tuple(
+        module.OPERATION for module in modules
+    )
+    assert all(type(operation) is CodespacesOperation for operation in operations)
+    assert {operation.outputs for operation in operations} == {
         ("route-output",), ("result-output",), ("route-output", "result-output")
     }
+    assert all("main" not in vars(module) for module in modules)
+    assert callable(main) and main.__module__ == codespaces_first_route.__name__
 
     output = tmp_path / "nested" / "receipt.json"
     write_codespaces_json(output, {"status": "blocked", "reason": "fixture"})
@@ -137,11 +144,11 @@ def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
 
 
 def test_shared_entrypoint_refuses_missing_workflow_inputs(tmp_path):
-    from workflow_scheduler.governance.codespaces_first_route import CodespacesOperation
+    from workflow_scheduler.governance.codespaces_first_route import CodespacesOperation, main
 
     called = []
     command = CodespacesOperation("fixture", ("route-output", "result-output"), called.append)
     with pytest.raises(SystemExit) as err:
-        command.main(["--transport", str(tmp_path / "request.json")])
+        main(["--transport", str(tmp_path / "request.json")], operation=command)
     assert err.value.code == 2
     assert called == []

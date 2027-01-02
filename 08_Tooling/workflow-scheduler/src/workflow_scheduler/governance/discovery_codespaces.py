@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._stdout_frame import extract_framed_payload
-from .codespaces_first_route import CodespacesOperation, write_codespaces_json
+from .codespaces_first_route import CodespacesOperation, main as codespaces_main, write_codespaces_json
 from .dev_validation_codespaces import (
     APPROVED_CODESPACE_PROFILE_ID,
     _CODESPACE_NAME_RE,
@@ -77,7 +77,7 @@ def _emit(payload):
     sys.stdout.flush()
 def _base(repository,issue_number,codespace_name):
     return {"schema_version":"1.0","status":"needs-decision","reason_codes":[],"repository":repository,"issue_number":issue_number,"matching_descriptor_count":0,"handoff_id":None,"result_id":None,"execution_authorized":False,"scheduler_invoked":False,"side_effects_performed":False,"codespaces_profile_id":"agent-os-codespaces-v1","execution_surface_id":("codespace:"+codespace_name if codespace_name else None)}
-def main():
+def run_remote_discovery():
     if len(sys.argv)!=4:
         _emit({"schema_version":"1.0","status":"needs-decision","reason_codes":["codespaces-discovery-argv-malformed"],"repository":REPOSITORY,"issue_number":0,"matching_descriptor_count":0,"handoff_id":None,"result_id":None,"execution_authorized":False,"scheduler_invoked":False,"side_effects_performed":False,"codespaces_profile_id":"agent-os-codespaces-v1","execution_surface_id":None})
         return
@@ -130,7 +130,7 @@ def main():
         "result_id":result.result_id,
     })
     _emit(payload)
-main()
+run_remote_discovery()
 '''
 
 
@@ -319,10 +319,10 @@ def _execute_discovery_cli(args: argparse.Namespace) -> None:
     print(json.dumps(route, sort_keys=True))
 
 
-main = CodespacesOperation(
+OPERATION = CodespacesOperation(
     __doc__, ("route-output", "result-output"), _execute_discovery_cli
-).main
+)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(codespaces_main(operation=OPERATION))

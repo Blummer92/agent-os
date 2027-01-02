@@ -386,7 +386,9 @@ def test_unavailable_discovery_receipt_preserves_observed_surface(
             "--result-output", str(result_path),
         ],
     )
-    live_discovery.main()
+    from workflow_scheduler.governance.codespaces_first_route import main
+
+    main(operation=live_discovery.OPERATION)
 
     route_receipt = json.loads(route_path.read_text(encoding="utf-8"))
     result = json.loads(result_path.read_text(encoding="utf-8"))

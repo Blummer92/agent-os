@@ -31,7 +31,7 @@ class CodespacesOperation:
     outputs: tuple[str, ...]
     execute: Callable[[argparse.Namespace], None]
 
-    def main(self, argv: Sequence[str] | None = None) -> int:
+    def run(self, argv: Sequence[str] | None = None) -> int:
         parser = argparse.ArgumentParser(description=self.description)
         parser.add_argument("--transport", type=Path, required=True)
         for option in self.outputs:
@@ -108,7 +108,19 @@ def _execute_route_cli(args: argparse.Namespace) -> None:
 
 # The workflow-visible main is the same bound CodespacesOperation.main used
 # by the other Codespaces transports, not a second CLI implementation.
-main = CodespacesOperation(__doc__, ("route-output",), _execute_route_cli).main
+ROUTE_OPERATION = CodespacesOperation(__doc__, ("route-output",), _execute_route_cli)
+
+
+def main(
+    argv: Sequence[str] | None = None, *,
+    operation: CodespacesOperation | None = None,
+) -> int:
+    """The sole CLI main for all fixed Codespaces operations.
+
+    Individual modules expose their existing python -m entry, passing a
+    fixed operation object; no operation creates a second main or dispatcher.
+    """
+    return (ROUTE_OPERATION if operation is None else operation).run(argv)
 
 
 if __name__ == "__main__":
