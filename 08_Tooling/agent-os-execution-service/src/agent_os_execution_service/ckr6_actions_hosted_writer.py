@@ -3546,7 +3546,29 @@ def _cli_publish(args: argparse.Namespace) -> dict:
             "result_sha256": hashlib.sha256(result_raw).hexdigest(),
             "patch_sha256": hashlib.sha256(patch_bytes).hexdigest()}
 
-def main(argv: list[str] | None = None) -> int:
+def _cli_chat_entry(args: argparse.Namespace) -> dict:
+    """Use the canonical chat entry operation through this CLI's dispatcher."""
+    from . import ckr6_chat_writer_entry as entry
+
+    if args.confirm_pr != args.pr_number:
+        raise entry.ChatWriterEntryBlocked("confirm-pr-mismatch")
+    journal = None
+    if args.resume_request_comment_id is None:
+        try:
+            journal = entry._cli_journal(args.request_journal_dir)
+        except (entry.JournalUnavailable, ValueError):
+            raise entry.ChatWriterEntryBlocked(
+                "chat-writer-journal-unavailable") from None
+    return entry.start_chat_coding_task(
+        calling_agent=args.calling_agent, pr_number=args.pr_number,
+        linked_issue_number=args.linked_issue_number,
+        head_sha=args.head_sha, task_summary=args.task_summary,
+        transport=entry.default_transport(), request_journal=journal,
+        resume_request_comment_id=args.resume_request_comment_id,
+    ).to_dict()
+
+
+def main(argv: list[str] | None = None, *, legacy_chat_entry: bool = False) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
 
@@ -3564,10 +3586,23 @@ def main(argv: list[str] | None = None) -> int:
              "--receipt", "--result", "--patch", "--workspace")
     sub.add_parser("preflight")
     sub.add_parser("readiness")
-    # Use the already-existing chat entry, not another coding-writer engine.
-    # Its arguments and execution stay owned by ckr6_chat_writer_entry.
-    from .ckr6_chat_writer_entry import add_chat_entry_arguments
-    add_chat_entry_arguments(sub.add_parser("chat-entry"))
+    # The existing CLI owns all command parsing; the chat module owns
+    # only the verified, non-authorizing task-start operation.
+    from .ckr6_chat_writer_entry import CALLING_AGENTS, _JOURNAL_ENV
+    chat = sub.add_parser("chat-entry")
+    if legacy_chat_entry:
+        chat.prog = "agent-os-ckr6-chat-entry"
+    chat.add_argument("--calling-agent", required=True,
+                      choices=sorted(CALLING_AGENTS))
+    chat.add_argument("--pr-number", type=int, required=True)
+    chat.add_argument("--confirm-pr", type=int)
+    chat.add_argument("--linked-issue-number", type=int, required=True)
+    chat.add_argument("--head-sha", required=True)
+    chat.add_argument("--task-summary", required=True)
+    chat.add_argument("--resume-request-comment-id", type=int)
+    chat.add_argument("--request-journal-dir",
+                      help="durable request journal directory "
+                           f"(default: ${_JOURNAL_ENV} or XDG state dir)")
     gf = sub.add_parser("guidance-fetch")
     required(gf, "--event", "--receipt")
     output = gf.add_mutually_exclusive_group(required=True)
@@ -3578,13 +3613,9 @@ def main(argv: list[str] | None = None) -> int:
     lp = sub.add_parser("lesson-propose")
     required(lp, "--event", "--result", "--receipt", "--patch", "--publish-result")
     args = parser.parse_args(argv)
-    if args.mode == "chat-entry":
-        # Preserve the guarded chat host's own refusal/status exit codes.
-        # The protected prewrite workflow remains the execution authority.
-        from .ckr6_chat_writer_entry import run_chat_entry_arguments
-        return run_chat_entry_arguments(args)
     try:
-        result = {"reserve": _cli_reserve, "code": _cli_code,
+        result = {"chat-entry": _cli_chat_entry,
+                  "reserve": _cli_reserve, "code": _cli_code,
                   "preflight": _cli_preflight,
                   "readiness": _cli_readiness,
                   "guidance-fetch": _cli_guidance_fetch,
@@ -3594,14 +3625,18 @@ def main(argv: list[str] | None = None) -> int:
                   "lesson-canary": _cli_lesson_canary,
                   "lesson-propose": _cli_lesson_propose}[args.mode](args)
     except Exception as exc:
-        # F55: surface the bounded refusal code (ckr6-guidance-required,
-        # ckr6-failed-repair-reentry-unconnected, ...), not one generic
-        # reason for every internal refusal.
+        if args.mode == "chat-entry":
+            from .ckr6_chat_writer_entry import ChatWriterEntryBlocked
+            reason = str(exc) if isinstance(exc, ChatWriterEntryBlocked) else "chat-writer-unavailable"
+            print(json.dumps({"state": "blocked", "reason": reason},
+                             sort_keys=True))
+            return 1
+        # F55: preserve the bounded refusal vocabulary for hosted operations.
         print(json.dumps({"status": "blocked", "reason": bounded_reason(exc)},
                          sort_keys=True))
         return 1
     print(json.dumps(result, sort_keys=True, default=str))
-    return 0
+    return 2 if args.mode == "chat-entry" and result["state"] == "pending" else 0
 
 
 if __name__ == "__main__":
