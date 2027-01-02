@@ -117,7 +117,7 @@ def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
         governed_resume_codespaces,
     )
     from workflow_scheduler.governance.codespaces_first_route import (
-        CodespacesOperation, write_codespaces_json,
+        CodespacesOperation, main, write_codespaces_json,
     )
 
     entrypoints = (
@@ -132,7 +132,7 @@ def test_all_codespaces_entrypoints_reuse_one_main_implementation(tmp_path):
     output = tmp_path / "nested" / "receipt.json"
     write_codespaces_json(output, {"status": "blocked", "reason": "fixture"})
     assert output.read_text(encoding="utf-8") == (
-        '{"reason":"fixture","status":"blocked"}\\n'
+        '{"reason":"fixture","status":"blocked"}\n'
     )
 
 
