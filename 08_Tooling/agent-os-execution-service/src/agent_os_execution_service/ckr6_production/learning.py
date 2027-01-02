@@ -31,6 +31,14 @@ NO_LESSON_WARRANTED = "no-lesson-warranted"
 HOLD = "hold"
 
 
+class _PortUnavailable(Exception):
+    """Finite intake-boundary failure code; never carries provider text."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     """Finite label for a CKR5 outcome, derived only from fields CKR5 and the publication review already produced.
 
@@ -42,9 +50,10 @@ def lesson_decision(qualified: Mapping[str, object]) -> dict[str, object]:
     label: str
     matched = revision = None
     reasons = [r for r in (qualified.get("reason_codes") or ()) if type(r) is str]
-    if type(proposal) is dict and (
+    if qualified.get("qa_verdict") == "fail" or (type(proposal) is dict and (
             proposal.get("operation") == "hold-pending-repair"
-            or proposal.get("activation_blocked") is not None):
+            or proposal.get("activation_blocked") is not None
+            or proposal.get("qa_verdict") == "fail")):
         # Owner contract (2027-01-01): a proposal staged from failed QA is
         # reviewable only. It can never be relabelled publishable by editing
         # the stored status; activation requires a later repair plus a
@@ -173,10 +182,20 @@ class EngineeringLearningIntake:
     # evidence into a rule. None means no review: QA itself never proves one.
     review_rule: Callable[[VerifiedEngineeringOutcome, str], dict | None] | None = None
 
+    @staticmethod
+    def _call_port(code, call, *args):
+        try:
+            return call(*args)
+        except (JournalUnavailable, ReviewUnavailable):
+            raise
+        except Exception:
+            raise _PortUnavailable(code) from None
+
     def _trusted_existing(self) -> tuple[list[dict], bool]:
         if self.read_existing_lessons is None:
             return [], False
-        existing, complete = self.read_existing_lessons()
+        existing, complete = self._call_port(
+            "catalog-reader-failed", self.read_existing_lessons)
         if type(existing) is not list or type(complete) is not bool:
             return [], False
         return deepcopy(existing), complete
@@ -184,13 +203,15 @@ class EngineeringLearningIntake:
     def _rule_review(self, outcome: VerifiedEngineeringOutcome, event_key: str) -> dict | None:
         if self.review_rule is None:
             return None
-        previous = self.read_staged(event_key) if self.read_staged is not None else None
+        previous = (self._call_port("staged-reader-failed", self.read_staged, event_key)
+                    if self.read_staged is not None else None)
         if type(previous) is dict and previous.get("rule_review") is not None:
             # A reviewer never answers twice about one event; a replay must match.
             return deepcopy(previous["rule_review"])
         # No stored review (including a record staged before review existed):
         # ask now rather than re-entering the unreviewed-candidate path.
-        return self.review_rule(deepcopy(outcome), event_key)
+        return self._call_port(
+            "rule-review-failed", self.review_rule, deepcopy(outcome), event_key)
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
@@ -200,7 +221,8 @@ class EngineeringLearningIntake:
         if len(metadata.linked_issue_numbers) != 1:
             return "learning-issue-binding-unavailable"
         try:
-            outcome = deepcopy(self.read_verified(metadata.task_id))
+            outcome = deepcopy(self._call_port(
+                "evidence-reader-failed", self.read_verified, metadata.task_id))
             if outcome is None:
                 return "learning-evidence-unavailable"
             # The protected QA completion reader and this separately composed
@@ -222,6 +244,11 @@ class EngineeringLearningIntake:
                 or type(outcome.head_sha) is not str or _SHA.fullmatch(outcome.head_sha) is None
                 or type(outcome.event_id) is not str or _EVENT_ID.fullmatch(outcome.event_id) is None
                 or type(outcome.candidate) is not dict
+                or (getattr(metadata, "pr_number", None) is not None
+                    and (type(metadata.pr_number) is not int
+                         or metadata.pr_number != outcome.pr_number))
+                or (getattr(metadata, "head_sha", None) is not None
+                    and metadata.head_sha != outcome.head_sha)
                 or (outcome.base_sha is not None
                     and (type(outcome.base_sha) is not str
                          or _SHA.fullmatch(outcome.base_sha) is None))
@@ -363,7 +390,9 @@ class EngineeringLearningIntake:
                     qualified = {"status": "insufficient-evidence",
                                  "reason_codes": ["rule-review-absent"],
                                  "lesson_proposal": None}
-            if self.read_verified(metadata.task_id) != outcome:
+            if self._call_port(
+                    "evidence-reader-failed", self.read_verified,
+                    metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")
             report = {"assignment_id": metadata.task_id, "repository": outcome.repository,
@@ -387,7 +416,8 @@ class EngineeringLearningIntake:
                 # when the original current-head proof is no longer live.
                 # Reuse only an identical protected staging record for this
                 # exact authenticated QA event; never invent new gap evidence.
-                previous = self.read_staged(event_key)
+                previous = self._call_port(
+                    "staged-reader-failed", self.read_staged, event_key)
                 if previous is not None:
                     if type(previous) is not dict:
                         return "learning-stage-conflict"
@@ -417,9 +447,10 @@ class EngineeringLearningIntake:
                             if previous != replay:
                                 return "learning-stage-conflict"
                             report = replay
-            if learning_enabled is not None and not learning_enabled():
+            if learning_enabled is not None and not self._call_port(
+                    "host-state-failed", learning_enabled):
                 return "learning-host-disabled"
-            staged = self.stage_once(event_key, report)
+            staged = self._call_port("stage-failed", self.stage_once, event_key, report)
             if staged is not True and staged is not False:
                 return "learning-stage-unconfirmed"
             if staged is False:
@@ -442,5 +473,7 @@ class EngineeringLearningIntake:
             if type(code) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", code) is None:
                 return "learning-handoff-unavailable"
             return f"learning-handoff-unavailable:{code}"
+        except _PortUnavailable as exc:
+            return f"learning-handoff-unavailable:{exc.code}"
         except Exception:
             return "learning-handoff-unavailable"

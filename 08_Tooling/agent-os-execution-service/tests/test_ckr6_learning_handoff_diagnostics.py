@@ -101,15 +101,13 @@ def test_non_finite_journal_code_never_crosses_the_seam(bad):
     assert intake_raising(bad).after_task(metadata()) == "learning-handoff-unavailable"
 
 
-def test_generic_failure_still_reports_generic_status():
-    assert intake_raising(OSError("disk on fire")).after_task(metadata()) == (
-        "learning-handoff-unavailable"
-    )
-    # Even a kebab-case generic message is not a journal code; only
-    # JournalUnavailable may carry a finite code across the seam.
-    assert intake_raising(OSError("disk-on-fire")).after_task(metadata()) == (
-        "learning-handoff-unavailable"
-    )
+def test_generic_stage_failure_reports_finite_stage_code():
+    # Medium 8: a non-journal stage failure is distinguishable from reader /
+    # catalog / review failures, but its message never crosses the seam.
+    for message in ("disk on fire", "disk-on-fire"):
+        status = intake_raising(OSError(message)).after_task(metadata())
+        assert status == "learning-handoff-unavailable:stage-failed"
+        assert "disk" not in status
 
 
 def test_longest_finite_journal_code_is_preserved():

@@ -391,7 +391,7 @@ def sweep(monkeypatch, outcome, store):
     host = SimpleNamespace(after_verified_qa=lambda metadata, **kw: made.after_task(metadata, **kw))
     return completion_mod.AssignmentCompletion(
         scheduler_repository=object(), scheduler_claim=dict(CLAIM),
-        task_metadata=meta(task_id="stage-1"), trusted_coder_host=host,
+        task_metadata=meta(task_id="stage-1", pr_number=None, head_sha=None), trusted_coder_host=host,
         read_verified_qa=lambda _task: outcome, transport=transport,
         audit_log=SimpleNamespace(write=lambda _record: None))
 
@@ -532,3 +532,80 @@ def test_packaged_layout_imports_without_scripts_notion_package(tmp_path):
                             capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["None", "hold", "seam-retired"]
+
+
+# ------------------------------------------------------- re-QA residual fixes
+def test_wholesale_journal_forge_of_failed_record_still_holds():
+    # Re-QA Low 1: rewriting every publishable field of a held fail record
+    # (status, operation, catalog draft, publication review, markers gone)
+    # must not relabel it while the retained qa_verdict is "fail".
+    store = Store()
+    made, current = intake(fail_outcome(), store,
+                           review_rule=lambda _o, _k: deepcopy(ACCEPTED_REVIEW))
+    assert made.after_task(meta()) == "learning-proposal-staged"
+    current["outcome"] = pass_outcome()
+    assert made.after_task(meta(head_sha=REPAIRED)) == "learning-proposal-staged"
+    held = next(r for r in store.records.values() if r.get("qa_verdict") == "fail")
+    publishable = next(r for r in store.records.values() if publisher_admits(r))
+    forged = deepcopy(held)
+    forged["outcome"] = deepcopy(publishable["outcome"])
+    forged["outcome"]["lesson_proposal"]["qa_verdict"] = "fail"
+    assert lesson_decision(forged["outcome"])["label"] == HOLD
+    assert publisher_admits(forged) is False
+    # Even with the proposal verdict scrubbed, the retained top-level
+    # verdict on the staged record holds it at the publisher boundary.
+    forged["outcome"]["lesson_proposal"].pop("qa_verdict")
+    assert publisher_admits(forged) is False
+    # And a qualified outcome carrying the verdict at top level holds too.
+    assert lesson_decision({**publishable["outcome"], "qa_verdict": "fail"})["label"] == HOLD
+
+
+def test_metadata_pr_head_bind_when_present_and_absent_still_stages():
+    # Re-QA Low 2: metadata PR/head, when present, must match the outcome;
+    # absent fields remain sweep-bound and stage as before.
+    for over in ({"pr_number": 9999}, {"head_sha": "c" * 40},
+                 {"pr_number": "4192"}, {"head_sha": 123}):
+        store = Store()
+        made, _ = intake(fail_outcome(), store)
+        assert made.after_task(meta(**over)) == "learning-evidence-binding-invalid"
+        assert store.records == {}
+    store = Store()
+    made, _ = intake(fail_outcome(), store)
+    assert made.after_task(meta(pr_number=None, head_sha=None)) == "learning-proposal-staged"
+    (record,) = store.records.values()
+    assert record["pr_number"] == PR and record["head_sha"] == HEAD
+
+
+def test_intake_port_failures_have_distinct_finite_codes():
+    # Medium 8 remainder: reader, catalog, review, staged-reader, host-state
+    # and stage failures are distinguishable finite codes, with no exception
+    # text crossing the seam.
+    def boom(*_a):
+        raise OSError("secret-ish /etc/passwd detail")
+
+    store = Store()
+    cases = [
+        (EngineeringLearningIntake(boom, store.stage_once), "evidence-reader-failed", meta()),
+        (EngineeringLearningIntake(lambda _: fail_outcome(), boom), "stage-failed", meta()),
+    ]
+    made, _ = intake(pass_outcome(), Store(), read_existing_lessons=boom,
+                     review_rule=lambda _o, _k: deepcopy(ACCEPTED_REVIEW))
+    cases.append((made, "catalog-reader-failed", meta(head_sha=REPAIRED)))
+    made, _ = intake(pass_outcome(), Store(), review_rule=boom)
+    cases.append((made, "rule-review-failed", meta(head_sha=REPAIRED)))
+    made = EngineeringLearningIntake(
+        read_verified=lambda _t: pass_outcome(), stage_once=Store().stage_once,
+        read_staged=boom, read_existing_lessons=lambda: ([], True),
+        review_rule=lambda _o, _k: deepcopy(ACCEPTED_REVIEW))
+    cases.append((made, "staged-reader-failed", meta(head_sha=REPAIRED)))
+    statuses = set()
+    for intake_obj, code, metadata in cases:
+        status = intake_obj.after_task(metadata)
+        assert status == f"learning-handoff-unavailable:{code}", status
+        assert "secret" not in status and "passwd" not in status
+        statuses.add(status)
+    made, _ = intake(fail_outcome(), Store())
+    status = made.after_task(meta(), learning_enabled=boom)
+    assert status == "learning-handoff-unavailable:host-state-failed"
+    statuses.add(status)
+    assert len(statuses) == 6
