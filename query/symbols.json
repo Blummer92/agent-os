@@ -1,5 +1,5 @@
 {
- "commit": "643b8f56c15df8a86d17044092a49a1b67d09650",
+ "commit": "79c5ce15405d0caa305894cf8cf44785685c1e1d",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -5579,6 +5579,13 @@
   "_cli_canary": [
    [
     "agent_os_execution_service.ckr6_actions_hosted_writer._cli_canary",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_hosted_writer.py.json",
+    "function"
+   ]
+  ],
+  "_cli_chat_entry": [
+   [
+    "agent_os_execution_service.ckr6_actions_hosted_writer._cli_chat_entry",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_hosted_writer.py.json",
     "function"
    ]

@@ -1,8 +1,8 @@
 {
- "commit": "643b8f56c15df8a86d17044092a49a1b67d09650",
+ "commit": "79c5ce15405d0caa305894cf8cf44785685c1e1d",
  "counts": {
-  "edges": 17949,
-  "nodes": 10028,
+  "edges": 17958,
+  "nodes": 10031,
   "source_files": 248
  },
  "evidence_classes": {
@@ -44,7 +44,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_hosted_writer.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_hosted_writer.py.json",
-   "symbols": 128
+   "symbols": 129
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py",
@@ -1304,7 +1304,7 @@
  "runtime_receipts": {
   "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2027-01-02T20:19:37Z",
+  "latest_verified_at": "2027-01-02T20:44:10Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
