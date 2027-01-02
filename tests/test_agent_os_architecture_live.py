@@ -118,6 +118,54 @@ class ArchitectureTest(unittest.TestCase):
         # identifier remains linked and in the element's description.
         self.assertIn("Pinned source", dsl)
 
+    def test_codespaces_resume_zoom_reuses_source_edges_and_links(self):
+        """Synthetic graph tests projection, not a claimed live execution."""
+        model = self.build()
+        directory = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                     "governance/governed_resume_codespaces.py")
+        prefix = "workflow_scheduler.governance.governed_resume_codespaces."
+        caller = prefix + "execute_governed_resume"
+        callee = prefix + "_valid_ingress"
+        def row(name, line):
+            return {"id": prefix + name, "kind": "function",
+                    "label": name, "file": directory, "line": line,
+                    "url": arch.permalink(arch.REPO, model["head_sha"], directory, line)}
+        model["nodes"].extend([row("execute_governed_resume", 164), row("_valid_ingress", 83)])
+        source = arch.permalink(arch.REPO, model["head_sha"], directory, 168)
+        model["edges"].append({
+            "from": caller, "to": callee, "type": "static-use",
+            "evidence": "pyan3-approximate", "evidence_class": arch.SOURCE_DEFINED,
+            "url": source,
+        })
+        zoom = arch._resume_source_zoom(
+            model, names=frozenset({"execute_governed_resume", "_valid_ingress"})
+        )
+        self.assertEqual({row["id"] for row in zoom}, {caller, callee})
+        rendered = arch.generate_likec4(model)
+        section = rendered.split("  view codespaces_resume_transport {", 1)[1].split("  }", 1)[0]
+        first = "n_" + arch.sha256(caller.encode()).hexdigest()[:16]
+        second = "n_" + arch.sha256(callee.encode()).hexdigest()[:16]
+        self.assertIn(f"include {first}", section)
+        self.assertIn(f"include {second}", section)
+        self.assertIn(f"{first} -> {second}", rendered)
+        self.assertIn(f'link {source} "Source evidence"', rendered)
+
+    def test_codespaces_zoom_does_not_invent_missing_edges(self):
+        model = self.build()
+        path = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                "governance/governed_resume_codespaces.py")
+        name = "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume"
+        model["nodes"].append({
+            "id": name, "kind": "function", "label": "execute_governed_resume",
+            "file": path, "line": 164,
+            "url": arch.permalink(arch.REPO, model["head_sha"], path, 164),
+        })
+        rendered = arch.generate_likec4(model)
+        key = "n_" + arch.sha256(name.encode()).hexdigest()[:16]
+        self.assertIn(f"include {key}", rendered)
+        self.assertNotIn(f"  {key} ->", rendered)
+        self.assertNotIn(f"-> {key} ", rendered)
+
     def test_bounded_view_keeps_a_neighbour_for_each_connected_node(self):
         ranked=[{'id':name} for name in ('gateway','host','lonely','a','b','factory')]
         edges=[{'from':'factory','to':'gateway'},{'from':'factory','to':'host'},{'from':'a','to':'missing'}]
