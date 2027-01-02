@@ -1857,6 +1857,9 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     if os.getenv("NOTION_TOKEN"):
         # The Notion credential is scoped to the separate trusted read step.
         raise HostedWriterBlocked("hosted-writer-coding-notion-token-refused")
+    readiness = _cli_readiness(args)
+    if not readiness["eligible_for_preflight"]:
+        raise HostedWriterBlocked(readiness["status"])
     credential, openai_credential = _provider_credentials()
     event, receipt, transport, reader = _revalidated(args)
     workspace = Path(args.workspace).resolve()
@@ -1894,7 +1897,7 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
 
     lesson_challenges, challenge_sink = _lesson_challenge_sink()
 
-    if credential:
+    if readiness["provider"] == "claude-coding-host":
         executable = os.getenv("AGENT_OS_CLAUDE_EXECUTABLE", "")
         if not executable:
             raise HostedWriterBlocked("hosted-writer-provider-unavailable")
@@ -1977,7 +1980,8 @@ def _cli_code_inner(args: argparse.Namespace) -> dict:
     outcome["lesson_challenge_count"] = len(lesson_challenges)
     outcome["lesson_challenge_status"] = (
         "staged-for-owner-review" if lesson_challenges
-        else "none" if credential else "unavailable-openai-lane")
+        else "none" if readiness["provider"] == "claude-coding-host"
+        else "unavailable-openai-lane")
     if lesson_challenges:
         (out_dir / "lesson-challenges.json").write_text(json.dumps({
             "status": "staged-for-owner-review",
