@@ -1243,6 +1243,7 @@ def test_f53_no_change_label_after_normalisation(tmp_path, _admitted, monkeypatc
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
     monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
         type("T", (), {
             "read_issue": staticmethod(lambda _n: {"title": "t", "body": "b"}),
@@ -2231,6 +2232,7 @@ def test_f52_code_command_refuses_unconfirmed_repair(
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     monkeypatch.delenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", raising=False)
     monkeypatch.setenv("CKR4_MODEL_API_KEY", "k")
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setattr(hosted, "_transport_and_reader",
                         lambda: (Transport(), object()))
     monkeypatch.setattr(hosted, "_pr_files", lambda *_a: ("mod.py",))
@@ -3132,6 +3134,7 @@ def test_lesson_challenge_wired_into_hosted_writer(tmp_path, _admitted, monkeypa
     monkeypatch.setattr(hosted, "_require_trusted_event", lambda: None)
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "k")
+    monkeypatch.setenv("AGENT_OS_CKR6_HOSTED_WRITER_ENABLED", "true")
     monkeypatch.setenv("AGENT_OS_CLAUDE_EXECUTABLE", "/bin/true")
     monkeypatch.setenv("AGENT_OS_CLAUDE_VERSION", "2.1.358 (Claude Code)")
     monkeypatch.setattr(hosted, "_transport_and_reader", lambda: (
