@@ -24,6 +24,14 @@ import sys
 
 SCHEMA_VERSION = "1.0"
 
+# Non-authorizing selection; every selected operation verifies its own policy.
+_OPERATION_BY_REASON = {
+    "accepted-discovery-envelope": "discovery",
+    "accepted-dev-validation-envelope": "dev-validation",
+    "accepted-codespaces-diagnostic-envelope": "diagnostic",
+    "accepted-envelope": "resume",
+}
+
 CODESPACES_PREFERRED_REASONS = frozenset(
     {
         "accepted-discovery-envelope",
@@ -69,6 +77,7 @@ def resolve_ingress_route(transport: dict[str, Any]) -> dict[str, Any]:
         "gce_fallback_allowed": False,
         "reason_codes": [code],
         "operation": transport.get("operation"),
+        "selected_operation": _OPERATION_BY_REASON.get(reason) if preferred == "codespaces" else None,
     }
 
 
@@ -101,7 +110,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     module, handler, _ = OPERATIONS[args.operation]
     target = import_module(f".{module}", __package__) if module else sys.modules[__name__]
-    getattr(target, handler)(args)
+    try:
+        getattr(target, handler)(args)
+    except (OSError, ValueError, TypeError, UnicodeError):
+        # The operation may already have started. Do not assert no effects.
+        failure = {
+            "schema_version": SCHEMA_VERSION,
+            "dispatch_status": "needs-decision",
+            "dispatch_reason": "codespaces-cli-operation-failed",
+            "outcome_uncertain": True,
+            "scheduler_invoked": None,
+            "execution_authorized": False,
+            "github_writes_authorized": False,
+        }
+        output = getattr(args, "result_output", None) or getattr(args, "route_output", None)
+        if output is not None:
+            try:
+                write_codespaces_json(output, failure)
+            except OSError:
+                pass
+        print(json.dumps(failure, sort_keys=True))
+        return 2
     return 0
 
 

@@ -27,7 +27,7 @@ from .dev_validation import (
     VALIDATION_ID,
     build_dev_validation_request,
 )
-from .github_issue_comment_ingress import IssueCommentIngressResult
+from .github_issue_comment_ingress import IssueCommentIngressResult, ingress_result_from_file as _ingress_from_file
 from .dev_validation_profiles import RunnerKind, get_profile, profile_argv
 
 APPROVED_CODESPACE_PROFILE_ID = "agent-os-codespaces-v1"
@@ -676,30 +676,6 @@ def run_dev_validation_over_codespaces(
         ):
             return _unobserved_failure(request, "dev-validation-codespaces-log-bound-invalid", codespace_name)
     return payload
-
-
-def _ingress_from_file(path: Path) -> IssueCommentIngressResult:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if type(payload) is not dict:
-        raise ValueError("transport evidence must be an object")
-    keys = (
-        "schema_version",
-        "status",
-        "reason",
-        "repository",
-        "issue_number",
-        "comment_id",
-        "actor",
-        "handoff_id_or_none",
-        "logical_trigger_id_or_none",
-        "run_attempt",
-        "dev_validation_branch_or_none",
-        "dev_validation_sha_or_none",
-        "dev_validation_id_or_none",
-    )
-    return IssueCommentIngressResult(
-        **{key: payload.get(key) for key in keys}
-    )
 
 
 def _execute_dev_validation_cli(args: argparse.Namespace) -> None:

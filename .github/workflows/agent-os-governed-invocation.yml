@@ -557,6 +557,7 @@ jobs:
           route = json.loads((root / "route.json").read_text(encoding="utf-8"))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"preferred={route['preferred']}\n")
+              output.write(f"selected_operation={route.get('selected_operation') or ''}\n")
               output.write(f"gce_fallback_allowed={'true' if route['gce_fallback_allowed'] else 'false'}\n")
           if route["preferred"] == "none":
               result = {
@@ -599,7 +600,7 @@ jobs:
 
       - name: Attempt bounded read-only Codespaces diagnostic
         id: codespaces_diagnostic
-        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' }}
+        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.route.outputs.selected_operation == 'diagnostic' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
@@ -622,7 +623,7 @@ jobs:
 
       - name: Attempt read-only Codespaces developer validation
         id: codespaces
-        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' }}
+        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.route.outputs.selected_operation == 'dev-validation' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
@@ -644,7 +645,7 @@ jobs:
 
       - name: Attempt Codespaces discovery
         id: codespaces_discovery
-        if: ${{ steps.transport.outputs.is_discovery == 'true' && steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && steps.route.outputs.preferred == 'codespaces' }}
+        if: ${{ steps.route.outputs.selected_operation == 'discovery' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
@@ -675,7 +676,7 @@ jobs:
 
       - name: Resume admitted validation-only Scheduler operation on Codespaces
         id: codespaces_resume
-        if: ${{ steps.transport.outputs.is_resume == 'true' && steps.transport.outputs.accepted == 'true' && steps.route.outputs.preferred == 'codespaces' }}
+        if: ${{ steps.route.outputs.selected_operation == 'resume' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
           AGENT_OS_CHECKPOINT_STORE_ROOT: ${{ vars.AGENT_OS_CHECKPOINT_STORE_ROOT }}
