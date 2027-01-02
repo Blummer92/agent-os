@@ -191,4 +191,4 @@ def test_json_writer_preserves_original_byte_contract(tmp_path):
     write_codespaces_json(first, value)
     _write_json(second, value)
     assert first.read_bytes() == second.read_bytes()
-    assert first.read_bytes().endswith(b"\\n")
+    assert first.read_bytes().endswith(b"\n")
