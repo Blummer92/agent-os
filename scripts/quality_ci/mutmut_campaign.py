@@ -253,6 +253,12 @@ def _lesson_delivery_campaign(pr_numbers):
 _PR4379_TESTS = [
     SERVICE + "/tests/test_ckr6_autonomous_cli.py",
     SERVICE + "/tests/test_ckr6_autonomous_e2e.py",
+    SERVICE + "/tests/test_ckr6_autonomy_lifecycle.py",
+    SERVICE + "/tests/test_ckr6_autonomy_authorization.py",
+    SERVICE + "/tests/test_ckr6_autonomy_producer.py",
+    SERVICE + "/tests/test_ckr6_autonomy_recovery.py",
+    SERVICE + "/tests/test_ckr6_autonomy_scheduler.py",
+    SERVICE + "/tests/test_ckr6_autonomy_completion.py",
 ]
 _PR4379_EXTENDED_TESTS = _PR4379_TESTS + [
     SERVICE + "/tests/test_ckr6_autonomy_units.py",
@@ -1135,6 +1141,19 @@ CAMPAIGNS["ckr6-pr4541"] = {
     },
 }
 
+# The split production-connection test modules are shared by both CI repair
+# mutation lanes. Keep their selectors in one place as suites evolve.
+_CKR6_PRODUCTION_CONNECTION_TESTS = [
+    SERVICE + "/tests/test_ckr6_production_connection.py",
+    SERVICE + "/tests/test_ckr6_production_worker.py",
+    SERVICE + "/tests/test_ckr6_production_publication.py",
+    SERVICE + "/tests/test_ckr6_production_qa.py",
+    SERVICE + "/tests/test_ckr6_production_lesson_selection.py",
+    SERVICE + "/tests/test_ckr6_production_lesson_worker.py",
+    SERVICE + "/tests/test_ckr6_production_connection_runtime.py",
+    SERVICE + "/tests/test_ckr6_production_repair.py",
+]
+
 # PR #4374 verified CI debugging re-entry. Registered here (not inline in its
 # workflow) so the campaign stays runnable after merge and shares the harness
 # tests. The two lanes have disjoint function targets.
@@ -1151,7 +1170,7 @@ CAMPAIGNS["ckr6-pr4374"] = {
         "tests": [
             SERVICE + "/tests/test_ckr6_debugging_reentry.py",
             SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
-            SERVICE + "/tests/test_ckr6_production_connection.py",
+            *_CKR6_PRODUCTION_CONNECTION_TESTS,
             SERVICE + "/tests/test_ckr6_repair_publication.py",
         ],
         "intent": "valid verified CI failure yields bound Claude repair and independently verified settled publication evidence",
@@ -1173,7 +1192,7 @@ CAMPAIGNS["ckr6-pr4374"] = {
             SERVICE + "/tests/test_ckr6_ci_failure_source.py",
             SERVICE + "/tests/test_ckr6_ci_attempt_binding_4374.py",
             SERVICE + "/tests/test_ckr6_debugging_reentry.py",
-            SERVICE + "/tests/test_ckr6_production_connection.py",
+            *_CKR6_PRODUCTION_CONNECTION_TESTS,
             SERVICE + "/tests/test_ckr6_repair_publication.py",
         ],
         "intent": "stale, unapproved, wrong-run, replayed and unverified repair publication must fail closed",
