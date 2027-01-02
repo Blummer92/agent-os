@@ -313,3 +313,43 @@ def test_cli_handler_error_emits_bounded_uncertain_evidence(
     }
     assert capsys.readouterr().out.strip() == json.dumps(value, sort_keys=True)
     assert "secret-error-details" not in target.read_text(encoding="utf-8")
+
+
+def test_explicit_canonical_writer_arguments_are_not_locale_dependent():
+    """Preserve the existing exact UTF-8 evidence writer contract."""
+    from unittest.mock import Mock
+    from workflow_scheduler.governance._json_evidence import write_json
+    path = Mock()
+    write_json(path, {"z": "é", "a": 1})
+    path.parent.mkdir.assert_called_once_with(parents=True, exist_ok=True)
+    path.write_text.assert_called_once_with(
+        '{"a":1,"z":"\\u00e9"}\n', encoding="utf-8"
+    )
+
+
+def test_route_transport_uses_explicit_utf8_and_sorted_stdout(tmp_path, capsys):
+    """Verify the existing source-owned transport bytes and stdout contract."""
+    from argparse import Namespace
+    from unittest.mock import Mock
+    from workflow_scheduler.governance.codespaces_first_route import (
+        _execute_route_cli, resolve_ingress_route
+    )
+    transport = _transport("accepted-envelope")
+    source = Mock()
+    source.read_text.return_value = json.dumps(transport)
+    output = tmp_path / "route" / "result.json"
+    _execute_route_cli(Namespace(transport=source, route_output=output))
+    source.read_text.assert_called_once_with(encoding="utf-8")
+    expected = resolve_ingress_route(transport)
+    assert output.read_text(encoding="utf-8") == (
+        json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+    )
+    assert capsys.readouterr().out == json.dumps(expected, sort_keys=True) + "\n"
+
+
+def test_cli_help_explains_non_gce_governed_route(capsys):
+    from workflow_scheduler.governance.codespaces_first_route import main
+    with pytest.raises(SystemExit) as stopped:
+        main(["--help"])
+    assert stopped.value.code == 0
+    assert "Resolve governed invocation without a GCE execution route" in capsys.readouterr().out
