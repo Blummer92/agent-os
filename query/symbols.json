@@ -1,5 +1,5 @@
 {
- "commit": "c782b063bbcb0160fb6b9ae5608120c78233e797",
+ "commit": "4dc08f9911263fefd1a1ced22dedd09e6cfd4efb",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -470,6 +470,13 @@
    [
     "workflow_scheduler.governance.codespaces_diagnostic.CodespacesDiagnosticRequest",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json",
+    "class"
+   ]
+  ],
+  "CodespacesOperation": [
+   [
+    "workflow_scheduler.governance.codespaces_first_route.CodespacesOperation",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
     "class"
    ]
   ],
@@ -6657,6 +6664,27 @@
     "function"
    ]
   ],
+  "_execute_dev_validation_cli": [
+   [
+    "workflow_scheduler.governance.dev_validation_codespaces._execute_dev_validation_cli",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json",
+    "function"
+   ]
+  ],
+  "_execute_diagnostic_cli": [
+   [
+    "workflow_scheduler.governance.codespaces_diagnostic._execute_diagnostic_cli",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json",
+    "function"
+   ]
+  ],
+  "_execute_discovery_cli": [
+   [
+    "workflow_scheduler.governance.discovery_codespaces._execute_discovery_cli",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__discovery_codespaces.py.json",
+    "function"
+   ]
+  ],
   "_execute_governed": [
    [
     "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
@@ -6676,6 +6704,20 @@
     "workflow_scheduler.execution.executor.Executor._execute_one",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__executor.py.json",
     "method"
+   ]
+  ],
+  "_execute_resume_cli": [
+   [
+    "workflow_scheduler.governance.governed_resume_codespaces._execute_resume_cli",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__governed_resume_codespaces.py.json",
+    "function"
+   ]
+  ],
+  "_execute_route_cli": [
+   [
+    "workflow_scheduler.governance.codespaces_first_route._execute_route_cli",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
+    "function"
    ]
   ],
   "_execute_with_read_route": [
@@ -18157,14 +18199,9 @@
     "function"
    ],
    [
-    "workflow_scheduler.governance.codespaces_diagnostic.main",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.governance.codespaces_first_route.main",
+    "workflow_scheduler.governance.codespaces_first_route.CodespacesOperation.main",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
-    "function"
+    "method"
    ],
    [
     "workflow_scheduler.governance.codespaces_remote_start.main",
@@ -18177,11 +18214,6 @@
     "function"
    ],
    [
-    "workflow_scheduler.governance.dev_validation_codespaces.main",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json",
-    "function"
-   ],
-   [
     "workflow_scheduler.governance.dev_validation_gate.main",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gate.py.json",
     "function"
@@ -18189,11 +18221,6 @@
    [
     "workflow_scheduler.governance.dev_validation_gce.main",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gce.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.governance.discovery_codespaces.main",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__discovery_codespaces.py.json",
     "function"
    ],
    [
@@ -18219,11 +18246,6 @@
    [
     "workflow_scheduler.governance.github_ruleset_admin_gce.main",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_ruleset_admin_gce.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.governance.governed_resume_codespaces.main",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__governed_resume_codespaces.py.json",
     "function"
    ],
    [
@@ -23313,6 +23335,13 @@
     "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.write",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_workspace.py.json",
     "method"
+   ]
+  ],
+  "write_codespaces_json": [
+   [
+    "workflow_scheduler.governance.codespaces_first_route.write_codespaces_json",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
+    "function"
    ]
   ],
   "write_lesson_to_notion": [
