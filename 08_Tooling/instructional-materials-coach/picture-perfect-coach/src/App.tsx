@@ -10,6 +10,8 @@ import type { VisualReferenceLibrary } from './visualReference';
 import { buildTutorialPackage, type RoutedTutorialNeed, type TutorialPackage } from './tutorialPackage';
 import type { ReviewChoice, ReviewDecision, ReviewedTutorialProjection, SafeTechnicalDetails, UploadEvidenceProjection, UploadSummary } from './types';
 import { picturePerfectMachine } from './workflowMachine';
+import { inspectCanvaRecording, type CanvaRecorderInspection } from './canvaRecorderInspection';
+import { CanvaRecorderReview } from './CanvaRecorderReview';
 
 const STAGES = ['Model', 'Upload', 'Review', 'Prompts', 'Ready'] as const;
 type UploadEvidence = { summary: UploadSummary; technical: SafeTechnicalDetails; evidence: UploadEvidenceProjection };
@@ -76,6 +78,7 @@ export function App({ resolveTutorialInput }: AppProps = {}) {
   const [state, send] = useMachine(picturePerfectMachine);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadEvidence, setUploadEvidence] = useState<UploadEvidence | null>(null);
+  const [canvaInspection, setCanvaInspection] = useState<CanvaRecorderInspection | null>(null);
   const [decisions, setDecisions] = useState<ReviewDecision[]>([]);
   const [approvedCount, setApprovedCount] = useState(0);
   const [reviewedTutorial, setReviewedTutorial] = useState<ReviewedTutorialProjection | null>(null);
@@ -85,8 +88,16 @@ export function App({ resolveTutorialInput }: AppProps = {}) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const processFile = async (file: File | undefined) => {
     if (!file) return;
-    send({ type: 'UPLOAD_SELECTED' }); setErrorMessage(null); setUploadEvidence(null); setDecisions([]); setReviewedTutorial(null); setTutorialPackage(null); setReadyContext(null); setPreflight(null);
-    const result = validateUploadText(await file.text());
+    send({ type: 'UPLOAD_SELECTED' }); setErrorMessage(null); setUploadEvidence(null); setCanvaInspection(null); setDecisions([]); setReviewedTutorial(null); setTutorialPackage(null); setReadyContext(null); setPreflight(null);
+    const raw = await file.text();
+    const canva = inspectCanvaRecording(raw);
+    if (canva.kind === 'blocked') {
+      setErrorMessage(canva.reason); send({ type: 'UPLOAD_REJECTED' }); return;
+    }
+    if (canva.kind === 'accepted') {
+      setCanvaInspection(canva.inspection); send({ type: 'UPLOAD_VALID' }); return;
+    }
+    const result = validateUploadText(raw);
     if (result.ok) { setUploadEvidence({ summary: result.summary, technical: result.technical, evidence: result.evidence }); send({ type: 'UPLOAD_VALID' }); }
     else { setErrorMessage(result.message); send({ type: 'UPLOAD_REJECTED' }); }
   };
@@ -133,5 +144,8 @@ export function App({ resolveTutorialInput }: AppProps = {}) {
       {state.matches('reviewing_prompts') && reviewedTutorial && tutorialPackage && <section><PromptCards cards={tutorialPackage.cards}/><div className="panel"><p>{tutorialPackage.reusedAssetRefs.length} approved tutorial assets reused · {tutorialPackage.resurfacedAssetRefs.length} resurfaced</p><button className="primary" type="button" onClick={openReady}>Open Ready</button></div></section>}
       {state.matches('running_preflight') && <div className="panel" role="status"><h2>Running deterministic preflight…</h2></div>}
       {(state.matches('ready_for_handoff') || state.matches('preflight_failed')) && reviewedTutorial && tutorialPackage && readyContext && preflight && <ReadyPanel tutorial={reviewedTutorial} cards={tutorialPackage.cards} context={readyContext} preflight={preflight}/>} 
+      {state.matches('upload_valid') && canvaInspection && <div className="panel"><p className="step-kicker">Stage 2 · Upload</p><h2>Canva recording loaded</h2><p>{canvaInspection.actionsFound} actions available for local, read-only review.</p><p>Canva screenshots, teacher modeling and replay are not verified. Prompts and Ready remain blocked.</p><button className="primary" onClick={() => send({ type: 'CONTINUE_TO_REVIEW' })}>Continue to Review</button></div>}
+      {state.matches('ready_for_review') && canvaInspection && <div className="panel"><p className="step-kicker">Stage 3 · Review</p><h2>Ready to review the Canva recording.</h2><button className="primary" onClick={() => send({ type: 'START_REVIEW' })}>Start Review</button></div>}
+      {(state.matches('reviewing_steps') || state.matches('review_attention_required')) && canvaInspection && <CanvaRecorderReview inspection={canvaInspection}/>}
     </section></main>;
 }
