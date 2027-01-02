@@ -1,5 +1,5 @@
 {
- "commit": "5c68e8d3a0af7f8e0a9c1efe76c635c6d5ab91f5",
+ "commit": "0ff7fb2305a591669a58ae7309ed8f7f3d7b8242",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -3149,6 +3149,13 @@
     "class"
    ]
   ],
+  "_NonAuthorizingResult": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._NonAuthorizingResult",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "class"
+   ]
+  ],
   "_PilotState": [
    [
     "workflow_scheduler.execution.single_issue_pilot._PilotState",
@@ -3221,6 +3228,13 @@
    [
     "agent_os_execution_service.ckr6_github_bridge._ResultCommentTooLarge",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
+    "class"
+   ]
+  ],
+  "_RetrievalCall": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._RetrievalCall",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "class"
    ]
   ],
@@ -4592,6 +4606,13 @@
     "method"
    ]
   ],
+  "_assert_unchanged": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._assert_unchanged",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
+   ]
+  ],
   "_assessed_no_match": [
    [
     "agent_os_execution_service.ckr6_task_start._assessed_no_match",
@@ -4883,6 +4904,13 @@
    [
     "agent_os_execution_service.lesson_learning_metrics._bound_records",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_metrics.py.json",
+    "function"
+   ]
+  ],
+  "_bound_request": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._bound_request",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "function"
    ]
   ],
@@ -6465,6 +6493,13 @@
     "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher._ensure_schema",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_dispatch.py.json",
     "staticmethod"
+   ]
+  ],
+  "_entry_errors": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._entry_errors",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
    ]
   ],
   "_entry_key": [
@@ -10946,6 +10981,13 @@
     "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._resume_verified_coding",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "method"
+   ]
+  ],
+  "_retrieval_args": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._retrieval_args",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
+    "function"
    ]
   ],
   "_retry": [
@@ -22166,12 +22208,7 @@
   ],
   "to_dict": [
    [
-    "agent_os_execution_service.ckr6_chat_writer_entry.ChatCodingHandoff.to_dict",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
-    "method"
-   ],
-   [
-    "agent_os_execution_service.ckr6_chat_writer_entry.ChatWriterEntry.to_dict",
+    "agent_os_execution_service.ckr6_chat_writer_entry._NonAuthorizingResult.to_dict",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "method"
    ],
