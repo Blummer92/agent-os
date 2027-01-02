@@ -17,6 +17,22 @@ the CLI) with the owner's GitHub connection — that host adoption is a
 deployment dependency, not something this source can do for a client that
 never calls it. The prewrite gate re-verifies everything independently.
 
+**Existing CLI and object reuse (PR #4584):** The established hosted writer
+dispatcher, `python -m agent_os_execution_service.ckr6_actions_hosted_writer`,
+also accepts `chat-entry --calling-agent ...` with the same flags, guarded
+request operation, journal and JSON/exit codes as the installed compatibility
+command `agent-os-ckr6-chat-entry`. Both routes call the **same**
+`ckr6_chat_writer_entry.run_chat_entry_arguments`; this does not create
+a second model executor. The existing `ChatWriterEntry` owns the verified
+selector and projects a ready `ChatCodingHandoff` from its own fields;
+`pending` remains distinct because it has no verified selector yet.
+The existing `hosted_writer_readiness` evaluator already owns the secret-free
+hosted eligibility decision used by both prewrite workflow jobs. The separate
+`agent_os_actions_multiagent_readiness.py` report is static evidence-only
+and must not be used to grant hosted execution. The protected-host
+`autonomous_cli` is deliberately a separate credential domain, not a
+replacement for the non-authorizing chat caller.
+
 **Hosted execution lane (issue #4563):** the prewrite workflow now also carries
 a GitHub-hosted lane (`ckr6_actions_hosted_writer`): credential preflight
 (boolean only) → create-only native claim-ref reservation (durable one-use
