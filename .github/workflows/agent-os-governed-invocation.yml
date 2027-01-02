@@ -672,6 +672,21 @@ jobs:
               output.write(f"capable={'true' if capable else 'false'}\n")
           PY
 
+      - name: Resume admitted validation-only Scheduler operation on Codespaces
+        id: codespaces_resume
+        if: ${{ steps.transport.outputs.accepted == 'true' && steps.route.outputs.preferred == 'codespaces' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && steps.codespaces_discovery.outputs.selected != 'true' && steps.transport.outputs.is_codespace_implementation != 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
+          AGENT_OS_CHECKPOINT_STORE_ROOT: ${{ vars.AGENT_OS_CHECKPOINT_STORE_ROOT }}
+          AGENT_OS_REPOSITORY_ROOT: ${{ vars.AGENT_OS_REPOSITORY_ROOT }}
+          AGENT_OS_WORKSPACE_PARENT: ${{ vars.AGENT_OS_WORKSPACE_PARENT }}
+          AGENT_OS_LEASE_DIRECTORY: ${{ vars.AGENT_OS_LEASE_DIRECTORY }}
+        run: |
+          PYTHONPATH=08_Tooling/workflow-scheduler/src \
+            python -m workflow_scheduler.governance.governed_resume_codespaces \
+              --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
+              --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
+
       - name: Publish bounded invocation summary
         if: ${{ always() }}
         run: |
