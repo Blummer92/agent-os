@@ -130,16 +130,16 @@ class ArchitectureTest(unittest.TestCase):
         c = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
              "production_host_composition.py")
         source = {
-            t: 'run(["gh", "codespace", "ssh"])\\n'
-               '"python3 -m agent_os_execution_service.governed_resume_entrypoint "--handoff-id"\\n'
-               'payload = json.loads(completed.stdout)\\n'
-               'host = _verify_host_evidence(payload, handoff_id)\\n',
-            h: 'pilot_result = bindings.dispatch(pilot_input)\\n'
-               'print(run_governed_resume(argv, bindings=bindings))\\n'
-               '_pilot_evidence(result)\\n_host_evidence(result)\\n',
-            c: 'def dispatch(pilot_input: object):\\n'
-               '    return run_single_issue_pilot(pilot_input)\\n'
-               'return GovernedResumeBindings(reconstruct, dispatch)\\n',
+            t: 'run(["gh", "codespace", "ssh"])\n'
+               '"python3 -m agent_os_execution_service.governed_resume_entrypoint "--handoff-id"\n'
+               'payload = json.loads(completed.stdout)\n'
+               'host = _verify_host_evidence(payload, handoff_id)\n',
+            h: 'pilot_result = bindings.dispatch(pilot_input)\n'
+               'print(run_governed_resume(argv, bindings=bindings))\n'
+               '_pilot_evidence(result)\n_host_evidence(result)\n',
+            c: 'def dispatch(pilot_input: object):\n'
+               '    return run_single_issue_pilot(pilot_input)\n'
+               'return GovernedResumeBindings(reconstruct, dispatch)\n',
         }
         edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
         self.assertEqual({e["type"] for e in edges}, {
