@@ -1639,7 +1639,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
-    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr") or campaign == "pr4581-codespaces":
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
@@ -2266,6 +2266,20 @@ def merge_survivors(directories, *, expected_head: str, lane: str,
     return {"head": expected_head, "lane": lane, "campaign": campaign, "shards": shards,
             "targeted": len(survivors), "killed": totals["killed"],
             "survived_equivalent": totals["survived"], "unclassified_survivors": 0}
+
+
+def run_campaign(service: str, package: str, name: str, campaign: dict) -> None:
+    """Run the canonical harness bound to one externally declared campaign.
+
+    Binding happens only here, at CLI entry: importing a campaign module
+    must not leak its service/package into other campaigns sharing the
+    process.
+    """
+    global SERVICE, PACKAGE
+    SERVICE = service
+    PACKAGE = package
+    CAMPAIGNS[name] = campaign
+    main()
 
 
 def main() -> None:

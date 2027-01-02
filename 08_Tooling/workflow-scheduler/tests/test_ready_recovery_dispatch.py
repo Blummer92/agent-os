@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from workflow_scheduler.governance._validation_dispatch import (
+    PullRequestState,
+    WorkflowRunSummary,
+)
 from workflow_scheduler.governance.ready_recovery_dispatch import (
     MAX_READY_RECOVERY_ATTEMPTS,
-    PullRequestState,
     SourceRunState,
-    WorkflowRunSummary,
     compute_receipt_id,
     correlate_run,
     execute_dispatch,

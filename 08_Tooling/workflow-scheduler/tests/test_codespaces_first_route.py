@@ -184,17 +184,13 @@ def test_malformed_transport_writes_bounded_failing_evidence(tmp_path, capsys):
 
 def test_json_writer_preserves_original_byte_contract(tmp_path):
     from workflow_scheduler.governance.codespaces_first_route import write_codespaces_json
-    from workflow_scheduler.governance.ready_recovery_dispatch import _write_json
-    from workflow_scheduler.governance.draft_validation_dispatch import _write_json as write_draft_json
+    from workflow_scheduler.governance._validation_dispatch import write_json as _write_json
     first = tmp_path / "nested" / "first.json"
     second = tmp_path / "other" / "second.json"
     value = {"z": 1, "a": "é"}
     write_codespaces_json(first, value)
     _write_json(second, value)
     assert first.read_bytes() == second.read_bytes()
-    third = tmp_path / "draft" / "third.json"
-    write_draft_json(third, value)
-    assert first.read_bytes() == third.read_bytes()
     assert first.read_bytes().endswith(b"\n")
 
 def test_cli_transport_required_and_route_evidence_bytes(tmp_path, capsys):
@@ -313,6 +309,48 @@ def test_cli_handler_error_emits_bounded_uncertain_evidence(
     }
     assert capsys.readouterr().out.strip() == json.dumps(value, sort_keys=True)
     assert "secret-error-details" not in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("operation", "module_name", "handler_name", "outputs", "failure_output"),
+    [
+        ("route", "codespaces_first_route", "_execute_route_cli",
+         ("route_output",), "route_output"),
+        ("diagnostic", "codespaces_diagnostic", "_execute_diagnostic_cli",
+         ("route_output", "result_output"), "result_output"),
+        ("dev-validation", "dev_validation_codespaces", "_execute_dev_validation_cli",
+         ("route_output", "result_output"), "result_output"),
+        ("discovery", "discovery_codespaces", "_execute_discovery_cli",
+         ("route_output", "result_output"), "result_output"),
+        ("resume", "governed_resume_codespaces", "_execute_resume_cli",
+         ("result_output",), "result_output"),
+    ],
+)
+def test_cli_handler_failure_writes_only_to_result_or_route_evidence(
+    operation, module_name, handler_name, outputs, failure_output,
+    tmp_path, monkeypatch, capsys,
+):
+    """Failure evidence lands in the result output, else the route output."""
+    from importlib import import_module
+    from workflow_scheduler.governance.codespaces_first_route import main
+    target = import_module("workflow_scheduler.governance." + module_name)
+
+    def fail(_):
+        raise ValueError("secret-error-details")
+
+    monkeypatch.setattr(target, handler_name, fail)
+    paths = {key: tmp_path / (key + ".json") for key in outputs}
+    argv = [operation, "--transport", str(tmp_path / "ingress.json")]
+    for key in outputs:
+        argv.extend(["--" + key.replace("_", "-"), str(paths[key])])
+    assert main(argv) == 2
+    value = json.loads(paths[failure_output].read_text(encoding="utf-8"))
+    assert value["dispatch_status"] == "needs-decision"
+    assert value["outcome_uncertain"] is True
+    for key, path in paths.items():
+        if key != failure_output:
+            assert not path.exists()
+    assert "secret-error-details" not in capsys.readouterr().out
 
 
 def test_explicit_canonical_writer_arguments_are_not_locale_dependent():

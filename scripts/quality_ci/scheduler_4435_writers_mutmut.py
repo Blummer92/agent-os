@@ -79,21 +79,5 @@ CAMPAIGN = {
 }
 
 
-def bind():
-    """Point the canonical harness at this campaign; called only by the CLI.
-
-    Binding at import leaked into every test module that shares a pytest
-    process with tests/quality_ci/test_mutmut_campaign.py.
-    """
-    canonical.SERVICE = SERVICE
-    canonical.PACKAGE = PACKAGE
-    canonical.CAMPAIGNS[CAMPAIGN_NAME] = CAMPAIGN
-
-
-def main():
-    bind()
-    canonical.main()
-
-
 if __name__ == "__main__":
-    main()
+    canonical.run_campaign(SERVICE, PACKAGE, CAMPAIGN_NAME, CAMPAIGN)

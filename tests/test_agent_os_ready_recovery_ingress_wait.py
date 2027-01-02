@@ -33,10 +33,12 @@ from scripts.agent_os_ready_recovery_ingress import (  # noqa: E402
 from workflow_scheduler.governance.github_issue_comment_ingress import (  # noqa: E402
     admit_issue_comment_event,
 )
-from workflow_scheduler.governance.ready_recovery_dispatch import (  # noqa: E402
+from workflow_scheduler.governance._validation_dispatch import (
     PullRequestState,
-    SourceRunState,
     WorkflowRunSummary,
+)
+from workflow_scheduler.governance.ready_recovery_dispatch import (  # noqa: E402
+    SourceRunState,
     execute_dispatch,
 )
 

@@ -1292,3 +1292,17 @@ def test_survivor_merge_refuses_unclassified_survivor(tmp_path):
         c.merge_survivors(
             directories, expected_head="a" * 40, lane="negative",
             campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
+
+
+def test_run_campaign_binds_service_package_and_campaign(monkeypatch):
+    calls = []
+    monkeypatch.setattr(c, "main", lambda: calls.append("main"))
+    monkeypatch.setattr(c, "SERVICE", "original-service")
+    monkeypatch.setattr(c, "PACKAGE", "original_package")
+    campaign = {"positive": {}, "negative": {}}
+    monkeypatch.delitem(c.CAMPAIGNS, "test-run-campaign", raising=False)
+    c.run_campaign("svc", "pkg", "test-run-campaign", campaign)
+    assert (c.SERVICE, c.PACKAGE) == ("svc", "pkg")
+    assert c.CAMPAIGNS["test-run-campaign"] is campaign
+    assert calls == ["main"]
+    del c.CAMPAIGNS["test-run-campaign"]

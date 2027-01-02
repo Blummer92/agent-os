@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for output in outputs:
             child.add_argument(f"--{output}", type=Path, required=True)
     args = parser.parse_args(argv)
-    module, handler, _ = OPERATIONS[args.operation]
+    module, handler, outputs = OPERATIONS[args.operation]
     target = import_module(f".{module}", __package__) if module else sys.modules[__name__]
     try:
         getattr(target, handler)(args)
@@ -123,12 +123,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             "execution_authorized": False,
             "github_writes_authorized": False,
         }
-        output = getattr(args, "result_output", None) or getattr(args, "route_output", None)
-        if output is not None:
-            try:
-                write_codespaces_json(output, failure)
-            except OSError:
-                pass
+        # Every operation declares at least one output; the last one is the
+        # result evidence when present, otherwise the route evidence.
+        output = getattr(args, outputs[-1].replace("-", "_"))
+        try:
+            write_codespaces_json(output, failure)
+        except OSError:
+            pass
         print(json.dumps(failure, sort_keys=True))
         return 2
     return 0

@@ -4,10 +4,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from workflow_scheduler.governance.draft_validation_dispatch import (
-    MAX_RUNS_INSPECTED,
+from workflow_scheduler.governance._validation_dispatch import (
     PullRequestState,
     WorkflowRunSummary,
+)
+from workflow_scheduler.governance.draft_validation_dispatch import (
+    MAX_RUNS_INSPECTED,
     correlate_run,
     execute_dispatch,
     find_existing_receipt,
