@@ -326,7 +326,7 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
 # governed-resume entrypoint. These are NOT observed runtime invocations.
 RESUME_BOUNDARY_NODES = (
     "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
-    "workflow_scheduler.governance.governed_resume_codespaces.main",
+    "workflow_scheduler.governance.codespaces_first_route.main",
     "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
     "agent_os_execution_service.governed_resume_entrypoint.main",
     "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
