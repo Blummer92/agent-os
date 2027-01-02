@@ -193,7 +193,12 @@ class ProtectedNovelLessonsClient(LiveLessonsClient):
 
     def _expected_properties(self) -> Mapping:
         from .writer import _lesson_properties
-        return _lesson_properties(self._novel_draft)
+        # This client is constructed only for an independently reviewed and
+        # owner-granted create. Surface in the same POST: no unsafe later PATCH.
+        return {
+            **_lesson_properties(self._novel_draft),
+            "Surface Before Work?": {"checkbox": True},
+        }
 
     def find_exact(self, title: str) -> Mapping:
         if title != self._novel_draft["Lesson Learned"]:
