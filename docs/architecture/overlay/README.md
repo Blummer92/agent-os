@@ -21,7 +21,7 @@ Re-pin before any reuse: heads decay.
 - `sealed/` — sealed snapshot `architecture.c4` + `manifest.json` (reference;
   validate separately, never merge dirs with overlay or unified-lifecycle).
 - `screenshots/` — PNG per view (13). `site/` — built static site.
-- `EVIDENCE-LEDGER.md`, `COMPLIANCE-REPORT.md`, `INSPECTION.md`,
+- [Google Sheets evidence ledger](https://docs.google.com/spreadsheets/d/1CIONrtaFH0XoabSZ-xu79ZWM0Wipl_5pDmbA1YeaNHM/edit) — active editable ledger (163 edge rows, audit notes, and Markdown archive).\n- `EVIDENCE-LEDGER.md` — historical pinned offline fixture retained for\n  `tests/test_agent_os_architecture_overlay.py`; do not append new findings here.\n- `COMPLIANCE-REPORT.md`, `INSPECTION.md`,
   `link-check.txt`, `link-spotcheck.txt`, `link_check.py`.
 - `tests/test_agent_os_architecture_overlay.py` in repo — 25 methods; sandboxed local run 2026-12-20: 24 pass, 1 skipped (network checks). Hosted CI has no architecture/overlay job yet, so CI does not exercise them.
 
@@ -44,8 +44,7 @@ validates `likec4@1.61.1` and publishes snapshot/preview):
 - Overlay sources: `docs/architecture/overlay/model/*.c4` (hand-authored,
   beside `docs/AGENT_OS_LINKED_ARCHITECTURE.md`; NOT in unified_lifecycle,
   whose vocabulary/baseline differ).
-- Ledger/compliance: `docs/architecture/overlay/EVIDENCE-LEDGER.md`,
-  `docs/architecture/overlay/COMPLIANCE-REPORT.md`, `pins.json`.
+- Active evidence ledger: [Google Sheet](https://docs.google.com/spreadsheets/d/1CIONrtaFH0XoabSZ-xu79ZWM0Wipl_5pDmbA1YeaNHM/edit).\n  The original `docs/architecture/overlay/EVIDENCE-LEDGER.md` remains a\n  frozen historical snapshot because the architecture regression test parses\n  its exact edge rows without network access. Do not treat it as the live ledger.\n- Compliance and pin fixture: `docs/architecture/overlay/COMPLIANCE-REPORT.md`,\n  `pins.json`.
 - Screenshots: generated in CI preview artifact, not committed (PNG export
   does not exist in repo yet; add to architecture workflow preview job,
   one exact-head preview per PR, no overwrite).
