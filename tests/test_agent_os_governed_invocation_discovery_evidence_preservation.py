@@ -72,7 +72,16 @@ def test_summary_surfaces_the_preserved_payload() -> None:
 def test_discovery_routing_condition_requires_its_own_envelope() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     block = _step_block(text, DISCOVERY_STEP, SUMMARY_STEP)
-    assert "steps.transport.outputs.is_discovery == 'true'" in block
-    assert "steps.route.outputs.preferred == 'codespaces'" in block
-    assert "steps.transport.outputs.accepted == 'true'" in block
-    assert "steps.codespaces.outputs.selected != 'true'" in block
+    # The route step runs only for an accepted envelope and sets
+    # selected_operation only when the preferred route is Codespaces, so
+    # this exact condition is the discovery step's sole gate, and exactly
+    # one step in the workflow carries it.
+    assert "if: ${{ steps.route.outputs.selected_operation == 'discovery' }}" in block
+    assert text.count("steps.route.outputs.selected_operation == 'discovery'") == 1
+    assert (
+        "if: ${{ steps.transport.outputs.is_codespace_implementation != 'true'"
+        " && steps.transport.outputs.accepted == 'true' }}"
+    ) in text
+    assert "steps.transport.outputs.is_discovery" not in block
+    assert "steps.route.outputs.preferred" not in block
+    assert "steps.codespaces.outputs.selected" not in block

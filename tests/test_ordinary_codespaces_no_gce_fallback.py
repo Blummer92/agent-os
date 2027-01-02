@@ -201,8 +201,17 @@ def test_governed_resume_has_exact_codespaces_consumer() -> None:
     ]
     assert len(selected) == 1
     step = selected[0]
-    assert "steps.transport.outputs.is_resume == 'true'" in step["if"]
-    assert "steps.route.outputs.preferred == 'codespaces'" in step["if"]
+    # The route step runs only for an accepted envelope and sets
+    # selected_operation only when the preferred route is Codespaces, so
+    # this exact condition is the resume step's sole gate.
+    assert step["if"] == "${{ steps.route.outputs.selected_operation == 'resume' }}"
+    assert sum(
+        "selected_operation == 'resume'" in str(candidate.get("if", ""))
+        for candidate in steps
+    ) == 1
+    route_steps = [s for s in steps if s["name"] == "Resolve Codespaces-first transport route"]
+    assert len(route_steps) == 1
+    assert "steps.transport.outputs.accepted == 'true'" in route_steps[0]["if"]
     assert "python -m workflow_scheduler.governance.codespaces_first_route resume" in step["run"]
     assert "gce_gcloud_adapter" not in step["run"]
     assert not any("google-github-actions" in str(step) for step in steps)

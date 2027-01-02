@@ -333,8 +333,20 @@ def test_workflow_handles_diagnostic_without_gce_fallback() -> None:
         ROOT / ".github/workflows/agent-os-governed-invocation.yml"
     ).read_text(encoding="utf-8")
     assert "Attempt bounded read-only Codespaces diagnostic" in workflow
-    assert "workflow_scheduler.governance.codespaces_diagnostic" in workflow
-    assert "steps.codespaces_diagnostic.outputs.handled != 'true'" in workflow
+    # Exactly one step may run the diagnostic, gated on the route step's
+    # selected operation (set only for an accepted Codespaces route); the
+    # unified route CLI is the only diagnostic entrypoint.
+    assert workflow.count("steps.route.outputs.selected_operation == 'diagnostic'") == 1
+    assert (
+        "if: ${{ steps.transport.outputs.is_codespace_implementation != 'true'"
+        " && steps.route.outputs.selected_operation == 'diagnostic' }}"
+    ) in workflow
+    assert (
+        "python -m workflow_scheduler.governance.codespaces_first_route diagnostic"
+        in workflow
+    )
+    assert "workflow_scheduler.governance.codespaces_diagnostic" not in workflow
+    assert "steps.codespaces_diagnostic.outputs.handled" not in workflow
     assert "codespaces-diagnostic-route.json" in workflow
     assert "Diagnostic status:" in workflow
     assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in workflow

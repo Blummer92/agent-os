@@ -304,7 +304,7 @@ class ValidationWorkflowClient:
     def get_pull_request(self, pr_number: int) -> PullRequestState:
         pr = self._repo.get_pull(pr_number)
         extra = {"base_sha": pr.base.sha} if self.include_base_sha else {}
-        return pull_request_state(pr, **extra)
+        return pull_request_state(pr, PullRequestState, **extra)
 
     def list_dispatch_runs(
         self, *, branch: str, limit: int, include_title: bool = False

@@ -541,3 +541,44 @@ def test_lookup_failure_writes_exception_class_to_stderr_but_not_the_receipt(cap
     err = capsys.readouterr().err
     assert "run-lookup-failed: IndexError: list index out of range" in err
     assert "IndexError" not in str(receipt)
+
+
+def test_real_client_get_pull_request_projects_state_for_both_dispatchers() -> None:
+    # Regression: the shared client's get_pull_request must construct the
+    # state record itself; fake-client suites cannot catch a broken real
+    # projection, which fails closed as pr-lookup-failed in production.
+    from types import SimpleNamespace
+
+    from workflow_scheduler.governance.draft_validation_dispatch import (
+        _PyGithubClient as DraftClient,
+    )
+    from workflow_scheduler.governance.ready_recovery_dispatch import (
+        _PyGithubClient as ReadyClient,
+    )
+
+    pull = SimpleNamespace(
+        state="open",
+        draft=True,
+        base=SimpleNamespace(ref="main", sha=OTHER_SHA),
+        head=SimpleNamespace(
+            ref="agent/2411-example",
+            sha=HEAD_SHA,
+            repo=SimpleNamespace(full_name=REPOSITORY),
+        ),
+    )
+    requested: list[int] = []
+
+    def client_over(client_type):
+        client = object.__new__(client_type)
+        client._repo = SimpleNamespace(  # type: ignore[attr-defined]
+            get_pull=lambda number: requested.append(number) or pull
+        )
+        return client
+
+    draft_state = client_over(DraftClient).get_pull_request(4581)
+    assert draft_state == pr()
+    assert draft_state.base_sha is None
+
+    ready_state = client_over(ReadyClient).get_pull_request(4581)
+    assert ready_state == pr(base_sha=OTHER_SHA)
+    assert requested == [4581, 4581]
