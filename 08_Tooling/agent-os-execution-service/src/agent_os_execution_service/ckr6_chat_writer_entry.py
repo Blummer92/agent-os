@@ -37,6 +37,7 @@ from .ckr6_actions_prewrite import (
     default_transport,
 )
 from .ckr6_github_bridge import (
+    COMMAND_PREFIX,
     MAX_HINTS,
     MAX_TEXT,
     ckr6_result_admits_boundary,
@@ -550,6 +551,64 @@ def _changed_paths(transport: Any, pr_number: int, head_sha: str) -> list[str]:
     )[:MAX_HINTS]
 
 
+def _posted_path_hints(transport: Any, comment_id: int) -> object:
+    """The path hints an already-posted request carried, or None.
+
+    Only this one advisory field is borrowed; the readback still compares the
+    whole recomposed request against the stored comment.
+    """
+    body = transport.read_comment(comment_id).get("body")
+    if type(body) is not str or not body.startswith(COMMAND_PREFIX):
+        return None
+    try:
+        posted, _end = json.JSONDecoder().raw_decode(body[len(COMMAND_PREFIX):])
+    except (ValueError, RecursionError):
+        return None
+    return posted.get("target_path_hints") if type(posted) is dict else None
+
+
+def _with_path_hints(
+    payload: dict[str, object], *, transport: Any, pr_number: int,
+    head_sha: str, linked_issue_number: int, posted_id: int | None,
+) -> None:
+    """Add the request's path hints in place; never fail a request over them.
+
+    A request already posted keeps the hints it was posted with, however the
+    live file listing has changed since. A new request gets the changed files
+    when they can be listed and still compose into a valid command.
+    """
+    if posted_id is not None:
+        with _entry_errors("chat-writer-readback-unavailable", compose=True):
+            hints = _posted_path_hints(transport, posted_id)
+    else:
+        try:
+            hints = _changed_paths(transport, pr_number, head_sha)
+        except Exception:  # noqa: BLE001 - advisory relevance only
+            return
+    if not hints:
+        return
+    try:
+        compose_request_comment(
+            {**payload, "target_path_hints": hints}, pr_number=pr_number,
+            head_sha=head_sha, linked_issue_number=linked_issue_number)
+    except ComposeBlocked:
+        return
+    payload["target_path_hints"] = hints
+
+
+class _CallerKeyedJournal:
+    """Journal identity from the caller's inputs, not from derived path hints."""
+
+    def __init__(self, journal: TaskRequestJournal, key_body: str) -> None:
+        self._journal, self._key_body = journal, key_body
+
+    def claim(self, issue: int, body: str) -> int | None:
+        return self._journal.claim(issue, self._key_body)
+
+    def record(self, issue: int, body: str, comment_id: int) -> None:
+        self._journal.record(issue, self._key_body, comment_id)
+
+
 def start_chat_coding_task(
     *, calling_agent: str, pr_number: int, linked_issue_number: int,
     head_sha: str, task_summary: str, transport: Any,
@@ -597,15 +656,10 @@ def start_chat_coding_task(
         if type(values) is str or not isinstance(values, Sequence):
             raise ChatWriterEntryBlocked("chat-writer-hints-invalid")
         payload[name] = list(values)
-    if "target_path_hints" not in payload:
-        with _entry_errors("chat-writer-readback-unavailable", compose=True):
-            changed = _changed_paths(transport, pr_number, head_sha)
-        if changed:
-            payload["target_path_hints"] = changed
     with _entry_errors("chat-writer-readback-unavailable", compose=True):
         # Validate the exact PR/head/issue binding before any write; the
         # task-start observer recomposes the identical body deterministically.
-        compose_request_comment(
+        key_body = compose_request_comment(
             payload, pr_number=pr_number, head_sha=head_sha,
             linked_issue_number=linked_issue_number,
         )
@@ -613,6 +667,18 @@ def start_chat_coding_task(
             transport.read_pull(pr_number), pr_number, head_sha)
         if issue != linked_issue_number:
             raise ChatWriterEntryBlocked("chat-writer-issue-mismatch")
+    if "target_path_hints" not in payload:
+        posted_id = resume_request_comment_id
+        lookup = getattr(request_journal, "recorded_id", None)
+        if posted_id is None and lookup is not None:
+            with _entry_errors("chat-writer-request-state-unavailable"):
+                posted_id = lookup(linked_issue_number, key_body)
+        _with_path_hints(
+            payload, transport=transport, pr_number=pr_number,
+            head_sha=head_sha, linked_issue_number=linked_issue_number,
+            posted_id=posted_id)
+        if request_journal is not None:
+            request_journal = _CallerKeyedJournal(request_journal, key_body)
 
     proof_reader = _reader_for(transport, reader)
 
@@ -774,7 +840,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     try:
         fetch_rows = _cli_guidance_rows(args.guidance_rows_file)
-    except (OSError, ValueError, LessonReadUnavailableError):
+    except (OSError, ValueError, RecursionError, LessonReadUnavailableError):
         print(json.dumps({"state": "blocked",
                           "reason": "chat-writer-guidance-rows-invalid"},
                          sort_keys=True))

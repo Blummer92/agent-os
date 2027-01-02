@@ -772,6 +772,15 @@ class FileTaskRequestJournal:
             return saved["payload"]
 
     # -------------------------------------------------------- journal protocol
+    def recorded_id(self, issue: int, body: str) -> int | None:
+        """Read-only: the comment already recorded for this request, else None."""
+        with self._locked():
+            entry = self._read(self._key(issue, body))
+        if (entry is None or entry["state"] != "recorded" or entry.get("issue") != issue
+                or entry.get("body_sha256") != _body_sha256(body)):
+            return None
+        return int(entry["comment_id"])
+
     def claim(self, issue: int, body: str) -> int | None:
         if type(issue) is not int or issue < 1 or type(body) is not str or not body:
             return None

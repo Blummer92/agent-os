@@ -38,7 +38,11 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-from ..ckr6_github_bridge import GITHUB_REPOSITORY, ckr6_result_admits_boundary
+from ..ckr6_github_bridge import (
+    GITHUB_REPOSITORY,
+    ckr6_result_admits_boundary,
+    is_posted_request,
+)
 from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationOutcome, InvocationRequest, canonical_json, sha256_text
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
@@ -541,16 +545,18 @@ class TrustedCoderHost:
         if obs.result["status"] == "sufficient":
             selection_from_verified_result(obs.result)
         request = transport.read_comment(obs.request_comment_id)
+        # The producer attests the stored comment, host trailer included.
+        posted = request["body"] if is_posted_request(request["body"], body) else body
         # Cache only immutable producer provenance, exact-keyed to this task,
         # request and result; every freshness check below still runs per op.
         cache_key = self._producer_cache_key(
             meta.task_id, issue, obs.request_comment_id, request["created_at"],
-            body, obs.result)
+            posted, obs.result)
         with self._lock:
             proven = self._proven_producer.get(cache_key)
         try:
             proven = self._verify_producer(
-                issue, obs.request_comment_id, request["created_at"], body, obs.result,
+                issue, obs.request_comment_id, request["created_at"], posted, obs.result,
                 proven_result_comment_id=proven)
         except BaseException:
             with self._lock:
@@ -560,7 +566,7 @@ class TrustedCoderHost:
             self._proven_producer[cache_key] = proven
         # Proof downloads can outlive the request or its PR. Recheck both afterwards.
         issue_record = transport.read_issue(issue)
-        if (request["body"] != body or request["user"].get("id") != DEFAULT_ALLOWED_ACTOR_ID
+        if (not is_posted_request(request["body"], body) or request["user"].get("id") != DEFAULT_ALLOWED_ACTOR_ID
                 or request["user"].get("login") != DEFAULT_ALLOWED_ACTOR or request["updated_at"] != request["created_at"]
                 or issue_record.get("number") != issue or "pull_request" in issue_record
                 or issue_record.get("state") != "open"):

@@ -14,6 +14,7 @@ import json
 
 import pytest
 
+from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
 from agent_os_execution_service.ckr6_chat_writer_entry import (
     CALLING_AGENTS, GUIDANCE_NOT_DELIVERED, GUIDANCE_RETURNED,
     ChatWriterEntryBlocked, VerifiedRetrieval,
@@ -549,6 +550,66 @@ def test_caller_hints_win_and_an_unproven_file_list_adds_nothing():
     truncated.changed_files = [f"f{n}" for n in range(300)]
     start(truncated)
     assert "target_path_hints" not in _sent(truncated)
+
+
+def _journal(tmp_path):
+    return FileTaskRequestJournal(str(tmp_path / "journal"), task_id="chat-task")
+
+
+@pytest.mark.parametrize("later", [["src/other.py"], None, []])
+def test_replay_keeps_the_posted_paths_and_never_reposts(tmp_path, later):
+    world = World(status="not-needed")
+    assert start(world, request_journal=_journal(tmp_path)).state == "ready"
+    posted = world.request_body
+    world.changed_files = later  # the base moved, or the listing is now unusable
+    assert start(world, request_journal=_journal(tmp_path)).state == "ready"
+    assert start(world, resume_request_comment_id=REQUEST_ID).state == "ready"
+    assert world.posts == 1 and world.request_body == posted
+
+
+def test_a_request_posted_without_paths_still_resumes(tmp_path):
+    world = World(status="not-needed")
+    listed, world.changed_files = world.changed_files, []
+    assert start(world, request_journal=_journal(tmp_path)).state == "ready"
+    world.changed_files = listed
+    assert start(world, request_journal=_journal(tmp_path)).state == "ready"
+    assert start(world, resume_request_comment_id=REQUEST_ID).state == "ready"
+    assert world.posts == 1 and "target_path_hints" not in _sent(world)
+
+
+def test_an_unconfirmed_post_is_not_repeated_when_the_file_list_changes(tmp_path):
+    world = World(status="not-needed")
+
+    def lost(issue, body):
+        world.posts += 1
+        raise RuntimeError("connection lost")
+
+    world.post_comment = lost
+    with pytest.raises(ChatWriterEntryBlocked, match="request-post-unconfirmed"):
+        start(world, request_journal=_journal(tmp_path))
+    world.changed_files = ["src/other.py"]
+    with pytest.raises(ChatWriterEntryBlocked, match="request-state-unconfirmed"):
+        start(world, request_journal=_journal(tmp_path))
+    assert world.posts == 1
+
+
+@pytest.mark.parametrize("files", [
+    [f"{'é' * 500}{n:02}" for n in range(20)],  # oversized comment
+    ["   "],  # not a valid hint
+    None,
+])
+def test_unusable_paths_are_left_out_instead_of_refusing_the_request(files):
+    world = World(status="not-needed")
+    world.changed_files = files
+    assert start(world).state == "ready"
+    assert "target_path_hints" not in _sent(world)
+
+
+def test_a_failing_file_listing_does_not_refuse_the_request():
+    world = World(status="not-needed")
+    world.read_base_comparison = None
+    assert start(world).state == "ready"
+    assert "target_path_hints" not in _sent(world)
 
 
 def test_cli_forwards_keywords_and_target_paths(tmp_path, monkeypatch, capsys):

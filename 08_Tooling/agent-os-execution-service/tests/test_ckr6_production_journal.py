@@ -564,3 +564,13 @@ def test_worker_and_repair_envelopes_keep_independent_replay_contracts(tmp_path,
     with j._locked():
         j._write(slot, saved)
     assert read() == payload
+
+
+def test_recorded_id_is_read_only_and_only_for_a_recorded_request(tmp_path):
+    j = journal(tmp_path)
+    assert j.recorded_id(4026, BODY) is None
+    assert j.claim(4026, BODY) == 0  # the lookup above claimed nothing
+    assert j.recorded_id(4026, BODY) is None
+    j.record(4026, BODY, 77)
+    assert j.recorded_id(4026, BODY) == 77
+    assert j.recorded_id(4027, BODY) is None

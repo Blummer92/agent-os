@@ -178,7 +178,8 @@ Selection reads keywords and file paths, not the task summary. A request with
 neither cannot select anything.
 
 - **Paths** are sent automatically: the PR's changed files, sorted, at most 20.
-  `--target-path` replaces them.
+  `--target-path` replaces them. A posted request keeps the paths it was posted
+  with, and a file list that cannot be read or sent is left out.
 - **Keywords** come only from the caller: pass `--capability-keyword` once per
   short phrase that names the work, such as
   `--capability-keyword "hosted writer execution verification"`.
@@ -199,8 +200,8 @@ selection, retyped, cut short or invented is refused.
   itself. Nothing else to do.
 - **Chat client with its own Notion connector**: query the Lessons Learned
   data source for the IDs in `guidance`, save the raw query result as JSON,
-  and rerun with `--resume-request-comment-id <id> --guidance-rows-file
-  <path>`. Select these columns by their exact names: `url`, `Lesson ID`,
+  and rerun the same command, adding `--resume-request-comment-id <id>
+  --guidance-rows-file <path>`. Select these columns by their exact names: `url`, `Lesson ID`,
   `Lesson Learned`, `What To Do Next Time`, `Guardrail`, `Status`,
   `Surface Before Work?`, `Area`, `Learning Type`, `Applies To`,
   `Supporting Cases`, `Source Link`, `Supporting Source Links`,
