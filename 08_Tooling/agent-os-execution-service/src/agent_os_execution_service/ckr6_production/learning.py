@@ -126,6 +126,31 @@ class VerifiedEngineeringOutcome:
     base_sha: str | None = None
     repair_findings: list[dict[str, str]] | None = None
 
+    def matches_binding(
+        self, *, assignment_id: str, repository: str,
+        issue_number: int | None = None, pr_number: int | None = None,
+        head_sha: str | None = None,
+    ) -> bool:
+        """Reuse the QA result's identity; authentication remains with its reader.
+
+        Optional caller dimensions are checked only when supplied. This does
+        not replace an independent current-head or signed-record readback.
+        """
+        return (
+            type(self) is VerifiedEngineeringOutcome
+            and self.assignment_id == assignment_id and self.repository == repository
+            and type(self.issue_number) is int and self.issue_number > 0
+            and (issue_number is None or self.issue_number == issue_number)
+            and type(self.pr_number) is int and 0 < self.pr_number <= 9_999_999
+            and (pr_number is None or self.pr_number == pr_number)
+            and type(self.head_sha) is str and _SHA.fullmatch(self.head_sha) is not None
+            and (head_sha is None or self.head_sha == head_sha)
+            and type(self.event_id) is str and _EVENT_ID.fullmatch(self.event_id) is not None
+            and type(self.candidate) is dict
+            and (self.base_sha is None or (
+                type(self.base_sha) is str and _SHA.fullmatch(self.base_sha) is not None))
+        )
+
 
 def _failed_qa_held_outcome(outcome: VerifiedEngineeringOutcome,
                             exact_head: str) -> dict[str, object]:
@@ -243,22 +268,13 @@ class EngineeringLearningIntake:
                 return "learning-evidence-diverged"
             if (
                 type(outcome) is not VerifiedEngineeringOutcome
-                or outcome.assignment_id != metadata.task_id
-                or outcome.repository != metadata.repository
-                or type(outcome.issue_number) is not int
-                or (outcome.issue_number,) != metadata.linked_issue_numbers
-                or type(outcome.pr_number) is not int or not 0 < outcome.pr_number <= 9_999_999
-                or type(outcome.head_sha) is not str or _SHA.fullmatch(outcome.head_sha) is None
-                or type(outcome.event_id) is not str or _EVENT_ID.fullmatch(outcome.event_id) is None
-                or type(outcome.candidate) is not dict
+                or not outcome.matches_binding(
+                    assignment_id=metadata.task_id, repository=metadata.repository,
+                    issue_number=metadata.linked_issue_numbers[0],
+                    pr_number=getattr(metadata, "pr_number", None),
+                    head_sha=getattr(metadata, "head_sha", None))
                 or (getattr(metadata, "pr_number", None) is not None
-                    and (type(metadata.pr_number) is not int
-                         or metadata.pr_number != outcome.pr_number))
-                or (getattr(metadata, "head_sha", None) is not None
-                    and metadata.head_sha != outcome.head_sha)
-                or (outcome.base_sha is not None
-                    and (type(outcome.base_sha) is not str
-                         or _SHA.fullmatch(outcome.base_sha) is None))
+                    and type(metadata.pr_number) is not int)
             ):
                 return "learning-evidence-binding-invalid"
             knowledge_gap = None
