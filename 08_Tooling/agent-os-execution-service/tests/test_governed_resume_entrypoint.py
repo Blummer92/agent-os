@@ -75,6 +75,31 @@ def test_accepts_only_exact_canonical_handoff_argv():
             parse_handoff_argv(argv)
 
 
+@pytest.mark.parametrize("length", [256, 257, 512])
+def test_host_evidence_identifiers_match_codespaces_transport_limit(length):
+    """Actual host JSON must survive the existing remote transport verifier."""
+    from agent_os_execution_service.governed_resume_entrypoint import _pilot_evidence
+    from workflow_scheduler.governance.governed_resume_codespaces import _verify_host_evidence
+
+    pilot = PilotResult(result_id="r" * length, invocation_id="i" * length)
+    payload = json.loads(_pilot_evidence(handoff_id=H, result=pilot))
+    assert _verify_host_evidence(payload, H) is not None
+    if length <= 256:
+        assert payload["execution_id"] == pilot.result_id
+        assert payload["scheduler_invocation_id"] == pilot.invocation_id
+        assert payload["evidence_refs"] == [pilot.result_id]
+        assert payload["status"] == "completed"
+    else:
+        # Execution may have happened, but its identity cannot fit the
+        # canonical evidence envelope. Fail closed, do not report completion.
+        assert payload["execution_id"] is None
+        assert payload["scheduler_invocation_id"] is None
+        assert payload["evidence_refs"] == []
+        assert payload["status"] == "needs-decision"
+        assert payload["terminal_status"] == "evidence-incomplete"
+        assert "host-evidence-identifier-too-long" in payload["reason_codes"]
+
+
 def test_reconstruction_precedes_single_dispatch():
     calls = []
     pilot = ValidationOnlyInput()
