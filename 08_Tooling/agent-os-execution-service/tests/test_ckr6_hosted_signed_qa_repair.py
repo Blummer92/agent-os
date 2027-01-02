@@ -42,6 +42,9 @@ class QARead:
         self.job = {"id": 8, "run_id": 7, "head_sha": HEAD, "name": "Independent QA",
                     "status": "completed", "conclusion": "success"}
         self.head = HEAD
+        self.pr_state = "open"
+        self.pr_repository = GITHUB_REPOSITORY
+        self.pr_issue = ISSUE
 
     def list_commit_statuses(self, head):
         assert head == HEAD
@@ -61,12 +64,17 @@ class QARead:
 
     def read_pull(self, number):
         assert number == PR
-        return {"head": {"sha": self.head}}
+        return {
+            "number": PR, "state": self.pr_state, "body": f"Part of #{self.pr_issue}",
+            "head": {"sha": self.head, "ref": "repair", "repo": {"full_name": self.pr_repository}},
+            "base": {"sha": "b" * 40, "ref": "main", "repo": {"full_name": GITHUB_REPOSITORY}},
+        }
 
 
 @pytest.mark.parametrize("changed", [
     None, "missing", "conflict", "wrong-status", "wrong-run", "wrong-job",
-    "forged-finding", "stale-head", "pass", "unknown",
+    "forged-finding", "stale-head", "foreign-pr", "wrong-linked-issue",
+    "closed-pr", "pass", "unknown",
 ])
 def test_requires_app_bound_actionable_current_batch(monkeypatch, changed):
     reader = QARead()
@@ -85,6 +93,12 @@ def test_requires_app_bound_actionable_current_batch(monkeypatch, changed):
         reader.assessment["repair_findings"].pop()
     if changed == "stale-head":
         reader.head = "b" * 40
+    if changed == "foreign-pr":
+        reader.pr_repository = "someone/another-repo"
+    if changed == "wrong-linked-issue":
+        reader.pr_issue = ISSUE + 1
+    if changed == "closed-pr":
+        reader.pr_state = "closed"
     if changed == "pass":
         reader.assessment["verdict"] = "pass"
     failure = qa.read_hosted_qa_failure(reader, hosted_repair_metadata(PR, HEAD, ISSUE), PR, "qa-10")
