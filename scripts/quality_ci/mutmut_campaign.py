@@ -1610,6 +1610,27 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     mutated = all_campaign_targets(config)
     scratch = scratch.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
+    # Some workflows park the root scripts package under src/ in the
+    # disposable scratch; restore the genuine root layout the harness
+    # mutates so mirrored-source checks see the real package.
+    nested_scripts = scratch / "src/scripts"
+    root_scripts = scratch / "scripts"
+    if any(m.startswith("scripts.") for m in mutated):
+        # A disposable scratch never legitimately contains a symlinked
+        # or duplicated scripts layout; refuse ambiguity instead of
+        # guessing which tree mutmut would import. is_symlink() also
+        # catches broken links, which exists() reports as absent.
+        for layout in (root_scripts, nested_scripts):
+            if layout.is_symlink():
+                raise ValueError(
+                    "Refusing symlinked scripts layout: "
+                    + str(layout.relative_to(scratch)))
+        if nested_scripts.is_dir() and root_scripts.exists():
+            raise ValueError(
+                "Ambiguous scripts layout: both scripts/ and "
+                "src/scripts present")
+        if nested_scripts.is_dir():
+            nested_scripts.rename(root_scripts)
     for module in mutated:
         source = module_source(module)
         if not (scratch / source).is_file():
@@ -2266,6 +2287,20 @@ def merge_survivors(directories, *, expected_head: str, lane: str,
     return {"head": expected_head, "lane": lane, "campaign": campaign, "shards": shards,
             "targeted": len(survivors), "killed": totals["killed"],
             "survived_equivalent": totals["survived"], "unclassified_survivors": 0}
+
+
+def run_campaign(service: str, package: str, name: str, campaign: dict) -> None:
+    """Run the canonical harness bound to one externally declared campaign.
+
+    Binding happens only here, at CLI entry: importing a campaign module
+    must not leak its service/package into other campaigns sharing the
+    process.
+    """
+    global SERVICE, PACKAGE
+    SERVICE = service
+    PACKAGE = package
+    CAMPAIGNS[name] = campaign
+    main()
 
 
 def main() -> None:

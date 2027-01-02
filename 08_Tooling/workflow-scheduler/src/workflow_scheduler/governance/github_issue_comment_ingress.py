@@ -11,7 +11,7 @@ import argparse
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Literal, TypedDict
 
@@ -190,28 +190,12 @@ def ingress_result_from_file(path: Path) -> IssueCommentIngressResult:
     payload = json.loads(path.read_text(encoding="utf-8"))
     if type(payload) is not dict:
         raise ValueError("transport evidence must be an object")
-    keys = (
-        "schema_version",
-        "status",
-        "reason",
-        "repository",
-        "issue_number",
-        "comment_id",
-        "actor",
-        "handoff_id_or_none",
-        "logical_trigger_id_or_none",
-        "run_attempt",
-        "dev_validation_branch_or_none",
-        "dev_validation_sha_or_none",
-        "dev_validation_id_or_none",
-        "source_capsule_id_or_none",
-        "first_run_candidate_sha_or_none",
-        "notion_read_request_id_or_none",
-        "diagnostic_id_or_none",
-        "diagnostic_request_id_or_none",
-        "ruleset_prestate_sha256_or_none",
-    )
-    return IssueCommentIngressResult(**{key: payload.get(key) for key in keys})
+    # Include every declared identity field: a lossy projection can admit a
+    # contradictory envelope that the in-memory validator rejects.
+    return IssueCommentIngressResult(**{
+        item.name: payload.get(item.name)
+        for item in fields(IssueCommentIngressResult) if item.init
+    })
 
 
 def _logical_trigger_id(repository: str, issue_number: int, handoff_id: str) -> str:

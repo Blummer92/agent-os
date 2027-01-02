@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from workflow_scheduler.governance.draft_validation_dispatch import (
+from workflow_scheduler.governance._validation_dispatch import (
     PullRequestState,
     WorkflowRunSummary,
+)
+from workflow_scheduler.governance.draft_validation_dispatch import (
     execute_dispatch,
 )
 from workflow_scheduler.governance.github_issue_comment_ingress import (

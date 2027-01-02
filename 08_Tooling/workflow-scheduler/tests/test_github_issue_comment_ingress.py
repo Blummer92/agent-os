@@ -340,3 +340,24 @@ def test_3463_fixed_environment_qualification_ingress_is_bounded() -> None:
     again = event(trigger)
     again["comment"]["id"] = 9982
     assert admit(event(trigger)).logical_trigger_id_or_none == admit(again).logical_trigger_id_or_none
+
+
+def test_transport_reader_preserves_full_envelope_with_explicit_utf8():
+    from unittest.mock import Mock
+    from workflow_scheduler.governance.github_issue_comment_ingress import ingress_result_from_file
+    original = admit(event(f"/agent-os resume {HANDOFF}"))
+    source = Mock()
+    source.read_text.return_value = json.dumps(original.to_dict())
+    restored = ingress_result_from_file(source)
+    assert restored == original
+    source.read_text.assert_called_once_with(encoding="utf-8")
+
+
+def test_transport_reader_fails_with_bounded_object_diagnostic(tmp_path):
+    import pytest
+    from workflow_scheduler.governance.github_issue_comment_ingress import ingress_result_from_file
+    transport = tmp_path / "transport.json"
+    for text in ("null", "[]", "false", "123", '"untrusted"'):
+        transport.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError, match="^transport evidence must be an object$"):
+            ingress_result_from_file(transport)

@@ -118,6 +118,134 @@ class ArchitectureTest(unittest.TestCase):
         # identifier remains linked and in the element's description.
         self.assertIn("Pinned source", dsl)
 
+    def test_resume_boundary_edges_require_exact_declared_source(self):
+        """Only pinned workflow/SSH/callback/stdout source can join the views."""
+        ids = arch.RESUME_BOUNDARY_NODES
+        nodes = {name: {"id": name, "file": "source.py", "label": name.rsplit(".", 1)[-1]}
+                 for name in ids}
+        t = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/"
+             "governed_resume_codespaces.py")
+        h = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
+             "governed_resume_entrypoint.py")
+        c = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
+             "production_host_composition.py")
+        cli = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/"
+               "codespaces_first_route.py")
+        source = {
+            cli: '"resume": ("governed_resume_codespaces", "_execute_resume_cli"\n'
+                 'getattr(target, handler)(args)\n',
+            t: 'def _execute_resume_cli(args):\n'
+               'run(["gh", "codespace", "ssh"])\n'
+               '"python3 -m agent_os_execution_service.governed_resume_entrypoint "--handoff-id"\n'
+               'payload = json.loads(completed.stdout)\n'
+               'host = _verify_host_evidence(payload, handoff_id)\n',
+            h: 'pilot_result = bindings.dispatch(pilot_input)\n'
+               'print(run_governed_resume(argv, bindings=bindings))\n'
+               '_pilot_evidence(result)\n_host_evidence(result)\n',
+            c: 'def dispatch(pilot_input: object):\n'
+               '    return run_single_issue_pilot(pilot_input)\n'
+               'return GovernedResumeBindings(reconstruct, dispatch)\n',
+        }
+        edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertEqual({e["type"] for e in edges}, {
+            "declares-fixed-cli-handler",
+            "declares-ssh-module-entry",
+            "declares-bound-dispatch-callback",
+            "declares-ssh-stdout-evidence",
+        })
+        model = {"nodes": list(nodes.values()), "edges": edges}
+        self.assertEqual(len(arch._governed_resume_path(model)), len(ids))
+
+        # Fixed-table dynamic dispatch must have evidence at the caller.
+        source[cli] = source[cli].replace("getattr(target, handler)(args)", "missing lookup")
+        bad_edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertNotIn("declares-fixed-cli-handler", {e["type"] for e in bad_edges})
+        self.assertEqual(arch._governed_resume_path({"nodes": list(nodes.values()),
+                                                    "edges": bad_edges}), [])
+        source[cli] = source[cli].replace("missing lookup", "getattr(target, handler)(args)")
+        # A missing SSH invocation is NOT bridged by a cosmetic call arrow.
+        source[t] = source[t].replace("python3 -m", "broken command")
+        edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertNotIn("declares-ssh-module-entry", {e["type"] for e in edges})
+        self.assertEqual(arch._governed_resume_path({"nodes": list(nodes.values()),
+                                                    "edges": edges}), [])
+
+
+    def test_codespaces_resume_zoom_reuses_source_edges_and_links(self):
+        """Synthetic graph tests projection, not a claimed live execution."""
+        model = self.build()
+        directory = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                     "governance/governed_resume_codespaces.py")
+        prefix = "workflow_scheduler.governance.governed_resume_codespaces."
+        caller = prefix + "execute_governed_resume"
+        callee = prefix + "_valid_ingress"
+        def row(name, line):
+            return {"id": prefix + name, "kind": "function",
+                    "label": name, "file": directory, "line": line,
+                    "url": arch.permalink(arch.REPO, model["head_sha"], directory, line)}
+        model["nodes"].extend([row("execute_governed_resume", 164), row("_valid_ingress", 83)])
+        source = arch.permalink(arch.REPO, model["head_sha"], directory, 168)
+        model["edges"].append({
+            "from": caller, "to": callee, "type": "static-use",
+            "evidence": "pyan3-approximate", "evidence_class": arch.SOURCE_DEFINED,
+            "url": source,
+        })
+        zoom = arch._resume_source_zoom(
+            model, names=frozenset({"execute_governed_resume", "_valid_ingress"})
+        )
+        self.assertEqual({row["id"] for row in zoom}, {caller, callee})
+        rendered = arch.generate_likec4(model)
+        section = rendered.split("  view codespaces_resume_transport {", 1)[1].split("  }", 1)[0]
+        first = "n_" + arch.sha256(caller.encode()).hexdigest()[:16]
+        second = "n_" + arch.sha256(callee.encode()).hexdigest()[:16]
+        self.assertIn(f"include {first}", section)
+        self.assertIn(f"include {second}", section)
+        self.assertIn(f"{first} -> {second}", rendered)
+        self.assertIn(f'link {source} "Source evidence"', rendered)
+
+    def test_codespaces_zoom_does_not_join_unrelated_source_components(self):
+        model = self.build()
+        root = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                "governance/governed_resume_codespaces.py")
+        other = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                 "governance/codespaces_first_route.py")
+        first = "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume"
+        second = "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress"
+        unrelated = "workflow_scheduler.governance.codespaces_first_route.resolve_ingress_route"
+        for name, path in ((first, root), (second, root), (unrelated, other)):
+            model["nodes"].append({
+                "id": name, "kind": "function", "label": name.rsplit(".", 1)[-1],
+                "file": path, "line": 10,
+                "url": arch.permalink(arch.REPO, model["head_sha"], path, 10),
+            })
+        model["edges"].append({
+            "from": first, "to": second, "type": "static-use",
+            "evidence": "pyan3-approximate", "evidence_class": arch.SOURCE_DEFINED,
+            "url": arch.permalink(arch.REPO, model["head_sha"], root, 20),
+        })
+        zoom = arch._resume_source_zoom(
+            model, names=frozenset({
+                "execute_governed_resume", "_valid_ingress", "resolve_ingress_route",
+            }))
+        self.assertEqual({n["id"] for n in zoom}, {first, second})
+        self.assertNotIn(unrelated, {n["id"] for n in zoom})
+
+    def test_codespaces_zoom_does_not_invent_missing_edges(self):
+        model = self.build()
+        path = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/"
+                "governance/governed_resume_codespaces.py")
+        name = "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume"
+        model["nodes"].append({
+            "id": name, "kind": "function", "label": "execute_governed_resume",
+            "file": path, "line": 164,
+            "url": arch.permalink(arch.REPO, model["head_sha"], path, 164),
+        })
+        rendered = arch.generate_likec4(model)
+        key = "n_" + arch.sha256(name.encode()).hexdigest()[:16]
+        self.assertIn(f"include {key}", rendered)
+        self.assertNotIn(f"  {key} ->", rendered)
+        self.assertNotIn(f"-> {key} ", rendered)
+
     def test_bounded_view_keeps_a_neighbour_for_each_connected_node(self):
         ranked=[{'id':name} for name in ('gateway','host','lonely','a','b','factory')]
         edges=[{'from':'factory','to':'gateway'},{'from':'factory','to':'host'},{'from':'a','to':'missing'}]

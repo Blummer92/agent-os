@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from .codespaces_first_route import write_codespaces_json
 from ._stdout_frame import extract_framed_payload
 from .dev_validation import (
     DevValidationRequest,
@@ -26,7 +27,7 @@ from .dev_validation import (
     VALIDATION_ID,
     build_dev_validation_request,
 )
-from .github_issue_comment_ingress import IssueCommentIngressResult
+from .github_issue_comment_ingress import IssueCommentIngressResult, ingress_result_from_file as _ingress_from_file
 from .dev_validation_profiles import RunnerKind, get_profile, profile_argv
 
 APPROVED_CODESPACE_PROFILE_ID = "agent-os-codespaces-v1"
@@ -677,43 +678,10 @@ def run_dev_validation_over_codespaces(
     return payload
 
 
-def _ingress_from_file(path: Path) -> IssueCommentIngressResult:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if type(payload) is not dict:
-        raise ValueError("transport evidence must be an object")
-    keys = (
-        "schema_version",
-        "status",
-        "reason",
-        "repository",
-        "issue_number",
-        "comment_id",
-        "actor",
-        "handoff_id_or_none",
-        "logical_trigger_id_or_none",
-        "run_attempt",
-        "dev_validation_branch_or_none",
-        "dev_validation_sha_or_none",
-        "dev_validation_id_or_none",
-    )
-    return IssueCommentIngressResult(
-        **{key: payload.get(key) for key in keys}
-    )
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--route-output", type=Path, required=True)
-    parser.add_argument("--result-output", type=Path, required=True)
-    args = parser.parse_args(argv)
+def _execute_dev_validation_cli(args: argparse.Namespace) -> None:
     ingress = _ingress_from_file(args.transport)
     route, request = select_codespaces_dev_validation(ingress)
-    args.route_output.parent.mkdir(parents=True, exist_ok=True)
-    args.route_output.write_text(
-        json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    write_codespaces_json(args.route_output, route)
     if route["selected"] is True:
         assert request is not None
         codespace_name = route["codespace_name"]
@@ -724,15 +692,5 @@ def main(argv: list[str] | None = None) -> int:
     elif request is not None:
         result = _failure(request, str(route["reason_codes"][0]), route.get("codespace_name"))
     if request is not None:
-        args.result_output.parent.mkdir(parents=True, exist_ok=True)
-        args.result_output.write_text(
-            json.dumps({"dev_validation": result}, sort_keys=True, separators=(",", ":"))
-            + "\n",
-            encoding="utf-8",
-        )
+        write_codespaces_json(args.result_output, {"dev_validation": result})
     print(json.dumps(route, sort_keys=True))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

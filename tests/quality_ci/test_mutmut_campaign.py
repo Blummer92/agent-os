@@ -1292,3 +1292,82 @@ def test_survivor_merge_refuses_unclassified_survivor(tmp_path):
         c.merge_survivors(
             directories, expected_head="a" * 40, lane="negative",
             campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
+
+
+def test_run_campaign_binds_service_package_and_campaign(monkeypatch):
+    calls = []
+    monkeypatch.setattr(c, "main", lambda: calls.append("main"))
+    monkeypatch.setattr(c, "SERVICE", "original-service")
+    monkeypatch.setattr(c, "PACKAGE", "original_package")
+    campaign = {"positive": {}, "negative": {}}
+    monkeypatch.delitem(c.CAMPAIGNS, "test-run-campaign", raising=False)
+    c.run_campaign("svc", "pkg", "test-run-campaign", campaign)
+    assert (c.SERVICE, c.PACKAGE) == ("svc", "pkg")
+    assert c.CAMPAIGNS["test-run-campaign"] is campaign
+    assert calls == ["main"]
+    del c.CAMPAIGNS["test-run-campaign"]
+
+
+def test_prepare_restores_root_scripts_layout_from_src(tmp_path, monkeypatch):
+    scratch = tmp_path / "scratch"
+    source = scratch / "src/scripts/agent_os_issue_labels/pr_branch_refresh_host.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def fn():\n    return 1\n", encoding="utf-8")
+    test = scratch / "tests/test_mod.py"
+    test.parent.mkdir(parents=True)
+    test.write_text("def test_fn():\n    assert True\n", encoding="utf-8")
+    (scratch / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    lane = {"targets": {"scripts.agent_os_issue_labels.pr_branch_refresh_host": ["fn"]},
+            "tests": ["tests/test_mod.py"], "intent": "layout"}
+    monkeypatch.setattr(c, "PACKAGE", "scripts.agent_os_issue_labels")
+    monkeypatch.setitem(c.CAMPAIGNS, "test-root-scripts",
+                        {"positive": lane, "negative": lane})
+    c.prepare("negative", scratch, tmp_path / "evidence",
+              campaign="test-root-scripts")
+    assert (scratch / "scripts/agent_os_issue_labels/pr_branch_refresh_host.py").is_file()
+    assert not (scratch / "src/scripts").exists()
+    pyproject = (scratch / "pyproject.toml").read_text()
+    assert 'only_mutate = ["scripts/agent_os_issue_labels/pr_branch_refresh_host.py"]' in pyproject
+    assert '"scripts/"' in pyproject
+
+
+@pytest.mark.parametrize("layout", [
+    "both", "broken-root", "broken-nested", "nested-symlink", "root-symlink",
+])
+def test_prepare_refuses_ambiguous_scripts_layout(tmp_path, monkeypatch, layout):
+    scratch = tmp_path / "scratch"
+    rel = "agent_os_issue_labels/pr_branch_refresh_host.py"
+    nested = scratch / "src/scripts" / rel
+    root = scratch / "scripts" / rel
+    outside = tmp_path / "outside" / rel
+    if layout in ("both", "broken-root"):
+        nested.parent.mkdir(parents=True)
+        nested.write_text("def fn():\n    return 1\n", encoding="utf-8")
+    if layout in ("both", "broken-nested"):
+        root.parent.mkdir(parents=True)
+        root.write_text("def fn():\n    return 1\n", encoding="utf-8")
+    if layout in ("nested-symlink", "root-symlink"):
+        outside.parent.mkdir(parents=True)
+        outside.write_text("def fn():\n    return 1\n", encoding="utf-8")
+    (scratch / "src").mkdir(parents=True, exist_ok=True)
+    if layout == "broken-root":
+        (scratch / "scripts").symlink_to(tmp_path / "missing")
+    elif layout == "broken-nested":
+        (scratch / "src/scripts").symlink_to(tmp_path / "missing")
+    elif layout == "nested-symlink":
+        (scratch / "src/scripts").symlink_to(tmp_path / "outside")
+    elif layout == "root-symlink":
+        (scratch / "scripts").symlink_to(tmp_path / "outside")
+    test = scratch / "tests/test_mod.py"
+    test.parent.mkdir(parents=True)
+    test.write_text("def test_fn():\n    assert True\n", encoding="utf-8")
+    (scratch / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    lane = {"targets": {"scripts.agent_os_issue_labels.pr_branch_refresh_host": ["fn"]},
+            "tests": ["tests/test_mod.py"], "intent": "layout"}
+    monkeypatch.setattr(c, "PACKAGE", "scripts.agent_os_issue_labels")
+    monkeypatch.setitem(c.CAMPAIGNS, "test-root-scripts",
+                        {"positive": lane, "negative": lane})
+    with pytest.raises(ValueError, match="scripts layout"):
+        c.prepare("negative", scratch, tmp_path / "evidence",
+                  campaign="test-root-scripts")
+    assert "[tool.mutmut]" not in (scratch / "pyproject.toml").read_text()

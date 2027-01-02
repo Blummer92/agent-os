@@ -38,7 +38,9 @@ MAX_WORKFLOW_JOBS = 160
 MAX_VIEW_NODES = 140
 MAX_VISIBLE_PER_VIEW = 28
 FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation",
-         "ckr_guidance", "lesson", "issue_start", "scheduler")
+         "ckr_guidance", "lesson", "issue_start", "scheduler",
+         "governed_resume_codespaces", "codespaces_first_route",
+         "governed_resume_entrypoint", "production_governed_resume_factory")
 MAX_STEP_GUARDS = 60
 # Every relationship carries one of three evidence classes. Only committed
 # source is read here, so this generator can only ever emit the first one.
@@ -320,6 +322,110 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
     return nodes, edges, entrypoints
 
 
+# Explicit, source-checked cross-process and callback links for the
+# governed-resume entrypoint. These are NOT observed runtime invocations.
+RESUME_BOUNDARY_NODES = (
+    "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+    "workflow_scheduler.governance.codespaces_first_route.main",
+    "workflow_scheduler.governance.governed_resume_codespaces._execute_resume_cli",
+    "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+    "agent_os_execution_service.governed_resume_entrypoint.main",
+    "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
+    "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
+    "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
+    "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
+    "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
+    "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+)
+
+
+def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
+    """Add only call/transport boundaries explicitly declared by pinned source.
+
+    Pyan3 cannot infer a Python module launched through SSH or resolve an
+    injected dispatch callback. Neither relation is a runtime attestation.
+    Missing code, source identity, or marker means no edge, never a guess.
+    """
+    if not all(symbol in nodes for symbol in RESUME_BOUNDARY_NODES):
+        return []
+    transport_path = "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    cli_path = "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
+    host_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+    composition_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py"
+    transport = read_committed(transport_path)
+    cli = read_committed(cli_path)
+    host = read_committed(host_path)
+    composition = read_committed(composition_path)
+
+    def unique_line(source: str, phrase: str) -> int | None:
+        positions = [i for i, line in enumerate(source.splitlines(), 1) if phrase in line]
+        return positions[0] if len(positions) == 1 else None
+
+    declared = []
+    handler_line = unique_line(
+        cli, '"resume": ("governed_resume_codespaces", "_execute_resume_cli"'
+    )
+    if (handler_line and "getattr(target, handler)(args)" in cli
+            and "def _execute_resume_cli(" in transport):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[1],
+            "to": RESUME_BOUNDARY_NODES[2],
+            "type": "declares-fixed-cli-handler",
+            "evidence": "fixed-operation-table",
+            "line": handler_line,
+        })
+    ssh_line = unique_line(transport, "python3 -m agent_os_execution_service.governed_resume_entrypoint")
+    if ssh_line and '"gh", "codespace", "ssh"' in transport and "--handoff-id" in transport:
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[3],
+            "to": RESUME_BOUNDARY_NODES[4],
+            "type": "declares-ssh-module-entry",
+            "evidence": "ssh-command-declaration",
+            "line": ssh_line,
+        })
+
+    callback_line = unique_line(host, "pilot_result = bindings.dispatch(pilot_input)")
+    if (callback_line and "def dispatch(pilot_input: object)" in composition
+            and "return GovernedResumeBindings(" in composition
+            and "return run_single_issue_pilot(" in composition):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[5],
+            "to": RESUME_BOUNDARY_NODES[6],
+            "type": "declares-bound-dispatch-callback",
+            "evidence": "host-callback-declaration",
+            "line": callback_line,
+        })
+
+    stdout_line = unique_line(host, "print(run_governed_resume(argv, bindings=bindings))")
+    if (stdout_line
+            and "payload = json.loads(completed.stdout)" in transport
+            and "host = _verify_host_evidence(payload," in transport
+            and "_pilot_evidence(" in host and "_host_evidence(" in host):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[9],
+            "to": RESUME_BOUNDARY_NODES[10],
+            "type": "declares-ssh-stdout-evidence",
+            "evidence": "stdout-json-contract",
+            "line": stdout_line,
+        })
+    return declared
+
+
+def _governed_resume_path(model: dict) -> list[dict]:
+    """Small route view only if all source-defined boundary links exist."""
+    by_id = {n["id"]: n for n in model["nodes"]}
+    needed = {
+        "declares-fixed-cli-handler",
+        "declares-ssh-module-entry",
+        "declares-bound-dispatch-callback",
+        "declares-ssh-stdout-evidence",
+    }
+    present = {e["type"] for e in model["edges"]}
+    if not needed.issubset(present) or not all(k in by_id for k in RESUME_BOUNDARY_NODES):
+        return []
+    return [by_id[k] for k in RESUME_BOUNDARY_NODES]
+
+
 def build(root: Path, graph_path: Path, *, repo: str = REPO,
           workflows: tuple[str, ...] = WORKFLOWS, watch_runs: tuple[int, ...] = ()) -> dict:
     root = root.resolve(strict=True)
@@ -384,6 +490,11 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
             if symbol in nodes:
                 edges.append({"from": job, "to": symbol, "type": "declares-entrypoint",
                               "evidence": "workflow-command", "line": int(lineno)})
+    # Verified command / callback / stdout declarations connect the exact
+    # workflow and Python graph without inventing runtime call evidence.
+    edges.extend(_declared_resume_boundaries(
+        nodes, lambda path: committed_source(root, head, path)
+    ))
     edges = sorted({(e["from"], e["to"], e["type"]): e for e in edges
                     if e["from"] in nodes and e["to"] in nodes}.values(),
                    key=lambda x: (x["from"], x["to"], x["type"]))
@@ -476,6 +587,50 @@ def _connected_selection(ranked: list[dict], edges: list[dict], limit: int) -> l
     return [ranked[i] for i in sorted(chosen)]
 
 
+def _resume_source_zoom(model: dict, *, names: frozenset[str],
+                        limit: int = MAX_VISIBLE_PER_VIEW) -> list[dict]:
+    """One connected component of the exact-head Pyan3/workflow graph.
+
+    Never connect disconnected symbols to improve layout. Walk the existing
+    graph from the actual transport or host entrypoint; unreachable source
+    symbols stay out of this zoom and remain discoverable in the complete
+    architecture or in another source-defined view.
+    """
+    candidates = {n["id"]: n for n in model["nodes"]
+                  if n["kind"] not in ("parameter", "field")}
+    basenames = (
+        "governed_resume_codespaces.py", "codespaces_first_route.py",
+        "dev_validation_codespaces.py", "governed_resume_entrypoint.py",
+        "production_governed_resume_factory.py", "production_host_composition.py",
+    )
+    seeds = {nid for nid, n in candidates.items()
+             if n["label"] in names
+             and any(n["file"].endswith("/" + name) for name in basenames)}
+    if not seeds:
+        return []
+    entry = "execute_governed_resume" if "execute_governed_resume" in names else "run_governed_resume"
+    start = min(seeds, key=lambda nid: (
+        candidates[nid]["label"] != entry, candidates[nid]["file"], nid))
+    adjacency: dict[str, set[str]] = {}
+    for edge in model["edges"]:
+        source, target = edge["from"], edge["to"]
+        if source in candidates and target in candidates and source != target:
+            adjacency.setdefault(source, set()).add(target)
+            adjacency.setdefault(target, set()).add(source)
+    chosen: list[str] = []
+    seen = {start}
+    queue = [start]
+    while queue and len(chosen) < limit:
+        current = queue.pop(0)
+        chosen.append(current)
+        for neighbour in sorted(adjacency.get(current, ()),
+                                key=lambda nid: (nid not in seeds, nid)):
+            if neighbour not in seen:
+                seen.add(neighbour)
+                queue.append(neighbour)
+    return [candidates[nid] for nid in chosen]
+
+
 def generate_likec4(model: dict) -> str:
     """Generate a source-linked, bounded genuine LikeC4 DSL model and view.
 
@@ -494,7 +649,25 @@ def generate_likec4(model: dict) -> str:
             return (2, ident)
         return (3, ident)
 
-    keep = _connected_selection(sorted(candidates, key=relevance), model["edges"], MAX_VIEW_NODES)
+    base_keep = _connected_selection(sorted(candidates, key=relevance), model["edges"], MAX_VIEW_NODES)
+    # Zooms reuse canonical Pyan3/workflow edges and their exact source links.
+    resume_transport = _resume_source_zoom(
+        model, names=frozenset({
+            "execute_governed_resume", "resolve_ingress_route", "_valid_ingress",
+            "_trusted_host_bindings", "_verify_host_evidence",
+            "resolve_current_codespace", "main",
+        }),
+    )
+    resume_host = _resume_source_zoom(
+        model, names=frozenset({
+            "run_governed_resume", "build_production_host_bootstrap_for_handoff",
+            "build_production_governed_resume_bindings_for_handoff",
+            "build_production_governed_resume_bindings",
+        }),
+    )
+    resume_path = _governed_resume_path(model)
+    keep = list({n["id"]: n for n in
+                 [*base_keep, *resume_transport, *resume_host, *resume_path]}.values())
     keys = {n["id"]: "n_" + sha256(n["id"].encode()).hexdigest()[:16] for n in keep}
     lines = [
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
@@ -518,7 +691,13 @@ def generate_likec4(model: dict) -> str:
                       f'    link {n["url"]} "Pinned source"', "  }"])
     for e in model["edges"]:
         if e["from"] in keys and e["to"] in keys:
-            lines.append(f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])}')
+            # Every actual modeled edge also links to pinned source evidence.
+            # Pyan3 usage is static, not an authenticated runtime invocation.
+            lines.extend([
+                f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])} {{',
+                f'    link {e["url"]} "Source evidence"',
+                "  }",
+            ])
     # A second *view* of this same generated LikeC4 project. Keep options
     # visibly marked as candidates and original call graph edges untouched.
     profile = model.get("scheduler_storage_decision")
@@ -561,6 +740,17 @@ def generate_likec4(model: dict) -> str:
                       "    autoLayout TopBottom 90 90"])
         lines.extend(f'    include {keys[n["id"]]}' for n in subset)
         lines.append("  }")
+    for name, title, shown_nodes in (
+        ("governed_resume_execution_path", "Governed resume: source-declared execution boundaries", resume_path),
+        ("codespaces_resume_transport", "Source-derived Codespaces resume transport", resume_transport),
+        ("codespaces_resume_host", "Source-derived production resume host", resume_host),
+    ):
+        if shown_nodes:
+            lines.extend([f"  view {name} {{",
+                          f"    title {_dsl_string(title)}",
+                          "    autoLayout LeftRight"])
+            lines.extend(f'    include {keys[n["id"]]}' for n in shown_nodes)
+            lines.append("  }")
     if shown:
         lines.extend(storage_choices.render_view(profile, shown))
     for view in detail_views:

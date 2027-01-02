@@ -146,8 +146,19 @@ completed cleanup; it rejects unsupported or failed routes. Ordinary route
 evidence retains `gce_fallback_allowed=false` for schema compatibility, but no
 cloud step consumes that field as authority.
 
-Fixed-host inspection, governed resume/control, PPUX projection, and publication
-activation remain separately implemented GCE paths; no new migration or live
+Governed resume is the validation-only Scheduler resume on Codespaces: an
+accepted resume envelope selects `selected_operation=resume` and runs only
+through the Codespaces resume consumer, gated in the workflow on
+`steps.route.outputs.selected_operation == 'resume'`. Fixed-host/VM runtime
+inspection, PPUX projection, and first-publication activation have no GCE
+path in this workflow and no qualified Codespaces consumer:
+`resolve_ingress_route` returns `preferred=none`, `selected_operation=None`,
+and `gce_fallback_allowed=false` with reason `vm-runtime-inspection-retired`,
+`ppux-projection-codespaces-unqualified`, or
+`publication-activation-gce-route-retired` respectively (ruleset administration
+likewise returns `ruleset-admin-gce-route-retired`; Notion reads use their
+separately governed hosted workflow), and the workflow records a bounded
+`dispatch_status=blocked` result without executing either provider. No live
 qualification is claimed. The owner-only `host_install.outputs.requested` branch
 was retired in GCE Wave 1: the governed workflow no longer classifies, authenticates,
 or runs a host-runtime installation, and the former `/agent-os install-host-runtime`
@@ -480,4 +491,43 @@ The workflow must not be exercised until its exact-head validation and
 independent QA pass and the separate lifecycle credential is configured
 through an authorized settings operation. GitHub Actions success without a
 `codespaces-ssh-ready` receipt is not acceptance.
+
+
+## GCE execution route retirement (#3101, proposed)
+
+The governed issue-comment workflow no longer authenticates to Google Cloud,
+installs gcloud, or dispatches the GCE control adapter. It continues to use
+the existing Codespaces discovery, developer-validation, diagnostic and
+separately admitted #3333 fixed HEAD-probe consumers.
+
+A VM-only accepted envelope is **not** automatically reclassified as a
+Codespaces execution. `codespaces_first_route.resolve_ingress_route` returns
+`preferred=none`, a specific blocked reason, and
+`gce_fallback_allowed=false` for PPUX projection, VM runtime inspection, ruleset administration,
+and first-publication activation. Generic governed resume now uses the
+canonical Codespaces host's validation-only Scheduler entrypoint, with
+fresh HEAD/identity preflight and a structured host receipt. Its admission,
+completion claim and lease remain owned by the existing host composition. Notion reads use their separately governed GitHub-hosted workflow.
+The legacy GCE adapter is not an execution entrypoint from this workflow.
+
+The #3333 fixed Codespaces probe does not provide general Scheduler resume
+or PPUX projection. Generic validation-only resume instead reuses the existing
+`agent_os_execution_service.governed_resume_entrypoint` on the selected
+Codespace; its host must have real checkpoint/lease/authorization sources and
+GitHub read credentials. Missing host bindings, stale checkout, wrong Codespace
+identity, or uncertain SSH outcome fail closed. This does not enable coding
+outside CKR6's protected Scheduler. Those operations require an actual qualified
+successor and authenticated receipts before they can execute. The change
+neither migrates host-local checkpoints nor asserts Codespaces has inherited
+VM-specific identity, containment, lease, or privilege.
+
+GCE retirement inventory, historical evidence, and VM resource disposition
+remain owned by #3099/#3119/#3102. This repository-only change does **not**
+stop, delete, modify, or authenticate to any Google Cloud resource. The
+legacy read-only inventory modules remain for separately authorized
+decommission evidence; their existence is not an active governed workflow
+dispatch.
+
+Rollback: revert the scoped #3101 PR through the normal repository review
+path. Restoring a VM route is not authorization to start or mutate the VM.
 

@@ -53,12 +53,5 @@ CAMPAIGN = {
 }
 
 
-def main():
-    canonical.SERVICE = SERVICE
-    canonical.PACKAGE = PACKAGE
-    canonical.CAMPAIGNS[CAMPAIGN_NAME] = CAMPAIGN
-    canonical.main()
-
-
 if __name__ == "__main__":
-    main()
+    canonical.run_campaign(SERVICE, PACKAGE, CAMPAIGN_NAME, CAMPAIGN)

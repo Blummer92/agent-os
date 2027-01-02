@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import codespaces_first_route as codespaces_cli
 from ._stdout_frame import extract_framed_payload
 from .dev_validation import REPOSITORY
 from .dev_validation_codespaces import (
@@ -675,21 +676,11 @@ def run_codespaces_diagnostic(
     return payload
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--route-output", type=Path, required=True)
-    parser.add_argument("--result-output", type=Path, required=True)
-    args = parser.parse_args(argv)
-
+def _execute_diagnostic_cli(args: argparse.Namespace) -> None:
     started_at = _utc_now()
     ingress = _ingress_from_file(args.transport)
     route, request = select_codespaces_diagnostic(ingress)
-    args.route_output.parent.mkdir(parents=True, exist_ok=True)
-    args.route_output.write_text(
-        json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    codespaces_cli.write_codespaces_json(args.route_output, route)
 
     if route["handled"] is True:
         assert request is not None
@@ -703,13 +694,4 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         evidence = _attach_invocation_metadata(evidence, started_at=started_at)
-        args.result_output.write_text(
-            json.dumps({"diagnostic": evidence}, sort_keys=True, separators=(",", ":"))
-            + "\n",
-            encoding="utf-8",
-        )
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+        codespaces_cli.write_codespaces_json(args.result_output, {"diagnostic": evidence})

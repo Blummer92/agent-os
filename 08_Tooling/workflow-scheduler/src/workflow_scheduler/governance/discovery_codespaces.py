@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._stdout_frame import extract_framed_payload
+from .codespaces_first_route import write_codespaces_json
 from .dev_validation_codespaces import (
     APPROVED_CODESPACE_PROFILE_ID,
     _CODESPACE_NAME_RE,
@@ -76,7 +77,7 @@ def _emit(payload):
     sys.stdout.flush()
 def _base(repository,issue_number,codespace_name):
     return {"schema_version":"1.0","status":"needs-decision","reason_codes":[],"repository":repository,"issue_number":issue_number,"matching_descriptor_count":0,"handoff_id":None,"result_id":None,"execution_authorized":False,"scheduler_invoked":False,"side_effects_performed":False,"codespaces_profile_id":"agent-os-codespaces-v1","execution_surface_id":("codespace:"+codespace_name if codespace_name else None)}
-def main():
+def run_remote_discovery():
     if len(sys.argv)!=4:
         _emit({"schema_version":"1.0","status":"needs-decision","reason_codes":["codespaces-discovery-argv-malformed"],"repository":REPOSITORY,"issue_number":0,"matching_descriptor_count":0,"handoff_id":None,"result_id":None,"execution_authorized":False,"scheduler_invoked":False,"side_effects_performed":False,"codespaces_profile_id":"agent-os-codespaces-v1","execution_surface_id":None})
         return
@@ -129,7 +130,7 @@ def main():
         "result_id":result.result_id,
     })
     _emit(payload)
-main()
+run_remote_discovery()
 '''
 
 
@@ -299,19 +300,10 @@ def run_discovery_over_codespaces(
     return {"discovery": payload, "codespaces_capable": True}
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--route-output", type=Path, required=True)
-    parser.add_argument("--result-output", type=Path, required=True)
-    args = parser.parse_args(argv)
-
+def _execute_discovery_cli(args: argparse.Namespace) -> None:
     ingress = _ingress_from_file(args.transport)
     route, request = select_codespaces_discovery(ingress)
-    args.route_output.parent.mkdir(parents=True, exist_ok=True)
-    args.route_output.write_text(
-        json.dumps(route, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
-    )
+    write_codespaces_json(args.route_output, route)
     if route.get("selected") is True and request is not None:
         result = run_discovery_over_codespaces(
             request, codespace_name=str(route.get("codespace_name"))
@@ -323,12 +315,5 @@ def main(argv: list[str] | None = None) -> int:
         }
     else:
         result = {"discovery": None, "codespaces_capable": False}
-    args.result_output.write_text(
-        json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
-    )
+    write_codespaces_json(args.result_output, result)
     print(json.dumps(route, sort_keys=True))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

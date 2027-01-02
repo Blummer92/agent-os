@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 # Wave 1 (GCE retirement): the host-install activation step that consumed
 # this value was retired. The literal remains exactly once, solely as the
@@ -52,10 +51,6 @@ jobs:
           )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"accepted={'true' if payload['status'] == 'accepted' else 'false'}\n")
-              # #2940: notion-read envelopes are GitHub-hosted reads; they must
-              # never trigger the GCP authentication / gcloud setup steps below.
-              output.write(f"is_notion_read={'true' if payload['reason'] == 'accepted-notion-read-envelope' else 'false'}\n")
-              output.write(f"is_discovery={'true' if payload['reason'] == 'accepted-discovery-envelope' else 'false'}\n")
               output.write(f"is_codespace_implementation={'true' if payload['reason'] == 'accepted-codespace-implementation-envelope' else 'false'}\n")
           PY
 
@@ -549,7 +544,7 @@ jobs:
         if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.codespaces_first_route \
+            python -m workflow_scheduler.governance.codespaces_first_route route \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/route.json"
           python - <<'PY'
@@ -560,6 +555,7 @@ jobs:
           route = json.loads((root / "route.json").read_text(encoding="utf-8"))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"preferred={route['preferred']}\n")
+              output.write(f"selected_operation={route.get('selected_operation') or ''}\n")
               output.write(f"gce_fallback_allowed={'true' if route['gce_fallback_allowed'] else 'false'}\n")
           if route["preferred"] == "none":
               result = {
@@ -602,12 +598,12 @@ jobs:
 
       - name: Attempt bounded read-only Codespaces diagnostic
         id: codespaces_diagnostic
-        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' }}
+        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.route.outputs.selected_operation == 'diagnostic' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.codespaces_diagnostic \
+            python -m workflow_scheduler.governance.codespaces_first_route diagnostic \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-diagnostic-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -625,12 +621,12 @@ jobs:
 
       - name: Attempt read-only Codespaces developer validation
         id: codespaces
-        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' }}
+        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.route.outputs.selected_operation == 'dev-validation' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.dev_validation_codespaces \
+            python -m workflow_scheduler.governance.codespaces_first_route dev-validation \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -647,12 +643,12 @@ jobs:
 
       - name: Attempt Codespaces discovery
         id: codespaces_discovery
-        if: ${{ steps.transport.outputs.is_discovery == 'true' && steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && steps.route.outputs.preferred == 'codespaces' }}
+        if: ${{ steps.route.outputs.selected_operation == 'discovery' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.discovery_codespaces \
+            python -m workflow_scheduler.governance.codespaces_first_route discovery \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
               --route-output "$RUNNER_TEMP/agent-os-ingress/codespaces-discovery-route.json" \
               --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
@@ -676,31 +672,20 @@ jobs:
               output.write(f"capable={'true' if capable else 'false'}\n")
           PY
 
-      - name: Authenticate bounded Agent OS transport
-        if: ${{ steps.transport.outputs.accepted == 'true' && steps.transport.outputs.is_notion_read != 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
-        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
-        with:
-          workload_identity_provider: projects/966859826758/locations/global/workloadIdentityPools/agent-os-github/providers/agent-os-main
-          service_account: agent-os-transport@agent-os-502614.iam.gserviceaccount.com
-
-      - name: Install Google Cloud CLI
-        if: ${{ steps.transport.outputs.accepted == 'true' && steps.transport.outputs.is_notion_read != 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-
-      - name: Invoke exact governed GCE control path
-        if: ${{ steps.transport.outputs.is_codespace_implementation != 'true' && steps.transport.outputs.accepted == 'true' && steps.codespaces_diagnostic.outputs.handled != 'true' && steps.codespaces.outputs.selected != 'true' && (steps.codespaces_discovery.outputs.selected != 'true' || steps.codespaces_discovery.outputs.capable != 'true') && steps.route.outputs.preferred == 'gce' }}
+      - name: Resume admitted validation-only Scheduler operation on Codespaces
+        id: codespaces_resume
+        if: ${{ steps.route.outputs.selected_operation == 'resume' }}
         env:
-          AGENT_OS_WIF_AUDIENCE: //iam.googleapis.com/projects/966859826758/locations/global/workloadIdentityPools/agent-os-github/providers/agent-os-main
+          GH_TOKEN: ${{ secrets.AGENT_OS_CODESPACES_TOKEN }}
+          AGENT_OS_CHECKPOINT_STORE_ROOT: ${{ vars.AGENT_OS_CHECKPOINT_STORE_ROOT }}
+          AGENT_OS_REPOSITORY_ROOT: ${{ vars.AGENT_OS_REPOSITORY_ROOT }}
+          AGENT_OS_WORKSPACE_PARENT: ${{ vars.AGENT_OS_WORKSPACE_PARENT }}
+          AGENT_OS_LEASE_DIRECTORY: ${{ vars.AGENT_OS_LEASE_DIRECTORY }}
         run: |
           PYTHONPATH=08_Tooling/workflow-scheduler/src \
-            python -m workflow_scheduler.governance.gce_gcloud_adapter \
+            python -m workflow_scheduler.governance.codespaces_first_route resume \
               --transport "$RUNNER_TEMP/agent-os-ingress/transport.json" \
-              --output "$RUNNER_TEMP/agent-os-ingress/result.json" \
-              --repository "$GITHUB_REPOSITORY" \
-              --repository-owner "${{ github.repository_owner }}" \
-              --workflow-ref "${{ github.workflow_ref }}" \
-              --ref "$GITHUB_REF" \
-              --audience "$AGENT_OS_WIF_AUDIENCE"
+              --result-output "$RUNNER_TEMP/agent-os-ingress/result.json"
 
       - name: Publish bounded invocation summary
         if: ${{ always() }}
