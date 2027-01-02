@@ -1,15 +1,14 @@
-"""Resolve the existing governed invocation transport without provider fallback.
+"""Resolve governed invocation without a GCE execution route (#3101).
 
-Discovery, developer validation, and diagnostics are Codespaces-only. A missing,
-stale, unauthorized, or incapable Codespace produces bounded failure evidence;
-it never grants an alternate GCE attempt. Unsupported validation profiles remain
-blocked until separately qualified. This implements the Codespaces-first owner
-decision on #3333 (2026-10-14); #3102 still owns permanent GCE decommission.
+Existing Codespaces consumers own discovery, developer validation, and fixed
+diagnostics. The #3333 fixed implementation probe is admitted separately and
+is not a generic Scheduler resume or PPUX projection executor.
 
-Explicit fixed-host envelopes retain their existing GCE boundary. Selection is
-non-authorizing: each adapter still owns identity, currentness, and capability
-checks. The retained false fallback field preserves the route evidence schema.
+Legacy VM-only envelopes remain recognizable but explicitly unavailable:
+selecting Codespaces without a qualified consumer would fabricate execution.
+There is no GCE fallback or automatic migration of host-local authority.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,7 +18,6 @@ from typing import Any
 
 SCHEMA_VERSION = "1.0"
 
-# Ordinary developer-loop requests never inherit VM transport authority.
 CODESPACES_PREFERRED_REASONS = frozenset(
     {
         "accepted-discovery-envelope",
@@ -28,73 +26,42 @@ CODESPACES_PREFERRED_REASONS = frozenset(
     }
 )
 
-# Envelopes bound to concrete VM-only capabilities under #2300. These never
-# prefer Codespaces; the GCE transport is required until the capability
-# itself is retired or migrated by its own handoff.
-#
-# NOTE (#3101/PR #3233): first-run validation was retired — no transport can
-# perform it anymore. "accepted-first-run-validation-envelope" is deliberately
-# absent here, so it resolves to preferred="none" (route-unknown-envelope) and
-# the governed invocation workflow fails closed instead of routing the envelope
-# to a transport that can no longer carry it. GCE Wave 1 additionally retired
-# the ingress admission itself, so the reason is now only ever seen on stale
-# stored evidence; this branch stays as fail-closed defense in depth.
-GCE_REQUIRED_REASONS = {
-    "accepted-runtime-inspection-envelope": "gce-required-fixed-host",
-    "accepted-ruleset-admin-envelope": "gce-required-ruleset-admin",
-    "accepted-first-publication-activation-envelope": "gce-required-activation",
-    "accepted-ppux-projection-envelope": "gce-required-ppux-projection",
-    "accepted-notion-read-envelope": "gce-required-notion-read",
-    # Generic handoff envelopes execute through the governed GCE control path
-    # (Scheduler invocation included) until the #3101 retirement handoffs
-    # remove that capability through their own bounded change requests.
-    "accepted-envelope": "gce-required-governed-control",
+# These accepted ingress identities previously selected GCE. None has a
+# qualified drop-in Codespaces consumer. Fail closed with a specific reason,
+# retaining the public route/result schema until the ingress is retired.
+RETIRED_GCE_REASONS = {
+    "accepted-runtime-inspection-envelope": "vm-runtime-inspection-retired",
+    "accepted-ruleset-admin-envelope": "ruleset-admin-gce-route-retired",
+    "accepted-first-publication-activation-envelope": "publication-activation-gce-route-retired",
+    "accepted-ppux-projection-envelope": "ppux-projection-codespaces-unqualified",
+    "accepted-notion-read-envelope": "notion-read-separate-hosted-workflow",
+    "accepted-envelope": "governed-resume-codespaces-unqualified",
 }
 
 
 def resolve_ingress_route(transport: dict[str, Any]) -> dict[str, Any]:
-    """Resolve the preferred provider transport for an ingress envelope.
+    """Choose a qualified Codespaces consumer or refuse execution.
 
-    Returns a route dict with ``preferred`` ("codespaces", "gce", or "none"),
-    ``gce_fallback_allowed``, and ``reason_codes``. Non-accepted or unknown
-    envelopes resolve to ``preferred="none"`` so the caller fails closed.
+    The returned route is non-authorizing; all consumers retain their own
+    identity, currentness, and capability checks. The false fallback field is
+    preserved for existing evidence readers.
     """
     reason = transport.get("reason")
     status = transport.get("status")
 
     if status != "accepted" or not isinstance(reason, str):
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "preferred": "none",
-            "gce_fallback_allowed": False,
-            "reason_codes": ["route-no-accepted-envelope"],
-            "operation": transport.get("operation"),
-        }
-
-    if reason in CODESPACES_PREFERRED_REASONS:
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "preferred": "codespaces",
-            "gce_fallback_allowed": False,
-            "reason_codes": ["codespaces-first-ordinary-operation"],
-            "operation": transport.get("operation"),
-        }
-
-    gce_reason = GCE_REQUIRED_REASONS.get(reason)
-    if gce_reason is not None:
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "preferred": "gce",
-            "gce_fallback_allowed": False,
-            "reason_codes": [gce_reason],
-            "operation": transport.get("operation"),
-        }
+        preferred, code = "none", "route-no-accepted-envelope"
+    elif reason in CODESPACES_PREFERRED_REASONS:
+        preferred, code = "codespaces", "codespaces-first-ordinary-operation"
+    else:
+        preferred = "none"
+        code = RETIRED_GCE_REASONS.get(reason, "route-unknown-envelope")
 
     return {
         "schema_version": SCHEMA_VERSION,
-        "preferred": "none",
+        "preferred": preferred,
         "gce_fallback_allowed": False,
-        "reason_codes": ["route-unknown-envelope"],
+        "reason_codes": [code],
         "operation": transport.get("operation"),
     }
 
