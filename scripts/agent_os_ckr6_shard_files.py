@@ -47,7 +47,9 @@ FILE_WEIGHTS = {
     "test_coding_worker_sandbox": 12.4,
     "test_registry_decoupled_host_runtime": 11.9,
     "test_production_publication_packaging": 11.0,
-    "test_ckr6_actions_hosted_writer": 10.9,
+    # Historical 10.9-second suite split in two; provisional equal weights.
+    "test_ckr6_actions_hosted_writer": 5.5,
+    "test_ckr6_actions_hosted_writer_repair_contracts": 5.4,
     "test_coding_worker_prompt_capacity": 10.9,
     "test_ckr6_production_gateway": 10.4,
     "test_ckr6_delivery_canary": 8.5,
