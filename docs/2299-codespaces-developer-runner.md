@@ -492,13 +492,20 @@ separately admitted #3333 fixed HEAD-probe consumers.
 A VM-only accepted envelope is **not** automatically reclassified as a
 Codespaces execution. `codespaces_first_route.resolve_ingress_route` returns
 `preferred=none`, a specific blocked reason, and
-`gce_fallback_allowed=false` for generic governed resume, PPUX projection,
-VM runtime inspection, ruleset administration, and first-publication
-activation. Notion reads use their separately governed GitHub-hosted workflow.
+`gce_fallback_allowed=false` for PPUX projection, VM runtime inspection, ruleset administration,
+and first-publication activation. Generic governed resume now uses the
+canonical Codespaces host's validation-only Scheduler entrypoint, with
+fresh HEAD/identity preflight and a structured host receipt. Its admission,
+completion claim and lease remain owned by the existing host composition. Notion reads use their separately governed GitHub-hosted workflow.
 The legacy GCE adapter is not an execution entrypoint from this workflow.
 
-The #3333 fixed Codespaces probe does not provide a general Scheduler resume
-or PPUX projection consumer. Those operations require an actual qualified
+The #3333 fixed Codespaces probe does not provide general Scheduler resume
+or PPUX projection. Generic validation-only resume instead reuses the existing
+`agent_os_execution_service.governed_resume_entrypoint` on the selected
+Codespace; its host must have real checkpoint/lease/authorization sources and
+GitHub read credentials. Missing host bindings, stale checkout, wrong Codespace
+identity, or uncertain SSH outcome fail closed. This does not enable coding
+outside CKR6's protected Scheduler. Those operations require an actual qualified
 successor and authenticated receipts before they can execute. The change
 neither migrates host-local checkpoints nor asserts Codespaces has inherited
 VM-specific identity, containment, lease, or privilege.
