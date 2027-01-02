@@ -1,9 +1,9 @@
 {
- "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+ "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
   },
   {
    "fields": [],
@@ -36,25 +36,25 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._without_one_attribution_footer",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._without_one_attribution_footer",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 375,
+     "line": 391,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._without_one_attribution_footer",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L375"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L391"
     }
    ],
    "incoming_not_shown": 0,
@@ -66,7 +66,7 @@
    "parameters": [
     "body"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L95"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L95"
   },
   {
    "fields": [],
@@ -74,51 +74,62 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 226,
+     "line": 225,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.codespaces_diagnostic._request_from_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L226"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L225"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 277,
+     "line": 276,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.codespaces_diagnostic.select_codespaces_diagnostic",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L277"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L276"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 369,
+     "line": 699,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.dev_validation_codespaces._ingress_from_file",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L699"
+    },
+    {
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 368,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.dev_validation_codespaces._request_from_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L369"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L368"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 483,
+     "line": 482,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.dev_validation_codespaces.select_codespaces_dev_validation",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L483"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L482"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 379,
@@ -126,51 +137,51 @@
      "source": "workflow_scheduler.governance.dev_validation_gce._ingress_from_file",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L379"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L379"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.dev_validation_gce.execute_dev_validation_transport",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L342"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L342"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.discovery_codespaces._request_from_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L143"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L142"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 199,
+     "line": 198,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.discovery_codespaces.select_codespaces_discovery",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L198"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter._discovery_unavailable",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L172"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 169,
@@ -178,82 +189,82 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter._ingress_from_file",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L169"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L169"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L353"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 277,
+     "line": 293,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L277"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L293"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L401"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L417"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L297"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L313"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 195,
+     "line": 214,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L214"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 108,
@@ -261,42 +272,10 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L108"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 63,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.governed_resume_codespaces._result",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L63"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L97"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 196,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L196"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 552,
@@ -304,10 +283,10 @@
      "source": "workflow_scheduler.governance.ppux_projection_gce._ingress_from_file",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L552"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L552"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 481,
@@ -315,7 +294,7 @@
      "source": "workflow_scheduler.governance.ppux_projection_gce.execute_ppux_projection_transport",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L481"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L481"
     }
    ],
    "incoming_not_shown": 0,
@@ -325,7 +304,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L150"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L150"
   },
   {
    "fields": [],
@@ -333,25 +312,25 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult.to_dict",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult.to_dict",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L150"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 402,
+     "line": 418,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult.to_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L402"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L418"
     }
    ],
    "incoming_not_shown": 0,
@@ -361,7 +340,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L185"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L185"
   },
   {
    "fields": [],
@@ -369,55 +348,34 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.codespaces_diagnostic._execute_diagnostic_cli",
+     "source": "workflow_scheduler.governance.codespaces_diagnostic.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L679"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py#L678"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.dev_validation_codespaces._execute_dev_validation_cli",
+     "source": "workflow_scheduler.governance.discovery_codespaces.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py#L681"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L302"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "workflow_scheduler.governance.discovery_codespaces._execute_discovery_cli",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py#L303"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 303,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.governed_resume_codespaces._execute_resume_cli",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L303"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -426,22 +384,22 @@
    "line": 188,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 195,
+     "line": 214,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L214"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L188"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L188"
   },
   {
    "fields": [],
@@ -449,42 +407,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._logical_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._logical_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 263,
+     "line": 279,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._logical_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L263"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 110,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress._logical_trigger_id",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L279"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_logical_trigger_id",
-   "line": 201,
+   "line": 217,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -492,7 +439,7 @@
     "issue_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L201"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L217"
   },
   {
    "fields": [],
@@ -500,31 +447,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_start_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_start_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 275,
+     "line": 291,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_start_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L291"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_codespace_start_trigger_id",
-   "line": 205,
+   "line": 221,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -532,7 +479,7 @@
     "issue_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L205"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L221"
   },
   {
    "fields": [],
@@ -540,31 +487,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._operation_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._operation_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 276,
+     "line": 292,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._operation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L276"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L292"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_operation_trigger_id",
-   "line": 211,
+   "line": 227,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -572,7 +519,7 @@
     "operation",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L211"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L227"
   },
   {
    "fields": [],
@@ -580,31 +527,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._activation_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._activation_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 280,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._activation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L280"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_activation_trigger_id",
-   "line": 215,
+   "line": 231,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -612,7 +559,7 @@
     "issue_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L215"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L231"
   },
   {
    "fields": [],
@@ -620,31 +567,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._notion_read_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._notion_read_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 265,
+     "line": 281,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._notion_read_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L265"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L281"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_notion_read_trigger_id",
-   "line": 219,
+   "line": 235,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -652,7 +599,7 @@
     "repository",
     "request_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L219"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L235"
   },
   {
    "fields": [],
@@ -660,31 +607,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._diagnostic_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._diagnostic_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 266,
+     "line": 282,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._diagnostic_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L266"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L282"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_diagnostic_trigger_id",
-   "line": 223,
+   "line": 239,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -693,7 +640,7 @@
     "repository",
     "request_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L223"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L239"
   },
   {
    "fields": [],
@@ -701,31 +648,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_implementation_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_implementation_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 271,
+     "line": 287,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_implementation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L287"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_codespace_implementation_trigger_id",
-   "line": 227,
+   "line": 243,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -734,7 +681,7 @@
     "repository",
     "sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L227"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L243"
   },
   {
    "fields": [],
@@ -742,31 +689,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._ruleset_admin_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ruleset_admin_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 288,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ruleset_admin_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L288"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_ruleset_admin_trigger_id",
-   "line": 231,
+   "line": 247,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -774,7 +721,7 @@
     "prestate",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L231"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L247"
   },
   {
    "fields": [],
@@ -782,31 +729,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._dev_validation_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._dev_validation_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 273,
+     "line": 289,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._dev_validation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L273"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L289"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_dev_validation_trigger_id",
-   "line": 235,
+   "line": 251,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -816,7 +763,7 @@
     "sha",
     "validation_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L235"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L251"
   },
   {
    "fields": [],
@@ -824,31 +771,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._ppux_projection_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ppux_projection_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 274,
+     "line": 290,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ppux_projection_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L274"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L290"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_ppux_projection_trigger_id",
-   "line": 238,
+   "line": 254,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -858,7 +805,7 @@
     "repository",
     "sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L238"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L254"
   },
   {
    "fields": [],
@@ -866,31 +813,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._merge_admission_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._merge_admission_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 268,
+     "line": 284,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._merge_admission_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L284"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_merge_admission_trigger_id",
-   "line": 242,
+   "line": 258,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -901,7 +848,7 @@
     "pr_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L242"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L258"
   },
   {
    "fields": [],
@@ -909,31 +856,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._ready_admission_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_admission_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 267,
+     "line": 283,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_admission_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L267"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L283"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_ready_admission_trigger_id",
-   "line": 246,
+   "line": 262,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -943,7 +890,7 @@
     "pr_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L246"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L262"
   },
   {
    "fields": [],
@@ -951,31 +898,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._draft_validation_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._draft_validation_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 269,
+     "line": 285,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._draft_validation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L285"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_draft_validation_trigger_id",
-   "line": 250,
+   "line": 266,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -984,7 +931,7 @@
     "pr_number",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L250"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L266"
   },
   {
    "fields": [],
@@ -992,31 +939,31 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._ready_recovery_trigger_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_recovery_trigger_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 270,
+     "line": 286,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_recovery_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L286"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_ready_recovery_trigger_id",
-   "line": 254,
+   "line": 270,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
@@ -1028,7 +975,7 @@
     "source_run_id",
     "workflow_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L254"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L270"
   },
   {
    "fields": [],
@@ -1036,207 +983,207 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._result",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 342,
+     "line": 358,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L342"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L358"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 303,
+     "line": 319,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L303"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L319"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_result",
-   "line": 261,
+   "line": 277,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 277,
+     "line": 293,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L277"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L293"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 280,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._activation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L280"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 271,
+     "line": 287,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_implementation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L287"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 275,
+     "line": 291,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._codespace_start_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L291"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 273,
+     "line": 289,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._dev_validation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L273"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L289"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 266,
+     "line": 282,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._diagnostic_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L266"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L282"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 269,
+     "line": 285,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._draft_validation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L285"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 263,
+     "line": 279,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._logical_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L263"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L279"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 268,
+     "line": 284,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._merge_admission_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L284"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 265,
+     "line": 281,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._notion_read_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L265"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L281"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 276,
+     "line": 292,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._operation_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L276"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L292"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 274,
+     "line": 290,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ppux_projection_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L274"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L290"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 267,
+     "line": 283,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_admission_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L267"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L283"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 270,
+     "line": 286,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ready_recovery_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L286"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 272,
+     "line": 288,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._ruleset_admin_trigger_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L272"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L288"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1278,7 +1225,7 @@
     "source_capsule_id",
     "status"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L261"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L277"
   },
   {
    "fields": [],
@@ -1286,37 +1233,37 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._valid_dev_branch",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_dev_branch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 373,
+     "line": 389,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_dev_branch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L373"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L389"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_valid_dev_branch",
-   "line": 279,
+   "line": 295,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "branch"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L279"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L295"
   },
   {
    "fields": [],
@@ -1324,37 +1271,37 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._looks_like_notion_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._looks_like_notion_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 287,
+     "line": 303,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._looks_like_notion_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L287"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L303"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_looks_like_notion_id",
-   "line": 282,
+   "line": 298,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L282"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L298"
   },
   {
    "fields": [],
@@ -1362,49 +1309,49 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 358,
+     "line": 374,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L358"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L374"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_valid_notion_read_request_id",
-   "line": 286,
+   "line": 302,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 287,
+     "line": 303,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._looks_like_notion_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L287"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L303"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L286"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L302"
   },
   {
    "fields": [],
@@ -1412,45 +1359,45 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L353"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 309,
+     "line": 325,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L309"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L325"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "_IssueCommentIdentity",
-   "line": 289,
+   "line": 305,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L289"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L305"
   },
   {
    "fields": [],
@@ -1458,7 +1405,7 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 182,
@@ -1466,10 +1413,10 @@
      "source": "agent_os_execution_service.gate2_production_controller._admit_envelope",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py#L182"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 53,
@@ -1477,77 +1424,77 @@
      "source": "workflow_scheduler.governance.codespaces_remote_start._matches_trusted_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L53"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L53"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "admit_issue_comment_event",
-   "line": 297,
+   "line": 313,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L297"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L313"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 309,
+     "line": 325,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L309"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L325"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 334,
+     "line": 350,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L334"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L350"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 303,
+     "line": 319,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L303"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L319"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1559,7 +1506,7 @@
     "ready_recovery_service_actor",
     "run_attempt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L297"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L313"
   },
   {
    "fields": [],
@@ -1567,95 +1514,95 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 334,
+     "line": 350,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L334"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L350"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_classify_command",
-   "line": 337,
+   "line": 353,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L353"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._IssueCommentIdentity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L353"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 342,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L342"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 373,
-     "location": "reference-in-source",
-     "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_dev_branch",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L373"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 358,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
-     "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L358"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L358"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 375,
+     "line": 389,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_dev_branch",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L389"
+    },
+    {
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 374,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress._valid_notion_read_request_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L374"
+    },
+    {
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 391,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._classify_command",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._without_one_attribution_footer",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L375"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L391"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1663,7 +1610,7 @@
     "body",
     "common"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L337"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L353"
   },
   {
    "fields": [],
@@ -1671,37 +1618,37 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._read_event",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._read_event",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._read_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_read_event",
-   "line": 398,
+   "line": 414,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L398"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L414"
   },
   {
    "fields": [],
@@ -1709,52 +1656,52 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_write_result",
-   "line": 401,
+   "line": 417,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L401"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L417"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 402,
+     "line": 418,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult.to_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L402"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L418"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1762,7 +1709,7 @@
     "path",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L401"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L417"
   },
   {
    "fields": [],
@@ -1770,140 +1717,140 @@
    "id": "workflow_scheduler.governance.github_issue_comment_ingress.main",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1525,
+     "line": 1540,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1525"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1540"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1275,
+     "line": 1290,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1275"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1290"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1372,
+     "line": 1387,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1372"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1387"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 39,
+     "line": 40,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L39"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L40"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1170,
+     "line": 1185,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1170"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1185"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1097,
+     "line": 1112,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1097"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1112"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
-     "line": 1452,
+     "line": 1467,
      "source": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/.github/workflows/agent-os-governed-invocation.yml#L1452"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/.github/workflows/agent-os-governed-invocation.yml#L1467"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "main",
-   "line": 403,
+   "line": 419,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._read_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress._write_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 421,
      "location": "reference-in-source",
      "source": "workflow_scheduler.governance.github_issue_comment_ingress.main",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L421"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L403"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py#L419"
   }
  ]
 }

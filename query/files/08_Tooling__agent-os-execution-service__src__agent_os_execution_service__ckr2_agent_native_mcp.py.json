@@ -1,9 +1,9 @@
 {
- "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+ "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -19,7 +19,7 @@
      "source": "agent_os_execution_service.coding_worker_lesson_session.LessonSession.__init__",
      "target": "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_lesson_session.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_lesson_session.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -35,7 +35,7 @@
     "validate_issue",
     "verified_host"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L23"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L23"
   },
   {
    "fields": [],
@@ -49,7 +49,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L46"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L46"
   },
   {
    "fields": [],
@@ -65,7 +65,7 @@
    "parameters": [
     "assessment"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L61"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L61"
   }
  ]
 }

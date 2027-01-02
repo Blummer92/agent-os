@@ -1,126 +1,17 @@
 {
- "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+ "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
  "symbols": [
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
-   "id": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
-   "incoming": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 111,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
-     "target": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L111"
-    }
-   ],
-   "incoming_not_shown": 0,
-   "kind": "function",
-   "label": "_rebuild_advisory",
-   "line": 326,
-   "outgoing": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 338,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
-     "target": "agent_os_execution_service.production_governed_resume_factory._evaluate_stored_advisory",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L338"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 330,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
-     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L330"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 327,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._rebuild_advisory",
-     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L327"
-    }
-   ],
-   "outgoing_not_shown": 0,
-   "parameters": [
-    "capsule",
-    "packet",
-    "payload"
-   ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L326"
-  },
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
-   "id": "agent_os_execution_service.production_handoff_publication._repository_observation",
-   "incoming": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 120,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
-     "target": "agent_os_execution_service.production_handoff_publication._repository_observation",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L120"
-    }
-   ],
-   "incoming_not_shown": 0,
-   "kind": "function",
-   "label": "_repository_observation",
-   "line": 352,
-   "outgoing": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 362,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._repository_observation",
-     "target": "agent_os_execution_service.production_governed_resume_factory._repository_identity",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L362"
-    }
-   ],
-   "outgoing_not_shown": 0,
-   "parameters": [
-    "capsule",
-    "config",
-    "evaluated_at",
-    "packet",
-    "payload",
-    "run_verifier"
-   ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L352"
-  },
   {
    "fields": [],
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
    "id": "agent_os_execution_service.production_handoff_publication._pilot_input",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -128,7 +19,7 @@
      "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
      "target": "agent_os_execution_service.production_handoff_publication._pilot_input",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L163"
     }
    ],
    "incoming_not_shown": 0,
@@ -137,40 +28,7 @@
    "line": 553,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 580,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
-     "target": "agent_os_execution_service.production_governed_resume_factory._supplied_command_results",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L580"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 581,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
-     "target": "agent_os_execution_service.production_governed_resume_factory._validation_expectations",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L581"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 577,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
-     "target": "agent_os_execution_service.production_governed_resume_factory._validation_plan",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L577"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 614,
@@ -178,7 +36,7 @@
      "source": "agent_os_execution_service.production_handoff_publication._pilot_input",
      "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L614"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L614"
     }
    ],
    "outgoing_not_shown": 0,
@@ -193,7 +51,7 @@
     "repository_state",
     "runtime_configuration"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L553"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py#L553"
   }
  ]
 }

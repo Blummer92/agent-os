@@ -1,133 +1,17 @@
 {
- "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+ "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
  "symbols": [
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
-   "id": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-   "incoming": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 258,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L258"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 146,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L146"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 172,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L172"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L65"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 320,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L320"
-    }
-   ],
-   "incoming_not_shown": 0,
-   "kind": "class",
-   "label": "GovernedResumeRestartCapsule",
-   "line": 92,
-   "outgoing": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L92"
-    }
-   ],
-   "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L92"
-  },
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
-   "id": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule.validation_bundle_payload",
-   "incoming": [
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-declared-hierarchy",
-     "evidence_class": "source-defined",
-     "location": "source-symbol-definition",
-     "source": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule.validation_bundle_payload",
-     "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L92"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 174,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.production_governed_resume_factory._rebuild_advisory_result",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule.validation_bundle_payload",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L174"
-    }
-   ],
-   "incoming_not_shown": 0,
-   "kind": "method",
-   "label": "validation_bundle_payload",
-   "line": 167,
-   "outgoing": [],
-   "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L167"
-  },
   {
    "fields": [],
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
    "id": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
    "incoming": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -135,10 +19,10 @@
      "source": "agent_os_execution_service.current_invocation_resolver.persist_current_invocation_descriptor",
      "target": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/current_invocation_resolver.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/current_invocation_resolver.py#L191"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 265,
@@ -146,7 +30,7 @@
      "source": "agent_os_execution_service.handoff_publication.publish_governed_handoff",
      "target": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/handoff_publication.py#L265"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/handoff_publication.py#L265"
     }
    ],
    "incoming_not_shown": 0,
@@ -155,18 +39,7 @@
    "line": 250,
    "outgoing": [
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 258,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
-     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L258"
-    },
-    {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 270,
@@ -174,10 +47,10 @@
      "source": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L270"
     },
     {
-     "commit": "b2e30c58a93122ba37f4541858cad5bdd55732bc",
+     "commit": "4befbe94ab53701a919fcf40f386a742c1729e13",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 254,
@@ -185,7 +58,7 @@
      "source": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
      "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L254"
+     "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L254"
     }
    ],
    "outgoing_not_shown": 0,
@@ -197,7 +70,7 @@
     "pilot_input",
     "required_environment_spec"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b2e30c58a93122ba37f4541858cad5bdd55732bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L250"
+   "url": "https://github.com/Blummer92/agent-os/blob/4befbe94ab53701a919fcf40f386a742c1729e13/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L250"
   }
  ]
 }
