@@ -19,6 +19,7 @@ import os
 import re
 import shlex
 import subprocess
+from dataclasses import fields
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -30,6 +31,7 @@ from .dev_validation_codespaces import (
 from .github_issue_comment_ingress import (
     IssueCommentIngressResult,
     ingress_result_from_file,
+    _logical_trigger_id,
 )
 from .governed_resume_evidence_contract import (
     HOST_EVIDENCE_SCHEMA,
@@ -74,6 +76,13 @@ def _result(
         "dispatch_status": status,
         "dispatch_reason": reason,
         "governed_resume": host,
+        "host_status": host["status"] if host is not None else None,
+        "host_terminal_status": host.get("terminal_status") if host is not None else None,
+        "completion_receipt_status": (
+            "unrecorded" if host is not None
+            and "completion-receipt-unrecorded" in host["reason_codes"]
+            else "not-independently-verified"
+        ),
         "execution_authorized": False,
         "github_writes_authorized": False,
         "publication_authorized": False,
@@ -98,13 +107,22 @@ def _valid_ingress(ingress: IssueCommentIngressResult) -> bool:
         and type(ingress.handoff_id_or_none) is str
         and HANDOFF.fullmatch(ingress.handoff_id_or_none) is not None
         and type(ingress.logical_trigger_id_or_none) is str
-        and ingress.logical_trigger_id_or_none.startswith("issue-comment-trigger:")
-        and not any((
-            ingress.dev_validation_branch_or_none,
-            ingress.ppux_projection_branch_or_none,
-            ingress.source_capsule_id_or_none,
-            ingress.codespace_implementation_handoff_id_or_none,
-        ))
+        and ingress.logical_trigger_id_or_none == _logical_trigger_id(
+            ingress.repository, ingress.issue_number, ingress.handoff_id_or_none
+        )
+        and all(
+            getattr(ingress, item.name) is None
+            for item in fields(ingress)
+            if item.init and (
+                (item.name.endswith("_or_none") and item.name not in (
+                    "handoff_id_or_none", "logical_trigger_id_or_none"
+                ))
+                or item.name.startswith((
+                    "ready_admission_", "merge_admission_", "draft_validation_",
+                    "ready_recovery_",
+                ))
+            )
+        )
     )
 
 
@@ -164,6 +182,19 @@ def _verify_host_evidence(payload: object, handoff_id: str) -> dict[str, object]
     ):
         return None
     return payload
+
+
+def _receipt_requires_reconciliation(host: dict[str, object]) -> bool:
+    """Dispatch evidence is not proof of coherent identity or a recorded receipt."""
+    if "completion-receipt-unrecorded" in host["reason_codes"]:
+        return True
+    if host["scheduler_dispatch_count"] != 1 or host["status"] == "needs-decision":
+        return False
+    if not host.get("scheduler_invocation_id") or not host.get("execution_id"):
+        return True
+    if host["status"] not in ("completed", "failed", "cancelled", "timed-out", "quarantined"):
+        return True
+    return host["status"] == "completed" and host["terminal_status"] != "succeeded"
 
 
 def execute_governed_resume(
@@ -260,12 +291,13 @@ def execute_governed_resume(
                        host=host, uncertain=True, codespace_name=name)
     if host["scheduler_dispatch_count"] == 1:
         if (
-            host["retained_lease"] or not host["cleanup_complete"]
+            _receipt_requires_reconciliation(host)
+            or host["retained_lease"] or not host["cleanup_complete"]
             or not host["lease_released"] or not host["termination_confirmed"]
             or host["quarantined"]
         ):
             return _result(ingress, "needs-decision", "governed-resume-reconciliation-required",
-                           host=host, codespace_name=name)
+                           host=host, uncertain=True, codespace_name=name)
         return _result(ingress, "dispatched", "governed-resume-host-evidence-received",
                        host=host, codespace_name=name)
     return _result(ingress, "blocked", "governed-resume-host-blocked",

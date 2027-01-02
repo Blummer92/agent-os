@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import replace
 
 from workflow_scheduler.governance.dev_validation_codespaces import CodespaceSelection
-from workflow_scheduler.governance.github_issue_comment_ingress import IssueCommentIngressResult
+from workflow_scheduler.governance.github_issue_comment_ingress import IssueCommentIngressResult, _logical_trigger_id, ingress_result_from_file
 from workflow_scheduler.governance.governed_resume_codespaces import (
     execute_governed_resume,
     _verify_host_evidence,
@@ -29,7 +29,7 @@ def ingress() -> IssueCommentIngressResult:
         schema_version="1.0", status="accepted", reason="accepted-envelope",
         repository="Blummer92/agent-os", issue_number=3101, comment_id=1,
         actor="Blummer92", handoff_id_or_none=HANDOFF,
-        logical_trigger_id_or_none="issue-comment-trigger:" + "c" * 64,
+        logical_trigger_id_or_none=_logical_trigger_id("Blummer92/agent-os", 3101, HANDOFF),
         run_attempt=1,
     )
 
@@ -258,3 +258,56 @@ def test_conflicting_remote_codespace_name_refuses_before_dispatch(monkeypatch):
     assert result["dispatch_reason"] == "governed-resume-codespace-identity-mismatch"
     assert result["scheduler_invoked"] is False
     assert len(calls) == 3
+
+def test_transport_identity_roundtrip_refuses_conflicting_fields(tmp_path):
+    from workflow_scheduler.governance.governed_resume_codespaces import _valid_ingress
+    original = ingress()
+    path = tmp_path / "transport.json"
+    assert _valid_ingress(original)
+    cases = [
+        ("ppux_projection_branch_or_none", "forged-branch"),
+        ("codespace_implementation_handoff_id_or_none", "conflicting-handoff"),
+        ("dev_validation_sha_or_none", "b" * 40),
+        ("ready_recovery_pr_number_or_none", 4581),
+        ("actor", "mallory"),
+        ("logical_trigger_id_or_none", "issue-comment-trigger:" + "0" * 64),
+        ("logical_trigger_id_or_none", "issue-comment-trigger:"),
+    ]
+    for key, value in cases:
+        candidate = replace(original, **{key: value})
+        path.write_text(json.dumps(candidate.to_dict()), encoding="utf-8")
+        restored = ingress_result_from_file(path)
+        assert getattr(restored, key) == value
+        assert not _valid_ingress(restored), key
+    path.write_text(json.dumps(original.to_dict()), encoding="utf-8")
+    assert _valid_ingress(ingress_result_from_file(path))
+
+
+def test_host_receipt_and_terminal_inconsistency_require_reconciliation(monkeypatch):
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+    monkeypatch.setattr(module, "resolve_current_codespace", lambda run: CodespaceSelection(
+        selected=True, reason="codespaces-current", codespace_name=NAME, state="Available"
+    ))
+    unrecorded = host()
+    unrecorded["reason_codes"] = ["completion-receipt-unrecorded"]
+    missing_ids = host()
+    missing_ids["execution_id"] = None
+    inconsistent = host(status="blocked")
+    inconsistent["execution_id"] = None
+    for evidence in (unrecorded, missing_ids, inconsistent):
+        calls = []
+        def run(argv, *, timeout):
+            calls.append(argv)
+            if argv[:2] == ["gh", "api"] or "rev-parse HEAD" in argv[-1]:
+                return subprocess.CompletedProcess(argv, 0, SHA + "\n", "")
+            if "gh auth status" in argv[-1]:
+                return subprocess.CompletedProcess(argv, 0, NAME, "")
+            return subprocess.CompletedProcess(argv, 0, json.dumps(evidence), "")
+        result = execute_governed_resume(ingress(), run=run, environ=ENV)
+        assert len(calls) == 4
+        assert result["dispatch_status"] == "needs-decision"
+        assert result["dispatch_reason"] == "governed-resume-reconciliation-required"
+        assert result["outcome_uncertain"] is True
+        assert result["scheduler_invoked"] is None
+        assert result["host_terminal_status"] == evidence["terminal_status"]
+    assert result["completion_receipt_status"] == "not-independently-verified"
