@@ -101,7 +101,7 @@ def test_non_finite_journal_code_never_crosses_the_seam(bad):
     assert intake_raising(bad).after_task(metadata()) == "learning-handoff-unavailable"
 
 
-def test_generic_stage_failure_reports_finite_stage_code():
+def test_generic_failure_still_reports_generic_status():
     # Medium 8: a non-journal stage failure is distinguishable from reader /
     # catalog / review failures, but its message never crosses the seam.
     for message in ("disk on fire", "disk-on-fire"):
