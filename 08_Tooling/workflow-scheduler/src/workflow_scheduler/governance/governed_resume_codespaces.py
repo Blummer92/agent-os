@@ -168,6 +168,12 @@ def execute_governed_resume(
     values = _trusted_host_bindings(os.environ if environ is None else environ)
     if values is None:
         return _result(ingress, "blocked", "governed-resume-host-bindings-unavailable")
+    # A read-only credential is required for the canonical host's GitHub
+    # authorization readback. Never put it in argv, the remote command, or
+    # the published result. The host must receive it through its own
+    # qualified credential channel; absence here is a pre-dispatch blocker.
+    if not (os.environ if environ is None else environ).get("GH_TOKEN"):
+        return _result(ingress, "blocked", "governed-resume-host-credential-unavailable")
     selection = resolve_current_codespace(run)
     name = selection.codespace_name
     if selection.selected is not True or selection.state != "Available" or type(name) is not str:
