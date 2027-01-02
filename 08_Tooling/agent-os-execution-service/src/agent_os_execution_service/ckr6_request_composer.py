@@ -24,6 +24,21 @@ class ComposeBlocked(ValueError):
     """Content-free explanation for a pre-publication STOP."""
 
 
+def require_independent_assessment_scope(payload: Mapping[str, object]) -> None:
+    """Fail before posting a contradictory issue-start assessment request.
+
+    The existing CKR6 engine decides selection and complete-snapshot no-match.
+    This is only a caller-side explicit-requirement check: it neither changes
+    a request nor converts a blocked result into an admission.
+    """
+    if type(payload) is not dict or payload.get("operation") != "issue-start":
+        raise ComposeBlocked("assessment-requires-issue-start")
+    if (payload.get("specialized_knowledge_required") is True
+            or payload.get("known_knowledge_refs")
+            or payload.get("library_hints")):
+        raise ComposeBlocked("assessment-has-explicit-lesson-requirement")
+
+
 def compose_request_comment(
     payload: Mapping[str, object], *, pr_number: int | None = None,
     head_sha: str | None = None,
@@ -124,6 +139,10 @@ def main(argv: list[str] | None = None) -> int:
         description="Preflight one CKR6 request; never post to GitHub",
     )
     parser.add_argument("--input", default="-", help="JSON file or '-' for stdin")
+    parser.add_argument(
+        "--independent-assessment", action="store_true",
+        help="Refuse explicit required-lesson fields; preserve CKR6 assessment semantics",
+    )
     parser.add_argument("--pr-number", type=int, default=None)
     parser.add_argument("--head-sha", default=None)
     parser.add_argument(
@@ -132,8 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
+        payload = _load_payload(args.input)
+        if args.independent_assessment:
+            require_independent_assessment_scope(payload)
         body = compose_request_comment(
-            _load_payload(args.input),
+            payload,
             pr_number=args.pr_number,
             head_sha=args.head_sha,
             linked_issue_number=args.linked_issue_number,

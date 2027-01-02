@@ -50,3 +50,16 @@ def test_fix_1683_style_investigation_cannot_skip_initial_lesson_outcome() -> No
     preflight = agents.index("Before forming the first substantial investigation, implementation, or repair hypothesis")
     target_resolution = agents.index("Resolve ambiguous shorthand against the active unfinished parent mission")
     assert preflight < target_resolution
+
+def test_github_ingress_continuation_uses_operation_specific_ckr6_admission() -> None:
+    """An admitted failed-repair result must not be stopped by the issue-start flag."""
+    orchestrator = normalized(ORCHESTRATOR)
+    section = orchestrator.split("GitHub-ingress admitted-result continuation.", 1)[1].split(
+        "GitHub-ingress result wait and STOP.", 1
+    )[0]
+    assert "`ckr6_result_admits_boundary(...)`" in section
+    assert "`expected_attempt_id`" in section
+    assert "`failed-repair`" in section
+    assert "`mutation_admissible`" in orchestrator
+    assert "`substantial_hypothesis_admissible=false` as an issue-start hard stop" in orchestrator
+    assert "confirming `substantial_hypothesis_admissible=true`" not in section

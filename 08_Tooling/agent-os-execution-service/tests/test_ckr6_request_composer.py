@@ -11,6 +11,7 @@ from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_request_composer import (
     ComposeBlocked,
     compose_request_comment,
+    require_independent_assessment_scope,
     main,
 )
 
@@ -29,6 +30,39 @@ def payload(**updates):
     }
     obj.update(updates)
     return obj
+
+
+@pytest.mark.parametrize("overrides,reason", [
+    ({"specialized_knowledge_required": True}, "assessment-has-explicit-lesson-requirement"),
+    ({"known_knowledge_refs": ["LL-40"]}, "assessment-has-explicit-lesson-requirement"),
+    ({"library_hints": ["Notion API"]}, "assessment-has-explicit-lesson-requirement"),
+    ({"operation": "failed-repair"}, "assessment-requires-issue-start"),
+])
+def test_independent_assessment_refuses_explicit_lesson_requirements(overrides, reason):
+    original = payload(**overrides)
+    before = json.dumps(original, sort_keys=True)
+    with pytest.raises(ComposeBlocked, match="^" + reason + "$"):
+        require_independent_assessment_scope(original)
+    assert json.dumps(original, sort_keys=True) == before
+
+
+def test_independent_assessment_mode_preserves_original_envelope(monkeypatch, capsys):
+    request = payload()
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+    assert main(["--independent-assessment", "--pr-number", str(PR), "--head-sha", HEAD]) == 0
+    got = capsys.readouterr()
+    assert got.err == ""
+    assert got.out == compose_request_comment(request, pr_number=PR, head_sha=HEAD)
+    assert "specialized_knowledge_required" not in got.out
+
+
+def test_independent_assessment_cli_does_not_downgrade_true(monkeypatch, capsys):
+    request = payload(specialized_knowledge_required=True)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+    assert main(["--independent-assessment", "--pr-number", str(PR), "--head-sha", HEAD]) == 2
+    got = capsys.readouterr()
+    assert got.out == ""
+    assert got.err == "CKR6 request blocked: assessment-has-explicit-lesson-requirement\n"
 
 
 def test_valid_pr_comment_exact_roundtrip_without_authority():

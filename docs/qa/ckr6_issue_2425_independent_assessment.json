@@ -1,0 +1,28 @@
+{
+  "operation": "issue-start",
+  "repository": "Blummer92/agent-os",
+  "issue_number": 2425,
+  "task_reference": "Issue #2425: qualify existing protected CKR6 coding host and ChatGPT connector write-boundary acceptance. Test exact admission, safe no-match, denied mutations and retry identity. No protected setting or connector mutation is authorized by this request.",
+  "ecosystem_hints": [
+    "agent-os",
+    "GitHub",
+    "ChatGPT"
+  ],
+  "language_hints": [
+    "Python"
+  ],
+  "capability_keywords": [
+    "CKR6 issue-start preflight",
+    "GitHub connector",
+    "protected host",
+    "failed-repair reentry",
+    "verified lesson retrieval"
+  ],
+  "target_path_hints": [
+    "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+    "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_request_composer.py"
+  ],
+  "canonical_rule_refs": [
+    "https://github.com/Blummer92/agent-os/issues/2425"
+  ]
+}

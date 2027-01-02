@@ -32,6 +32,19 @@ only checks configuration.
 
 ## Existing, bounded protocol
 
+**Materiality is not an unconditional must-match flag (#2425).**
+CKR6 always evaluates issue-start materiality independently when the optional
+`specialized_knowledge_required` field is omitted. An explicit `true` asserts
+that matching specialized guidance is required and an unmatched corpus must
+fail closed. `known_knowledge_refs` and `library_hints` likewise assert
+concrete required guidance. If the task genuinely has no such requirement,
+call the canonical composer with `--independent-assessment` and OMIT those
+fields; the flag rejects contradictions without rewriting the request. The
+existing independent assessment can only return admitting `not-needed` after
+a complete verified canonical snapshot with no applicable lesson and no
+other refusal. Never turn `insufficient`, an incomplete read, stale guidance
+or a required lesson into `not-needed` based on this instruction.
+
 1. Obtain the current issue/PR through the connected GitHub read tools.
    For PR work, independently verify the linked implementation issue,
    the exact 40-character current PR head and the task scope.
