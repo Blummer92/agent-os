@@ -4,7 +4,7 @@ from scripts.quality_ci import pr4581_codespaces_mutmut as scope
 
 
 def test_targeted_campaign_binds_existing_canonical_runner():
-    assert scope.CAMPAIGN_NAME == "pr4581-codespaces"
+    assert scope.CAMPAIGN_NAME == "ckr6-pr4581"
     assert scope.SERVICE == "08_Tooling/workflow-scheduler"
     pos = scope.CAMPAIGN["positive"]["targets"]
     neg = scope.CAMPAIGN["negative"]["targets"]

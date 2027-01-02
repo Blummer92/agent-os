@@ -18,13 +18,13 @@ on:
       - "08_Tooling/workflow-scheduler/tests/test_dev_validation_codespaces.py"
       - "scripts/quality_ci/pr4581_codespaces_mutmut.py"
       - "tests/quality_ci/test_pr4581_codespaces_mutmut.py"
-      - ".github/workflows/pr4581-codespaces-mutmut.yml"
+      - ".github/workflows/ckr6-pr4581-mutmut.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr4581-codespaces-mutmut-${{ github.event.pull_request.head.sha }}
+  group: ckr6-pr4581-mutmut-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
         lane: [positive, negative]
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-      CAMPAIGN: pr4581-codespaces
+      CAMPAIGN: ckr6-pr4581
       LANE: ${{ matrix.lane }}
       SERVICE: 08_Tooling/workflow-scheduler
     steps:
@@ -81,8 +81,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          scratch="$RUNNER_TEMP/pr4581-codespaces-$LANE"
-          evidence="$RUNNER_TEMP/pr4581-codespaces-$LANE-evidence"
+          scratch="$RUNNER_TEMP/ckr6-pr4581-$LANE"
+          evidence="$RUNNER_TEMP/ckr6-pr4581-$LANE-evidence"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           mkdir -p "$scratch" "$evidence"
@@ -286,7 +286,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: pr4581-codespaces-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
-          path: ${{ runner.temp }}/pr4581-codespaces-${{ matrix.lane }}-evidence/
+          name: ckr6-pr4581-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-pr4581-${{ matrix.lane }}-evidence/
           if-no-files-found: warn
           retention-days: 14

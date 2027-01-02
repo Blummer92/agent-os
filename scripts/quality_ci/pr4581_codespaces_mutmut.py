@@ -7,7 +7,7 @@ from scripts.quality_ci import mutmut_campaign as canonical
 
 SERVICE = "08_Tooling/workflow-scheduler"
 PACKAGE = "workflow_scheduler"
-CAMPAIGN_NAME = "pr4581-codespaces"
+CAMPAIGN_NAME = "ckr6-pr4581"
 TESTS = [
     SERVICE + "/tests/test_codespaces_first_route.py",
     SERVICE + "/tests/test_github_issue_comment_ingress.py",
