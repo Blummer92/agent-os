@@ -261,13 +261,13 @@ def execute_governed_resume(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transport", type=Path, required=True)
-    parser.add_argument("--result-output", type=Path, required=True)
+    for option in ("transport", "result-output"):
+        parser.add_argument(f"--{option}", required=True, type=Path)
     args = parser.parse_args(argv)
-    ingress = ingress_result_from_file(args.transport)
-    result = execute_governed_resume(ingress)
-    args.result_output.parent.mkdir(parents=True, exist_ok=True)
-    args.result_output.write_text(
+    result = execute_governed_resume(ingress_result_from_file(args.transport))
+    output = args.result_output
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
         json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )

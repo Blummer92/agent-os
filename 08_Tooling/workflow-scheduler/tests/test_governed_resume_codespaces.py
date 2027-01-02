@@ -153,3 +153,33 @@ def test_remote_transport_failure_is_uncertain_not_retryable(monkeypatch):
     assert result["outcome_uncertain"] is True
     assert result["scheduler_invoked"] is None
     assert result["dispatch_status"] == "needs-decision"
+
+
+def test_cli_transport_and_result_output_contract(tmp_path, monkeypatch, capsys):
+    """Keep the public CLI flags and bounded result emission through the refactor."""
+    import workflow_scheduler.governance.governed_resume_codespaces as module
+
+    transport = tmp_path / "ingress.json"
+    transport.write_text("{}", encoding="utf-8")
+    output = tmp_path / "nested" / "receipt.json"
+    observed = []
+
+    def read_ingress(path):
+        observed.append(path)
+        return ingress()
+
+    def handle(request):
+        assert request.handoff_id_or_none == HANDOFF
+        return {"dispatch_status": "blocked", "dispatch_reason": "fixture-blocked"}
+
+    monkeypatch.setattr(module, "ingress_result_from_file", read_ingress)
+    monkeypatch.setattr(module, "execute_governed_resume", handle)
+
+    assert module.main(["--transport", str(transport), "--result-output", str(output)]) == 0
+    assert observed == [transport]
+    assert json.loads(output.read_text(encoding="utf-8")) == {
+        "dispatch_status": "blocked", "dispatch_reason": "fixture-blocked"
+    }
+    assert json.loads(capsys.readouterr().out) == {
+        "dispatch_status": "blocked", "dispatch_reason": "fixture-blocked"
+    }
