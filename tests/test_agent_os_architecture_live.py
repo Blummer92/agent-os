@@ -129,8 +129,13 @@ class ArchitectureTest(unittest.TestCase):
              "governed_resume_entrypoint.py")
         c = ("08_Tooling/agent-os-execution-service/src/agent_os_execution_service/"
              "production_host_composition.py")
+        cli = ("08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/"
+               "codespaces_first_route.py")
         source = {
-            t: 'run(["gh", "codespace", "ssh"])\n'
+            cli: '"resume": ("governed_resume_codespaces", "_execute_resume_cli"\n'
+                 'getattr(target, handler)(args)\n',
+            t: 'def _execute_resume_cli(args):\n'
+               'run(["gh", "codespace", "ssh"])\n'
                '"python3 -m agent_os_execution_service.governed_resume_entrypoint "--handoff-id"\n'
                'payload = json.loads(completed.stdout)\n'
                'host = _verify_host_evidence(payload, handoff_id)\n',
@@ -143,6 +148,7 @@ class ArchitectureTest(unittest.TestCase):
         }
         edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
         self.assertEqual({e["type"] for e in edges}, {
+            "declares-fixed-cli-handler",
             "declares-ssh-module-entry",
             "declares-bound-dispatch-callback",
             "declares-ssh-stdout-evidence",
@@ -150,6 +156,13 @@ class ArchitectureTest(unittest.TestCase):
         model = {"nodes": list(nodes.values()), "edges": edges}
         self.assertEqual(len(arch._governed_resume_path(model)), len(ids))
 
+        # Fixed-table dynamic dispatch must have evidence at the caller.
+        source[cli] = source[cli].replace("getattr(target, handler)(args)", "missing lookup")
+        bad_edges = arch._declared_resume_boundaries(nodes, source.__getitem__)
+        self.assertNotIn("declares-fixed-cli-handler", {e["type"] for e in bad_edges})
+        self.assertEqual(arch._governed_resume_path({"nodes": list(nodes.values()),
+                                                    "edges": bad_edges}), [])
+        source[cli] = source[cli].replace("missing lookup", "getattr(target, handler)(args)")
         # A missing SSH invocation is NOT bridged by a cosmetic call arrow.
         source[t] = source[t].replace("python3 -m", "broken command")
         edges = arch._declared_resume_boundaries(nodes, source.__getitem__)

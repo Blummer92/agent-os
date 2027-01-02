@@ -327,6 +327,7 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
 RESUME_BOUNDARY_NODES = (
     "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
     "workflow_scheduler.governance.codespaces_first_route.main",
+    "workflow_scheduler.governance.governed_resume_codespaces._execute_resume_cli",
     "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
     "agent_os_execution_service.governed_resume_entrypoint.main",
     "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
@@ -348,9 +349,11 @@ def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
     if not all(symbol in nodes for symbol in RESUME_BOUNDARY_NODES):
         return []
     transport_path = "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    cli_path = "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py"
     host_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     composition_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py"
     transport = read_committed(transport_path)
+    cli = read_committed(cli_path)
     host = read_committed(host_path)
     composition = read_committed(composition_path)
 
@@ -359,11 +362,23 @@ def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
         return positions[0] if len(positions) == 1 else None
 
     declared = []
+    handler_line = unique_line(
+        cli, '"resume": ("governed_resume_codespaces", "_execute_resume_cli"'
+    )
+    if (handler_line and "getattr(target, handler)(args)" in cli
+            and "def _execute_resume_cli(" in transport):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[1],
+            "to": RESUME_BOUNDARY_NODES[2],
+            "type": "declares-fixed-cli-handler",
+            "evidence": "fixed-operation-table",
+            "line": handler_line,
+        })
     ssh_line = unique_line(transport, "python3 -m agent_os_execution_service.governed_resume_entrypoint")
     if ssh_line and '"gh", "codespace", "ssh"' in transport and "--handoff-id" in transport:
         declared.append({
-            "from": RESUME_BOUNDARY_NODES[2],
-            "to": RESUME_BOUNDARY_NODES[3],
+            "from": RESUME_BOUNDARY_NODES[3],
+            "to": RESUME_BOUNDARY_NODES[4],
             "type": "declares-ssh-module-entry",
             "evidence": "ssh-command-declaration",
             "line": ssh_line,
@@ -374,8 +389,8 @@ def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
             and "return GovernedResumeBindings(" in composition
             and "return run_single_issue_pilot(" in composition):
         declared.append({
-            "from": RESUME_BOUNDARY_NODES[4],
-            "to": RESUME_BOUNDARY_NODES[5],
+            "from": RESUME_BOUNDARY_NODES[5],
+            "to": RESUME_BOUNDARY_NODES[6],
             "type": "declares-bound-dispatch-callback",
             "evidence": "host-callback-declaration",
             "line": callback_line,
@@ -387,8 +402,8 @@ def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
             and "host = _verify_host_evidence(payload," in transport
             and "_pilot_evidence(" in host and "_host_evidence(" in host):
         declared.append({
-            "from": RESUME_BOUNDARY_NODES[8],
-            "to": RESUME_BOUNDARY_NODES[9],
+            "from": RESUME_BOUNDARY_NODES[9],
+            "to": RESUME_BOUNDARY_NODES[10],
             "type": "declares-ssh-stdout-evidence",
             "evidence": "stdout-json-contract",
             "line": stdout_line,
@@ -400,6 +415,7 @@ def _governed_resume_path(model: dict) -> list[dict]:
     """Small route view only if all source-defined boundary links exist."""
     by_id = {n["id"]: n for n in model["nodes"]}
     needed = {
+        "declares-fixed-cli-handler",
         "declares-ssh-module-entry",
         "declares-bound-dispatch-callback",
         "declares-ssh-stdout-evidence",
