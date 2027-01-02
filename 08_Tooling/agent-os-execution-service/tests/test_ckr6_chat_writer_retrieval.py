@@ -684,6 +684,17 @@ def test_main_exact_outputs(monkeypatch, capsys):
     assert seen["resume_request_comment_id"] == 700
 
 
+def test_legacy_chat_cli_imports_existing_dispatcher(monkeypatch):
+    from agent_os_execution_service import ckr6_actions_hosted_writer as hosted
+    seen = []
+    def existing_cli(argv, *, legacy_chat_entry=False):
+        seen.append((argv, legacy_chat_entry))
+        return 2
+    monkeypatch.setattr(hosted, "main", existing_cli)
+    assert entry_mod.main(["--pr-number", str(PR)]) == 2
+    assert seen == [(["chat-entry", "--pr-number", str(PR)], True)]
+
+
 def test_main_parser_exact_contract(capsys):
     with pytest.raises(SystemExit) as exc:
         entry_mod.main(["--help"])
