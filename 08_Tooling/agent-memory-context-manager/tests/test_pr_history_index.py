@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -352,7 +355,8 @@ def test_phase2_snapshot_read_exact_bytes_and_no_follow_flags(tmp_path, monkeypa
     monkeypatch.setattr(history.os, "open", capture)
     assert history._regular_bytes(path) == path.read_bytes()
     assert len(calls) == 1
-    expected = history.os.O_RDONLY | getattr(history.os, "O_NOFOLLOW", 0)
+    expected = (history.os.O_RDONLY | getattr(history.os, "O_NOFOLLOW", 0)
+                | getattr(history.os, "O_NONBLOCK", 0))
     assert calls[0] == expected
 
 
@@ -368,7 +372,8 @@ def test_phase2_nofollow_optional_os_support_does_not_enable_unknown_flags(tmp_p
     monkeypatch.setattr(history.os, "open", capture)
     monkeypatch.delattr(history.os, "O_NOFOLLOW", raising=False)
     assert history._regular_bytes(path)
-    assert observed == [history.os.O_RDONLY]
+    assert observed == [history.os.O_RDONLY
+                        | getattr(history.os, "O_NONBLOCK", 0)]
 
 
 def test_phase2_specific_snapshot_file_errors_are_truthful(tmp_path):
@@ -383,6 +388,45 @@ def test_phase2_specific_snapshot_file_errors_are_truthful(tmp_path):
         history._regular_bytes(empty)
     link = tmp_path / "link.sqlite"
     link.symlink_to(path)
+    with pytest.raises(ValueError, match="^snapshot-symlink$"):
+        history._regular_bytes(link)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO requires POSIX")
+def test_phase2_fifo_snapshot_is_rejected_without_hanging(tmp_path):
+    # Regression (#4551): opening a FIFO O_RDONLY blocks until a writer
+    # appears, so the fstat regular-file check was never reached. Run the
+    # public probe in a subprocess so the pre-fix code fails by timeout
+    # instead of hanging the test runner.
+    fifo = tmp_path / "history.sqlite"
+    os.mkfifo(fifo)
+    src = Path(history.__file__).resolve().parents[1]
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from agent_memory_context_manager import pr_history_index as history\n"
+        "result = history.probe_synthetic_snapshot(\n"
+        "    Path(sys.argv[1]), approved_sha256='0' * 64,\n"
+        "    task_head_sha='a' * 40, repository='demo/repo',\n"
+        "    changed_paths=('src/pkg/selector.py',))\n"
+        "print(result.state, result.reason)\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script, str(fifo)],
+        capture_output=True, text=True, timeout=10,
+        env={**os.environ, "PYTHONPATH": str(src),
+             "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == "unavailable snapshot-rejected"
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO requires POSIX")
+def test_phase2_symlink_to_fifo_is_rejected_as_symlink(tmp_path):
+    fifo = tmp_path / "history.sqlite"
+    os.mkfifo(fifo)
+    link = tmp_path / "link.sqlite"
+    link.symlink_to(fifo)
     with pytest.raises(ValueError, match="^snapshot-symlink$"):
         history._regular_bytes(link)
 

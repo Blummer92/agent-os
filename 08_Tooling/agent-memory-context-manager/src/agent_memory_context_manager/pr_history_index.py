@@ -214,7 +214,11 @@ def build_synthetic_snapshot(
 def _regular_bytes(path: Path) -> bytes:
     if path.is_symlink():
         raise ValueError("snapshot-symlink")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    # O_NONBLOCK: opening a FIFO O_RDONLY blocks until a writer appears, so
+    # without it the fstat regular-file check below is never reached and the
+    # caller hangs indefinitely. It is a no-op for regular files.
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0))
     try:
         fd = os.open(path, flags)
     except (OSError, ValueError) as exc:
