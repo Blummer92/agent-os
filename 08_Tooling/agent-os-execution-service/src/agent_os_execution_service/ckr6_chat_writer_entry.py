@@ -156,6 +156,24 @@ class ChatWriterEntry(_NonAuthorizingResult):
     expires_at: str = ""
     next_step: str = "post-owner-comment-on-pr"
 
+    def ready_handoff(
+        self, resolved_guidance: tuple[ResolvedGuidance, ...] = (),
+    ) -> "ChatCodingHandoff":
+        """Project the verified selector into a ready result, not another writer.
+
+        This single object remains the source for identity and guidance.
+        Pending results cannot use it because no selector exists yet.
+        """
+        return ChatCodingHandoff(
+            schema=_HANDOFF_SCHEMA, state="ready",
+            calling_agent=self.calling_agent, repository=self.repository,
+            pr_number=self.pr_number, linked_issue_number=self.linked_issue_number,
+            head_sha=self.head_sha, request_comment_id=self.request_comment_id,
+            retrieval_status=self.retrieval_status, entry=self,
+            guidance=self.guidance, resolved_guidance=resolved_guidance,
+            next_step=self.next_step,
+        )
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ChatCodingHandoff(_NonAuthorizingResult):
@@ -608,15 +626,7 @@ def start_chat_coding_task(
         except DeliveryRefused as exc:
             raise ChatWriterEntryBlocked(
                 f"chat-writer-guidance-{exc.reason}") from None
-    return ChatCodingHandoff(
-        schema=_HANDOFF_SCHEMA, state="ready",
-        calling_agent=calling_agent, repository=GITHUB_REPOSITORY,
-        pr_number=pr_number, linked_issue_number=linked_issue_number,
-        head_sha=head_sha, request_comment_id=request_id,
-        retrieval_status=entry.retrieval_status, entry=entry,
-        guidance=entry.guidance, resolved_guidance=resolved,
-        next_step=entry.next_step,
-    )
+    return entry.ready_handoff(resolved)
 
 
 def _cli_journal(directory: str | None) -> FileTaskRequestJournal:
