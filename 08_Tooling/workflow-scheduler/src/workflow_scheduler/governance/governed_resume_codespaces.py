@@ -211,12 +211,15 @@ def execute_governed_resume(
              'then printf missing-host-credential; '
              'elif ! gh auth status >/dev/null 2>&1; '
              'then printf invalid-host-credential; '
-             'else printf %s "$CODESPACE_NAME"; fi'],
+             'else printf %s "${CODESPACE_NAME:-}"; fi'],
             timeout=120,
         )
         if identity.stdout in ("missing-host-credential", "invalid-host-credential"):
             return _result(ingress, "blocked", "governed-resume-remote-credential-unavailable", codespace_name=name)
-        if identity.returncode != 0 or identity.stdout != name:
+        # Noninteractive SSH may omit CODESPACE_NAME. The selected SSH
+        # target and exact remote HEAD were already verified; reject a
+        # conflicting explicit name while accepting an absent one.
+        if identity.returncode != 0 or identity.stdout not in ("", name):
             return _result(ingress, "blocked", "governed-resume-codespace-identity-mismatch", codespace_name=name)
     except (OSError, subprocess.SubprocessError):
         return _result(ingress, "blocked", "governed-resume-preflight-unavailable", codespace_name=name)
