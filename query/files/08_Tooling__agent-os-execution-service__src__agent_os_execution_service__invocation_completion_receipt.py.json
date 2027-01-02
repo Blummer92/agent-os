@@ -1,17 +1,48 @@
 {
- "commit": "2fa9d0f51bca2640266e0fe4afb98a8529e77e77",
+ "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/2fa9d0f51bca2640266e0fe4afb98a8529e77e77/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
  "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
+   "id": "agent_os_execution_service.invocation_completion_receipt.build_completion_receipt",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 430,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
+     "target": "agent_os_execution_service.invocation_completion_receipt.build_completion_receipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L430"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_completion_receipt",
+   "line": 137,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handoff_id",
+    "pilot_input",
+    "pilot_result",
+    "recorded_at"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py#L137"
+  },
   {
    "fields": [],
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
    "id": "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
    "incoming": [
     {
-     "commit": "2fa9d0f51bca2640266e0fe4afb98a8529e77e77",
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -19,10 +50,10 @@
      "source": "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.from_dict",
      "target": "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/2fa9d0f51bca2640266e0fe4afb98a8529e77e77/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py#L110"
     },
     {
-     "commit": "2fa9d0f51bca2640266e0fe4afb98a8529e77e77",
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -30,10 +61,10 @@
      "source": "agent_os_execution_service.ckr6_production.sandbox_local.LocalQualification.advance",
      "target": "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/2fa9d0f51bca2640266e0fe4afb98a8529e77e77/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/sandbox_local.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/sandbox_local.py#L82"
     },
     {
-     "commit": "2fa9d0f51bca2640266e0fe4afb98a8529e77e77",
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -41,7 +72,7 @@
      "source": "agent_os_execution_service.ppux_projection_entrypoint._canonical_projection_shape_valid",
      "target": "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/2fa9d0f51bca2640266e0fe4afb98a8529e77e77/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
     }
    ],
    "incoming_not_shown": 0,
@@ -54,7 +85,7 @@
     "handoff_id",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/2fa9d0f51bca2640266e0fe4afb98a8529e77e77/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py#L491"
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py#L491"
   }
  ]
 }

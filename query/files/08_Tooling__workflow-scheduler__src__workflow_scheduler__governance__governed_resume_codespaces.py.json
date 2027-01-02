@@ -1,0 +1,413 @@
+{
+ "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "governed_resume_codespaces",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces._result",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._result",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L175"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_result",
+   "line": 59,
+   "outgoing": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 60,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces._result",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L60"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "codespace_name",
+    "host",
+    "ingress",
+    "reason",
+    "status",
+    "uncertain"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L59"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L174"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_valid_ingress",
+   "line": 87,
+   "outgoing": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L87"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "ingress"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L87"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces._trusted_host_bindings",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._trusted_host_bindings",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._trusted_host_bindings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L176"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_trusted_host_bindings",
+   "line": 110,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "environ"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L110"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "stdout-json-contract",
+     "evidence_class": "source-defined",
+     "line": 545,
+     "source": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+     "type": "declares-ssh-stdout-evidence",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L545"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 238,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L238"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_verify_host_evidence",
+   "line": 125,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handoff_id",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L125"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 268,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L268"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "execute_governed_resume",
+   "line": 168,
+   "outgoing": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 170,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.dev_validation_codespaces._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L170"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 185,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.dev_validation_codespaces.resolve_current_codespace",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L185"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L169"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L175"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._trusted_host_bindings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L176"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._valid_ingress",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L174"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 238,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L238"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "environ",
+    "ingress",
+    "run"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L168"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py",
+   "id": "workflow_scheduler.governance.governed_resume_codespaces.main",
+   "incoming": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 687,
+     "source": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/.github/workflows/agent-os-governed-invocation.yml#L687"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "main",
+   "line": 262,
+   "outgoing": [
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L267"
+    },
+    {
+     "commit": "fc276514b89f8648e4f4a0ddedd9f24d8cd6f779",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 268,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.governed_resume_codespaces.main",
+     "target": "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L268"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/fc276514b89f8648e4f4a0ddedd9f24d8cd6f779/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py#L262"
+  }
+ ]
+}
