@@ -1,0 +1,140 @@
+{
+ "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py",
+   "id": "agent_os_execution_service.runtime_execution_request.RuntimeExecutionRequest.handoff_id",
+   "incoming": [
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 603,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.runtime_execution_request.RuntimeExecutionRequest.handoff_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L603"
+    },
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 155,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory._bind_descriptor_and_capsule",
+     "target": "agent_os_execution_service.runtime_execution_request.RuntimeExecutionRequest.handoff_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L155"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "handoff_id",
+   "line": 153,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L153"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py",
+   "id": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+   "incoming": [
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L65"
+    },
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 567,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.runtime_execution_request.load_runtime_execution_request_or_legacy",
+     "target": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L567"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_build_legacy_runtime_execution_request",
+   "line": 315,
+   "outgoing": [
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 320,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+     "target": "agent_os_execution_service.governed_resume_restart_capsule.GovernedResumeRestartCapsule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L320"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handoff",
+    "invocation_descriptor",
+    "restart_capsule",
+    "route_decision"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L315"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py",
+   "id": "agent_os_execution_service.runtime_execution_request.load_runtime_execution_request_or_legacy",
+   "incoming": [
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_governed_resume_factory.build_production_host_bootstrap_for_handoff",
+     "target": "agent_os_execution_service.runtime_execution_request.load_runtime_execution_request_or_legacy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L89"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "load_runtime_execution_request_or_legacy",
+   "line": 558,
+   "outgoing": [
+    {
+     "commit": "b1f7470d1284bcd295049522b8aca4965fcba064",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 567,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.runtime_execution_request.load_runtime_execution_request_or_legacy",
+     "target": "agent_os_execution_service.runtime_execution_request._build_legacy_runtime_execution_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L567"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handoff_id",
+    "store_root"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b1f7470d1284bcd295049522b8aca4965fcba064/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/runtime_execution_request.py#L558"
+  }
+ ]
+}
