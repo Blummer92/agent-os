@@ -38,7 +38,9 @@ MAX_WORKFLOW_JOBS = 160
 MAX_VIEW_NODES = 140
 MAX_VISIBLE_PER_VIEW = 28
 FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation",
-         "ckr_guidance", "lesson", "issue_start", "scheduler")
+         "ckr_guidance", "lesson", "issue_start", "scheduler",
+         "governed_resume_codespaces", "codespaces_first_route",
+         "governed_resume_entrypoint", "production_governed_resume_factory")
 MAX_STEP_GUARDS = 60
 # Every relationship carries one of three evidence classes. Only committed
 # source is read here, so this generator can only ever emit the first one.
@@ -476,6 +478,33 @@ def _connected_selection(ranked: list[dict], edges: list[dict], limit: int) -> l
     return [ranked[i] for i in sorted(chosen)]
 
 
+def _resume_source_zoom(model: dict, *, names: frozenset[str],
+                        limit: int = MAX_VISIBLE_PER_VIEW) -> list[dict]:
+    """Read-only projection of the existing exact-head graph, no invented links."""
+    candidate = [n for n in model["nodes"] if n["kind"] not in ("parameter", "field")]
+    basenames = (
+        "governed_resume_codespaces.py", "codespaces_first_route.py",
+        "dev_validation_codespaces.py", "governed_resume_entrypoint.py",
+        "production_governed_resume_factory.py", "production_host_composition.py",
+    )
+    seeds = {n["id"] for n in candidate
+             if n["label"] in names
+             and any(n["file"].endswith("/" + name) for name in basenames)}
+    if not seeds:
+        return []
+    neighbours = set(seeds)
+    for e in model["edges"]:
+        if e["from"] in seeds:
+            neighbours.add(e["to"])
+        if e["to"] in seeds:
+            neighbours.add(e["from"])
+    ranked = sorted(
+        (n for n in candidate if n["id"] in neighbours),
+        key=lambda n: (0 if n["id"] in seeds else 1, n["file"], n["id"]),
+    )
+    return _connected_selection(ranked, model["edges"], limit)
+
+
 def generate_likec4(model: dict) -> str:
     """Generate a source-linked, bounded genuine LikeC4 DSL model and view.
 
@@ -494,7 +523,24 @@ def generate_likec4(model: dict) -> str:
             return (2, ident)
         return (3, ident)
 
-    keep = _connected_selection(sorted(candidates, key=relevance), model["edges"], MAX_VIEW_NODES)
+    base_keep = _connected_selection(sorted(candidates, key=relevance), model["edges"], MAX_VIEW_NODES)
+    # Zooms reuse canonical Pyan3/workflow edges and their exact source links.
+    resume_transport = _resume_source_zoom(
+        model, names=frozenset({
+            "execute_governed_resume", "resolve_ingress_route", "_valid_ingress",
+            "_trusted_host_bindings", "_verify_host_evidence",
+            "resolve_current_codespace", "main",
+        }),
+    )
+    resume_host = _resume_source_zoom(
+        model, names=frozenset({
+            "run_governed_resume", "build_production_host_bootstrap_for_handoff",
+            "build_production_governed_resume_bindings_for_handoff",
+            "build_production_governed_resume_bindings",
+        }),
+    )
+    keep = list({n["id"]: n for n in
+                 [*base_keep, *resume_transport, *resume_host]}.values())
     keys = {n["id"]: "n_" + sha256(n["id"].encode()).hexdigest()[:16] for n in keep}
     lines = [
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
@@ -518,7 +564,13 @@ def generate_likec4(model: dict) -> str:
                       f'    link {n["url"]} "Pinned source"', "  }"])
     for e in model["edges"]:
         if e["from"] in keys and e["to"] in keys:
-            lines.append(f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])}')
+            # Every actual modeled edge also links to pinned source evidence.
+            # Pyan3 usage is static, not an authenticated runtime invocation.
+            lines.extend([
+                f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])} {{',
+                f'    link {e["url"]} "Source evidence"',
+                "  }",
+            ])
     # A second *view* of this same generated LikeC4 project. Keep options
     # visibly marked as candidates and original call graph edges untouched.
     profile = model.get("scheduler_storage_decision")
@@ -561,6 +613,16 @@ def generate_likec4(model: dict) -> str:
                       "    autoLayout TopBottom 90 90"])
         lines.extend(f'    include {keys[n["id"]]}' for n in subset)
         lines.append("  }")
+    for name, title, shown_nodes in (
+        ("codespaces_resume_transport", "Source-derived Codespaces resume transport", resume_transport),
+        ("codespaces_resume_host", "Source-derived production resume host", resume_host),
+    ):
+        if shown_nodes:
+            lines.extend([f"  view {name} {{",
+                          f"    title {_dsl_string(title)}",
+                          "    autoLayout LeftRight"])
+            lines.extend(f'    include {keys[n["id"]]}' for n in shown_nodes)
+            lines.append("  }")
     if shown:
         lines.extend(storage_choices.render_view(profile, shown))
     for view in detail_views:
