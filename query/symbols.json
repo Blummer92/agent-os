@@ -1,5 +1,5 @@
 {
- "commit": "d08dc0603b0a64d78bae4380e2854cef7c619f62",
+ "commit": "65256d904f30cded4df280dd75d58d9d09f11f54",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -5361,6 +5361,13 @@
    [
     "agent_os_execution_service.validation_lifecycle_evidence._changed_path_observation_type",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__validation_lifecycle_evidence.py.json",
+    "function"
+   ]
+  ],
+  "_changed_paths": [
+   [
+    "agent_os_execution_service.ckr6_chat_writer_entry._changed_paths",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_chat_writer_entry.py.json",
     "function"
    ]
   ],
@@ -17325,6 +17332,13 @@
    [
     "workflow_scheduler.execution.request_compat.is_execution_request",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__request_compat.py.json",
+    "function"
+   ]
+  ],
+  "is_posted_request": [
+   [
+    "agent_os_execution_service.ckr6_github_bridge.is_posted_request",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
     "function"
    ]
   ],
