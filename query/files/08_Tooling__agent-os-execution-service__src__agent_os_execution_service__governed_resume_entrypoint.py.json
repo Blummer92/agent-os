@@ -1,9 +1,9 @@
 {
- "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+ "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
   },
   {
    "fields": [],
@@ -36,17 +36,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 476,
@@ -54,10 +54,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L476"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L476"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 510,
@@ -65,20 +65,20 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L510"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L510"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -86,10 +86,10 @@
      "source": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_governed_resume_factory.py#L131"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 476,
@@ -97,10 +97,10 @@
      "source": "agent_os_execution_service.production_host_bootstrap.ProductionHostBootstrap.governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L476"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L476"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 251,
@@ -108,7 +108,7 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L251"
     }
    ],
    "incoming_not_shown": 0,
@@ -118,7 +118,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L59"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L59"
   },
   {
    "fields": [],
@@ -126,14 +126,14 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings.__post_init__",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L59"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L59"
     }
    ],
    "incoming_not_shown": 0,
@@ -143,7 +143,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L65"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L65"
   },
   {
    "fields": [],
@@ -151,17 +151,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 516,
@@ -169,10 +169,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L516"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L516"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 325,
@@ -180,7 +180,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L325"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L325"
     }
    ],
    "incoming_not_shown": 0,
@@ -192,7 +192,7 @@
    "parameters": [
     "argv"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L97"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L97"
   },
   {
    "fields": [],
@@ -200,17 +200,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._status_value",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 210,
@@ -218,10 +218,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L210"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L210"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -229,10 +229,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L131"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 327,
@@ -240,7 +240,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L327"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L327"
     }
    ],
    "incoming_not_shown": 0,
@@ -252,7 +252,7 @@
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L108"
   },
   {
    "fields": [],
@@ -260,17 +260,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -278,10 +278,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L211"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 328,
@@ -289,7 +289,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L328"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L328"
     }
    ],
    "incoming_not_shown": 0,
@@ -301,7 +301,7 @@
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L114"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L114"
   },
   {
    "fields": [],
@@ -309,17 +309,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._bounded_text",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._bounded_text",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 217,
@@ -327,7 +327,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L217"
     }
    ],
    "incoming_not_shown": 0,
@@ -339,7 +339,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L126"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L126"
   },
   {
    "fields": [],
@@ -347,17 +347,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 228,
@@ -365,7 +365,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L228"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L228"
     }
    ],
    "incoming_not_shown": 0,
@@ -374,7 +374,7 @@
    "line": 130,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -382,14 +382,14 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L131"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L130"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L130"
   },
   {
    "fields": [],
@@ -397,17 +397,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -415,10 +415,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L191"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 220,
@@ -426,7 +426,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L220"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L220"
     }
    ],
    "incoming_not_shown": 0,
@@ -451,7 +451,7 @@
     "terminal_status",
     "termination_confirmed"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L153"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L153"
   },
   {
    "fields": [],
@@ -459,17 +459,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 261,
@@ -477,10 +477,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L261"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L261"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 284,
@@ -488,10 +488,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L284"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L284"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 337,
@@ -499,7 +499,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L337"
     }
    ],
    "incoming_not_shown": 0,
@@ -508,7 +508,7 @@
    "line": 190,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -516,7 +516,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L191"
     }
    ],
    "outgoing_not_shown": 0,
@@ -525,7 +525,7 @@
     "reasons",
     "status"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L190"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L190"
   },
   {
    "fields": [],
@@ -533,17 +533,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 440,
@@ -551,7 +551,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L440"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L440"
     }
    ],
    "incoming_not_shown": 0,
@@ -560,7 +560,7 @@
    "line": 204,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 217,
@@ -568,10 +568,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._bounded_text",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L217"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 220,
@@ -579,10 +579,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L220"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L220"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 228,
@@ -590,10 +590,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_terminal_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L228"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L228"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -601,10 +601,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L211"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 210,
@@ -612,7 +612,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L210"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L210"
     }
    ],
    "outgoing_not_shown": 0,
@@ -621,7 +621,7 @@
     "handoff_id",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L204"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L204"
   },
   {
    "fields": [],
@@ -629,17 +629,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._completion_receipt_matches",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._completion_receipt_matches",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -647,7 +647,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "target": "agent_os_execution_service.governed_resume_entrypoint._completion_receipt_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L260"
     }
    ],
    "incoming_not_shown": 0,
@@ -660,7 +660,7 @@
     "pilot_input",
     "receipt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L238"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L238"
   },
   {
    "fields": [],
@@ -668,17 +668,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 291,
@@ -686,10 +686,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L291"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L291"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 382,
@@ -697,7 +697,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L382"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L382"
     }
    ],
    "incoming_not_shown": 0,
@@ -706,7 +706,7 @@
    "line": 258,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 261,
@@ -714,10 +714,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L261"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L261"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -725,7 +725,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "target": "agent_os_execution_service.governed_resume_entrypoint._completion_receipt_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L260"
     }
    ],
    "outgoing_not_shown": 0,
@@ -734,7 +734,7 @@
     "pilot_input",
     "receipt"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L258"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L258"
   },
   {
    "fields": [],
@@ -742,17 +742,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 354,
@@ -760,7 +760,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L354"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L354"
     }
    ],
    "incoming_not_shown": 0,
@@ -769,7 +769,7 @@
    "line": 273,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 284,
@@ -777,10 +777,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L284"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L284"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 291,
@@ -788,7 +788,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L291"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L291"
     }
    ],
    "outgoing_not_shown": 0,
@@ -797,7 +797,7 @@
     "pilot_input",
     "store"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L273"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L273"
   },
   {
    "fields": [],
@@ -805,17 +805,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._release_claim_quietly",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._release_claim_quietly",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 398,
@@ -823,7 +823,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._release_claim_quietly",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L398"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L398"
     }
    ],
    "incoming_not_shown": 0,
@@ -837,7 +837,7 @@
     "run_id",
     "store"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L295"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L295"
   },
   {
    "fields": [],
@@ -845,17 +845,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 529,
@@ -863,7 +863,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L529"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L529"
     }
    ],
    "incoming_not_shown": 0,
@@ -872,17 +872,17 @@
    "line": 307,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 337,
@@ -890,10 +890,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L337"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L337"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 382,
@@ -901,10 +901,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._blocked_for_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L382"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L382"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 440,
@@ -912,10 +912,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L440"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L440"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 354,
@@ -923,10 +923,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._read_completed_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L354"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L354"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 328,
@@ -934,10 +934,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._reason_values",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L328"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L328"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 398,
@@ -945,10 +945,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._release_claim_quietly",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L398"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L398"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 327,
@@ -956,10 +956,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L327"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L327"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 325,
@@ -967,10 +967,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L325"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L325"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 414,
@@ -978,7 +978,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "target": "agent_os_execution_service.invocation_completion_receipt.build_completion_receipt",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L414"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L414"
     }
    ],
    "outgoing_not_shown": 0,
@@ -986,7 +986,7 @@
     "argv",
     "bindings"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L307"
   },
   {
    "fields": [],
@@ -994,17 +994,17 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 495,
@@ -1012,7 +1012,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L495"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L495"
     }
    ],
    "incoming_not_shown": 0,
@@ -1021,7 +1021,7 @@
    "line": 445,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 457,
@@ -1029,7 +1029,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
      "target": "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L457"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L457"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1041,7 +1041,7 @@
     "validator",
     "workspace"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L445"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L445"
   },
   {
    "fields": [],
@@ -1049,14 +1049,14 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1065,7 +1065,7 @@
    "line": 463,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 476,
@@ -1073,10 +1073,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L476"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L476"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 495,
@@ -1084,10 +1084,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "target": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L495"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L495"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 488,
@@ -1095,7 +1095,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.build_governed_resume_bindings",
      "target": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L488"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L488"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1112,7 +1112,7 @@
     "validator",
     "workspace"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L463"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L463"
   },
   {
    "fields": [],
@@ -1120,24 +1120,24 @@
    "id": "agent_os_execution_service.governed_resume_entrypoint.main",
    "incoming": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.governed_resume_entrypoint",
      "target": "agent_os_execution_service.governed_resume_entrypoint.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1146,7 +1146,7 @@
    "line": 507,
    "outgoing": [
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 510,
@@ -1154,10 +1154,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.GovernedResumeBindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L510"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L510"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 516,
@@ -1165,10 +1165,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.parse_handoff_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L516"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L516"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 529,
@@ -1176,10 +1176,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L529"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L529"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 524,
@@ -1187,10 +1187,10 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.production_governed_resume_factory.ProductionGovernedResumeFactoryError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L524"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L524"
     },
     {
-     "commit": "64b2269091c78ae773189f5a31d807144bb60cbf",
+     "commit": "a6724fe72ea27a18c26b2d8c4f59fd33c03ef739",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 523,
@@ -1198,7 +1198,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint.main",
      "target": "agent_os_execution_service.production_governed_resume_factory.build_production_governed_resume_bindings_for_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L523"
+     "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L523"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1206,7 +1206,7 @@
     "argv",
     "bindings"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/64b2269091c78ae773189f5a31d807144bb60cbf/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L507"
+   "url": "https://github.com/Blummer92/agent-os/blob/a6724fe72ea27a18c26b2d8c4f59fd33c03ef739/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L507"
   }
  ]
 }
