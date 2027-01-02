@@ -322,6 +322,94 @@ def _workflow_jobs(source: str, path: str, head: str, repo: str) -> tuple[dict[s
     return nodes, edges, entrypoints
 
 
+# Explicit, source-checked cross-process and callback links for the
+# governed-resume entrypoint. These are NOT observed runtime invocations.
+RESUME_BOUNDARY_NODES = (
+    "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+    "workflow_scheduler.governance.governed_resume_codespaces.main",
+    "workflow_scheduler.governance.governed_resume_codespaces.execute_governed_resume",
+    "agent_os_execution_service.governed_resume_entrypoint.main",
+    "agent_os_execution_service.governed_resume_entrypoint.run_governed_resume",
+    "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings.dispatch",
+    "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
+    "agent_os_execution_service.governed_resume_entrypoint._pilot_evidence",
+    "agent_os_execution_service.governed_resume_entrypoint._host_evidence",
+    "workflow_scheduler.governance.governed_resume_codespaces._verify_host_evidence",
+)
+
+
+def _declared_resume_boundaries(nodes: dict, read_committed) -> list[dict]:
+    """Add only call/transport boundaries explicitly declared by pinned source.
+
+    Pyan3 cannot infer a Python module launched through SSH or resolve an
+    injected dispatch callback. Neither relation is a runtime attestation.
+    Missing code, source identity, or marker means no edge, never a guess.
+    """
+    if not all(symbol in nodes for symbol in RESUME_BOUNDARY_NODES):
+        return []
+    transport_path = "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_resume_codespaces.py"
+    host_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py"
+    composition_path = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py"
+    transport = read_committed(transport_path)
+    host = read_committed(host_path)
+    composition = read_committed(composition_path)
+
+    def unique_line(source: str, phrase: str) -> int | None:
+        positions = [i for i, line in enumerate(source.splitlines(), 1) if phrase in line]
+        return positions[0] if len(positions) == 1 else None
+
+    declared = []
+    ssh_line = unique_line(transport, "python3 -m agent_os_execution_service.governed_resume_entrypoint")
+    if ssh_line and '"gh", "codespace", "ssh"' in transport and "--handoff-id" in transport:
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[2],
+            "to": RESUME_BOUNDARY_NODES[3],
+            "type": "declares-ssh-module-entry",
+            "evidence": "ssh-command-declaration",
+            "line": ssh_line,
+        })
+
+    callback_line = unique_line(host, "pilot_result = bindings.dispatch(pilot_input)")
+    if (callback_line and "def dispatch(pilot_input: object)" in composition
+            and "return GovernedResumeBindings(" in composition
+            and "return run_single_issue_pilot(" in composition):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[4],
+            "to": RESUME_BOUNDARY_NODES[5],
+            "type": "declares-bound-dispatch-callback",
+            "evidence": "host-callback-declaration",
+            "line": callback_line,
+        })
+
+    stdout_line = unique_line(host, "print(run_governed_resume(argv, bindings=bindings))")
+    if (stdout_line
+            and "payload = json.loads(completed.stdout)" in transport
+            and "host = _verify_host_evidence(payload," in transport
+            and "_pilot_evidence(" in host and "_host_evidence(" in host):
+        declared.append({
+            "from": RESUME_BOUNDARY_NODES[8],
+            "to": RESUME_BOUNDARY_NODES[9],
+            "type": "declares-ssh-stdout-evidence",
+            "evidence": "stdout-json-contract",
+            "line": stdout_line,
+        })
+    return declared
+
+
+def _governed_resume_path(model: dict) -> list[dict]:
+    """Small route view only if all source-defined boundary links exist."""
+    by_id = {n["id"]: n for n in model["nodes"]}
+    needed = {
+        "declares-ssh-module-entry",
+        "declares-bound-dispatch-callback",
+        "declares-ssh-stdout-evidence",
+    }
+    present = {e["type"] for e in model["edges"]}
+    if not needed.issubset(present) or not all(k in by_id for k in RESUME_BOUNDARY_NODES):
+        return []
+    return [by_id[k] for k in RESUME_BOUNDARY_NODES]
+
+
 def build(root: Path, graph_path: Path, *, repo: str = REPO,
           workflows: tuple[str, ...] = WORKFLOWS, watch_runs: tuple[int, ...] = ()) -> dict:
     root = root.resolve(strict=True)
@@ -386,6 +474,11 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
             if symbol in nodes:
                 edges.append({"from": job, "to": symbol, "type": "declares-entrypoint",
                               "evidence": "workflow-command", "line": int(lineno)})
+    # Verified command / callback / stdout declarations connect the exact
+    # workflow and Python graph without inventing runtime call evidence.
+    edges.extend(_declared_resume_boundaries(
+        nodes, lambda path: committed_source(root, head, path)
+    ))
     edges = sorted({(e["from"], e["to"], e["type"]): e for e in edges
                     if e["from"] in nodes and e["to"] in nodes}.values(),
                    key=lambda x: (x["from"], x["to"], x["type"]))
@@ -556,8 +649,9 @@ def generate_likec4(model: dict) -> str:
             "build_production_governed_resume_bindings",
         }),
     )
+    resume_path = _governed_resume_path(model)
     keep = list({n["id"]: n for n in
-                 [*base_keep, *resume_transport, *resume_host]}.values())
+                 [*base_keep, *resume_transport, *resume_host, *resume_path]}.values())
     keys = {n["id"]: "n_" + sha256(n["id"].encode()).hexdigest()[:16] for n in keep}
     lines = [
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
@@ -631,6 +725,7 @@ def generate_likec4(model: dict) -> str:
         lines.extend(f'    include {keys[n["id"]]}' for n in subset)
         lines.append("  }")
     for name, title, shown_nodes in (
+        ("governed_resume_execution_path", "Governed resume: source-declared execution boundaries", resume_path),
         ("codespaces_resume_transport", "Source-derived Codespaces resume transport", resume_transport),
         ("codespaces_resume_host", "Source-derived production resume host", resume_host),
     ):
