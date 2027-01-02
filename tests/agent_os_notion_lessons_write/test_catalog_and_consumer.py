@@ -140,6 +140,9 @@ EXCLUDE = "Do not apply to display-only logs"
 
 @pytest.mark.parametrize("value,ok", [
     (CASE + "; " + EXCLUDE, True),
+    ("When reviewing ingress parsing. Not for unrelated route handlers", False),
+    ("When reviewing ingress parsing; Not for unrelated route handlers", False),
+    ("Apply when reviewing ingress parsing; Do not apply to unrelated route handlers", True),
     ("x" * 512, True), ("x" * 513, False),
     ("; ".join(f"Case {n}" for n in "ABCDEFGH"), True),
     ("; ".join(f"Case {n}" for n in "ABCDEFGHI"), False),
