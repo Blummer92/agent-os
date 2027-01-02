@@ -428,3 +428,13 @@ def test_conflicting_transport_file_cli_fails_before_codespaces(monkeypatch, tmp
         assert result["dispatch_status"] == "blocked"
         assert result["dispatch_reason"] == "invalid-governed-resume-envelope"
         assert result["scheduler_invoked"] is False
+
+
+def test_host_rejects_out_of_range_dispatch_count_even_with_matching_accepted_flag():
+    """Count bounds must stand independently from the boolean equivalence check."""
+    for count in (-2, -1, 2, 3):
+        evidence = host()
+        evidence["scheduler_dispatch_count"] = count
+        evidence["accepted"] = (count == 1)
+        assert _verify_host_evidence(evidence, HANDOFF) is None, count
+
